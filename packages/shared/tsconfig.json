@@ -1,0 +1,4 @@
+{
+  "extends": "@sumo-ai/config/tsconfig/base.json",
+  "include": ["src"]
+}

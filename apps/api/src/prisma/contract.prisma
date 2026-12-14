@@ -1,0 +1,4 @@
+// use prisma-8
+//
+// 데이터 모델은 아직 정하지 않았다. 여기에 모델을 추가한다.
+// 모델을 바꾼 뒤에는 루트에서 `pnpm db:emit` 으로 contract.json / contract.d.ts 를 다시 만든다.

@@ -1,0 +1,93 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "node"],
+
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+
+  "env": {
+    "builtin": true,
+    "es2024": true
+  },
+
+  "options": {
+    // 타입 정보를 쓰는 규칙(no-floating-promises 등)을 켠다. oxlint-tsgolint 가 필요하다.
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "warn"
+  },
+
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/.next/**",
+    "**/next-env.d.ts",
+    "apps/api/src/prisma/contract.d.ts",
+    ".github/modernize/**"
+  ],
+
+  "rules": {
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    // DI 구조에서 생기기 쉬운 순환 import 를 막는다.
+    "import/no-cycle": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error"
+  },
+
+  "settings": {
+    "next": {
+      "rootDir": "apps/web/"
+    }
+  },
+
+  "overrides": [
+    {
+      // web: React, Next.js, 접근성 규칙 추가
+      "files": ["apps/web/**"],
+      "plugins": [
+        "eslint",
+        "typescript",
+        "unicorn",
+        "oxc",
+        "import",
+        "promise",
+        "react",
+        "jsx-a11y",
+        "nextjs"
+      ],
+      "env": {
+        "browser": true
+      },
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/jsx-key": "error",
+        "react/react-in-jsx-scope": "off",
+        "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
+      }
+    },
+    {
+      // api, config, 설정 파일: Node 전역(process 등)
+      "files": ["apps/api/**", "packages/config/**", "**/*.config.ts"],
+      "env": {
+        "node": true
+      }
+    },
+    {
+      // 아직 내보낼 것이 없는 폴더의 index.ts (주석만 있음)
+      "files": ["apps/api/src/*/index.ts"],
+      "rules": {
+        "unicorn/no-empty-file": "off"
+      }
+    },
+    {
+      // 테스트 파일: vitest 규칙 추가
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
+      "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "node", "vitest"]
+    }
+  ]
+}

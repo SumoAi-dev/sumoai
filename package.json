@@ -1,0 +1,31 @@
+{
+  "name": "sumo-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter \"./apps/**\" --parallel dev",
+    "dev:web": "pnpm --filter @sumo-ai/web dev",
+    "dev:api": "pnpm --filter @sumo-ai/api dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:emit": "pnpm --filter @sumo-ai/api contract:emit",
+    "db:init": "pnpm --filter @sumo-ai/api db:init",
+    "db:update": "pnpm --filter @sumo-ai/api db:update"
+  },
+  "devDependencies": {
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": ">=26.7.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

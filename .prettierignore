@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+.next
+dist
+node_modules
+apps/api/src/prisma/contract.json
+apps/api/src/prisma/contract.d.ts
+apps/api/migrations
+.github/modernize

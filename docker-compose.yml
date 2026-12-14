@@ -1,0 +1,70 @@
+# docker 명령어 구조
+#   처음 한 번:   cp env/.env.example env/.env.development && docker compose up -d db && docker compose run --rm api pnpm db:init
+#   평소:         docker compose up
+#   의존성 변경:  docker compose build && docker compose up
+
+name: sumo-ai
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/dev.Dockerfile # 도커 이미지로 만들기.
+  # 컨테이너의 PID 1 로 작은 init(tini)을 띄운다.
+  # SIGTERM 을 앱까지 전달하고 좀비 프로세스를 정리한다.
+  init: true
+  env_file: env/.env.development
+  environment:
+    NODE_ENV: development
+    DATABASE_URL: postgresql://sumo_ai:sumo_ai@db:5432/sumo_ai
+    WATCHPACK_POLLING: 'true'
+  volumes:
+    - .:/repo
+    - node_modules:/repo/node_modules
+    - web_node_modules:/repo/apps/web/node_modules
+    - api_node_modules:/repo/apps/api/node_modules
+    - shared_node_modules:/repo/packages/shared/node_modules
+    - config_node_modules:/repo/packages/config/node_modules
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  # Db / API / WEB 각각 컨테이너들 설정
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: sumo_ai
+      POSTGRES_PASSWORD: sumo_ai
+      POSTGRES_DB: sumo_ai
+    ports:
+      - '5432:5432'
+    # DB 데이터는 볼륨에 저장.
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *app
+    command: pnpm --filter @sumo-ai/api dev
+    ports:
+      - '4000:4000'
+
+  web:
+    <<: *app
+    command: pnpm --filter @sumo-ai/web dev -H 0.0.0.0
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  node_modules:
+  web_node_modules:
+  api_node_modules:
+  shared_node_modules:
+  config_node_modules:
