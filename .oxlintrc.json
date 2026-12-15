@@ -22,8 +22,8 @@
 
   "ignorePatterns": [
     "**/dist/**",
-    "**/.next/**",
-    "**/next-env.d.ts",
+    "**/.expo/**",
+    "**/expo-env.d.ts",
     "apps/api/src/prisma/contract.d.ts",
     ".github/modernize/**"
   ],
@@ -39,27 +39,11 @@
     "typescript/await-thenable": "error"
   },
 
-  "settings": {
-    "next": {
-      "rootDir": "apps/web/"
-    }
-  },
-
   "overrides": [
     {
-      // web: React, Next.js, 접근성 규칙 추가
-      "files": ["apps/web/**"],
-      "plugins": [
-        "eslint",
-        "typescript",
-        "unicorn",
-        "oxc",
-        "import",
-        "promise",
-        "react",
-        "jsx-a11y",
-        "nextjs"
-      ],
+      // client: React 규칙 추가
+      "files": ["apps/client/**"],
+      "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "react"],
       "env": {
         "browser": true
       },
@@ -67,7 +51,8 @@
         "react/rules-of-hooks": "error",
         "react/jsx-key": "error",
         "react/react-in-jsx-scope": "off",
-        "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
+        // 웹 DOM 용 규칙. RN 에서는 <StatusBar style="dark" /> 처럼 style 에 문자열을 넘기는 컴포넌트가 있다.
+        "react/style-prop-object": "off"
       }
     },
     {

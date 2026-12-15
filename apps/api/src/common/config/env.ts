@@ -7,7 +7,7 @@ loadEnv();
 // 값이 빠졌거나 형식이 틀리면 서버를 띄우기 전에 바로 실패하게 한다.
 const schema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
-  WEB_ORIGIN: z.url().default('http://localhost:3000'),
+  WEB_ORIGIN: z.url().default('http://localhost:8081'),
   DATABASE_URL: z.string().min(1),
 });
 

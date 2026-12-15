@@ -9,7 +9,7 @@
   ],
   "exports": {
     "./tsconfig/base.json": "./tsconfig/base.json",
-    "./tsconfig/nextjs.json": "./tsconfig/nextjs.json",
+    "./tsconfig/expo.json": "./tsconfig/expo.json",
     "./tsconfig/node.json": "./tsconfig/node.json",
     "./env": "./env/load-env.ts"
   },
