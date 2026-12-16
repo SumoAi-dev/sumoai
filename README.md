@@ -150,6 +150,53 @@ apps/api/src/
 새 클래스는 `container.ts` 에 이름을 붙여 등록하고, 생성자에서 `({ roomRepository }: Deps)` 처럼 그 이름으로 받는다.
 종료(Ctrl+C, docker stop)는 Node 기본 동작에 맡기고, docker-compose 는 `init: true` 로 신호를 앱까지 전달한다. 시드 스크립트처럼 스스로 끝나야 하는 코드는 마지막에 `db.close()` 로 연결을 닫는다.
 
+**client 구조.**
+
+```
+apps/client/src/
+├─ app/                 화면(라우트). Expo Router 가 파일 경로로 화면을 만든다
+│  └─ _layout.tsx       공통 틀. AppProviders 로 앱 전체를 감싼다
+├─ providers/
+│  └─ AppProviders.tsx  앱 전체 Provider 모음 (QueryClient 등). 새 Provider 는 여기에 추가한다
+├─ lib/
+│  ├─ api/
+│  │  ├─ client.ts      fetch 공통 처리 (apiGet, base URL, 에러)
+│  │  ├─ health.ts      도메인별 요청 함수 (getHealth). React 를 쓰지 않는다
+│  │  └─ index.ts       바깥에서는 '@/lib/api' 로만 가져온다
+│  └─ queryKeys.ts      react-query 의 query key 모음
+├─ hooks/
+│  ├─ queries/          lib/api 를 react-query 로 감싼 훅 (useHealthQuery)
+│  └─ common/           api 와 상관없는 공용 훅
+├─ components/
+│  └─ ui/               도메인과 상관없는 공용 컴포넌트
+├─ styles/theme.ts      색, 간격
+└─ test/                msw 서버, 테스트 설정
+```
+
+새 API 를 붙일 때는 아래 순서로 만든다. 화면에서는 훅만 가져다 쓴다.
+
+1. `lib/api/<도메인>.ts` 에 요청 함수를 만들고 `lib/api/index.ts` 에서 내보낸다. 응답 타입은 `@sumo-ai/shared` 의 것을 쓴다.
+2. `lib/queryKeys.ts` 에 key 를 함수로 추가한다 (`queryKeys.trips.all()`).
+3. `hooks/queries/use<이름>Query.ts` 에 훅을 만들고 `export default` 로 내보낸다.
+
+```ts
+// hooks/queries/useHealthQuery.ts
+import { useQuery } from '@tanstack/react-query';
+import { getHealth } from '@/lib/api';
+import { queryKeys } from '@/lib/queryKeys';
+
+function useHealthQuery() {
+  return useQuery({
+    queryKey: queryKeys.health.all(),
+    queryFn: getHealth,
+  });
+}
+
+export default useHealthQuery;
+```
+
+QueryClient 는 `AppProviders` 에서 `useState` 로 한 번만 만든다. 이 앱은 서버 렌더링을 하지 않아서 (`app.config.ts` 의 `web.output: 'single'`) Next.js 처럼 서버/브라우저를 나눌 필요가 없다.
+
 **lint (oxlint).** 설정은 루트 `.oxlintrc.json` 하나다. 확실한 버그(correctness)는 에러, 버그일 가능성이 높은 코드(suspicious)는 경고이고,
 경고도 실패로 본다(`denyWarnings`). 타입 정보를 쓰는 규칙(처리 안 된 Promise 등)도 켜져 있다. client 는 React 규칙,
 테스트 파일은 vitest 규칙이 추가된다. 규칙을 일부러 끌 때는 그 줄 위에 `// oxlint-disable-next-line 규칙이름` 과 이유를 적는다.
