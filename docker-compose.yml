@@ -14,8 +14,10 @@ services:
       POSTGRES_USER: sumo_ai
       POSTGRES_PASSWORD: sumo_ai
       POSTGRES_DB: sumo_ai
+    # 바깥 포트는 5433. 내 컴퓨터에 PostgreSQL(Postgres.app, 윈도우 서비스 등)이 이미 5432 를 쓰고 있어도 겹치지 않게 한다.
+    # 컨테이너 안에서는 그대로 5432 라서 api 컨테이너는 db:5432 로 붙는다.
     ports:
-      - '5432:5432'
+      - '5433:5432'
     # DB 데이터는 볼륨에 저장.
     volumes:
       - pgdata:/var/lib/postgresql

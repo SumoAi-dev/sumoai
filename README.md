@@ -44,9 +44,14 @@ pnpm dev                      # client + api 같이 (따로: pnpm dev:client / p
 ```
 
 - api: http://localhost:4000
-- client: 터미널에 뜨는 QR 을 Expo Go 로 찍거나, `a`(Android) / `i`(iOS) 키를 누른다.
+- client: 터미널에 뜨는 QR 을 Expo Go 로 찍거나, `a`(Android) / `i`(iOS) / `w`(웹 브라우저) 키를 누른다. 웹은 http://localhost:8081 로도 열린다.
+  `pnpm dev` 는 api 와 client 를 한 터미널에서 같이 띄워서 QR 과 단축키가 나오지 않는다. 폰·키 단축키가 필요하면 터미널 두 개로 `pnpm dev:api` 와 `cd apps/client && pnpm dev` 를 따로 띄운다.
 - 실제 폰에서는 `localhost` 가 폰 자신이라서 `EXPO_PUBLIC_API_URL` 을 내 컴퓨터 내부 IP 로 바꿔야 한다. (`env/.env.example` 주석 참고)
 - client 는 폰·에뮬레이터와 연결해야 해서 도커로 띄우지 않는다. api 는 원하면 `docker compose up -d` 로 도커에서 띄울 수 있다.
+- 도커 DB 는 내 컴퓨터에서 **5433** 포트로 연다. 컴퓨터에 PostgreSQL(Postgres.app, 윈도우 서비스 등)이 이미 5432 를 쓰고 있어도 겹치지 않게 하려는 것이다.
+  예전에 만든 `env/.env.development` 가 있다면 `DATABASE_URL` 의 포트를 `5433` 으로 바꾸고, `docker compose up -d db` 로 컨테이너를 다시 만든다.
+- DBeaver 같은 DB 도구로 볼 때: Host `localhost`, Port `5433`, Database / Username / Password 모두 `sumo_ai`.
+  앱 테이블은 `public` 스키마에 생긴다. `prisma` 스키마의 테이블은 Prisma 가 내부 관리용으로 만든 것이다.
 
 ### 윈도우에서 시작하기
 
@@ -76,7 +81,9 @@ pnpm dev
 
 **자주 막히는 것**
 
-- **5432 포트 충돌.** 윈도우에 PostgreSQL 을 따로 깔아 두었다면 `docker compose up -d db` 가 실패한다. 서비스 관리자(`services.msc`)에서 로컬 PostgreSQL 을 끈다.
+- **5433 포트 충돌.** 도커 DB 는 5433 을 쓰므로 윈도우에 깔린 PostgreSQL(기본 5432)과는 보통 겹치지 않는다.
+  그래도 `docker compose up -d db` 가 `port is already allocated` 로 실패하면 다른 프로그램이 5433 을 쓰고 있는 것이다.
+  `Get-NetTCPConnection -LocalPort 5433 -State Listen` 으로 확인하고 그 프로그램을 끈다.
 - **api 는 도커가 아니라 내 컴퓨터에서 띄운다.** 윈도우 폴더를 컨테이너에 마운트하면 파일 변경이 컨테이너에 전달되지 않아 `tsx watch` 자동 재시작이 안 될 수 있다. DB 만 도커로 띄우고 api 는 `pnpm dev` (또는 `pnpm dev:api`) 로 띄운다.
 - **줄바꿈.** 저장소는 루트 `.gitattributes` 로 LF 를 쓴다. 에디터도 LF 로 저장하게 둔다 (VS Code 오른쪽 아래 `CRLF` → `LF`).
   `.gitattributes` 가 들어오기 전에 clone 했다면 한 번 `git add --renormalize .` 로 맞춘다.
@@ -104,7 +111,8 @@ pnpm dev
 
 **client (Expo).** 화면은 `apps/client/src/app/` 에 파일로 만든다 (Expo Router, Next.js App Router 와 비슷한 방식). `_layout.tsx` 가 공통 틀이다.
 스타일은 React Native 기본 `StyleSheet` 를 쓰고, 색과 간격은 `src/styles/theme.ts` 에 모아 둔다.
-React Compiler 는 `app.config.ts` 의 `experiments.reactCompiler` 로 켜 두었다. 지금은 iOS/Android 만 쓰고, 웹이 필요해지면 `react-native-web`, `react-dom` 을 추가해 같은 코드로 웹을 빌드한다.
+React Compiler 는 `app.config.ts` 의 `experiments.reactCompiler` 로 켜 두었다. 앱은 iOS/Android 용이지만, 개발 중에 폰 없이 빠르게 보려고 웹(`react-native-web`)도 켜 두었다.
+웹에서 잘 보여도 폰에서는 다르게 보일 수 있으니 최종 확인은 폰·에뮬레이터에서 한다.
 
 **Prisma 8.** 아직 릴리스 후보라 버전이 올라갈 때 바뀌는 부분이 있을 수 있다.
 쿼리는 `db.orm.public.<모델>.where({ ... }).first()` 형태다. `apps/api/prisma-8.md` 에 Prisma 가 만든 요약이 있다.
