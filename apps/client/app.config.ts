@@ -15,6 +15,9 @@ const config: ExpoConfig = {
   // 스토어 배포 때 쓰는 앱 고유 ID. 한 번 올리면 바꿀 수 없으니 배포 전에 확정한다.
   ios: { bundleIdentifier: 'com.sumoai.app' },
   android: { package: 'com.sumoai.app' },
+  // 개발 중 브라우저로 빠르게 확인하는 용도. 최종 확인은 폰·에뮬레이터에서 한다.
+  // output 'single': 페이지마다 HTML 을 미리 만들지 않고, 브라우저에서 바로 그리는 앱 하나로 만든다.
+  web: { bundler: 'metro', output: 'single' },
   plugins: ['expo-router'],
   experiments: {
     typedRoutes: true,
