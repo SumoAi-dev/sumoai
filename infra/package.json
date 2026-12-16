@@ -1,0 +1,21 @@
+{
+  "name": "@sumo-ai/infra",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "preview": "pulumi preview",
+    "up": "pulumi up"
+  },
+  "dependencies": {
+    "@pulumi/aws": "^7.56.0",
+    "@pulumi/awsx": "^3.16.0",
+    "@pulumi/pulumi": "^3.280.0",
+    "@pulumi/random": "^4.21.6"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "5.9.3"
+  }
+}

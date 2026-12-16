@@ -15,6 +15,7 @@ COPY apps/client/package.json apps/client/
 COPY apps/api/package.json apps/api/
 COPY packages/config/package.json packages/config/
 COPY packages/shared/package.json packages/shared/
+COPY infra/package.json infra/
 # api 와 api 가 쓰는 워크스페이스 패키지만 설치한다. (client 의 React Native 의존성은 빼서 이미지를 가볍게)
 RUN pnpm install --frozen-lockfile --filter @sumo-ai/api...
 

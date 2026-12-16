@@ -2,11 +2,16 @@
 packages:
   - apps/*
   - packages/*
+  - infra
 
 # pnpm 12 는 의존성의 설치 스크립트를 기본으로 막는다. 필요한 것만 허용한다.
 allowBuilds:
   esbuild: true
   '@swc/core': false
+  # Pulumi 플러그인은 pulumi CLI 가 직접 받으므로 설치 스크립트가 필요 없다.
+  '@pulumi/docker': false
+  '@pulumi/docker-build': false
+  protobufjs: false
 
 # 여러 패키지 같이 쓰는 경우 catalog로 작성
 catalog:

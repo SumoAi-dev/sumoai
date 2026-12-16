@@ -1,0 +1,19 @@
+{
+  // Pulumi 는 프로그램을 자체 ts-node 로 불러온다. 그래서 다른 패키지와 달리
+  // 공통 base.json(Bundler, .ts 확장자 import)을 쓰지 않고 CommonJS 설정을 따로 둔다.
+  // TypeScript 도 Pulumi 가 지원하는 5.x 로 이 패키지만 고정한다.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "node16",
+    "moduleResolution": "node16",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["index.ts", "src", "shared/index.ts"]
+}
