@@ -7,7 +7,8 @@ config:
       Project: sumo-ai
       Stack: dev
       ManagedBy: pulumi
-  # CI 가 이미지를 푸시한 뒤 태그를 넣는다. 비워 두면 ECS 서비스는 태스크 0개로 만들어진다.
-  # sumo-ai:imageTag:
+      # CI 가 이미지를 푸시한 뒤 태그를 넣는다. 비워 두면 ECS 서비스는 태스크 0개로 만들어진다.
+      # sumo-ai:imageTag:
+  sumo-ai:imageTag: test-12161709
 secretsprovider: awskms://alias/sumo-ai-pulumi?region=ap-northeast-2
 encryptedkey: AQICAHgU4w1EpMPmMuUmmW5tGecMOCLUFG5qnRsx8sNs/ihengFUeqi1rGk1uLXZblbyiPwIAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMXJuAWuzewJuH4Zk3AgEQgDsRiGEO9Jocs7OMbDxOeKjuXUmT1lRAXTW1jlxxoM/VUdsE47xNZmFP3gPRmycDR6bOh1fybZJmBFdQPw==
