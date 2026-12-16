@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { server } from '@/test/server';
-import { apiGet } from './api';
+import { apiGet } from './client';
 
 const API_URL = 'http://localhost:4000';
 
