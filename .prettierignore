@@ -1,5 +1,5 @@
 pnpm-lock.yaml
-.next
+.expo
 dist
 node_modules
 apps/api/src/prisma/contract.json
