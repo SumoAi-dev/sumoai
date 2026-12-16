@@ -12,8 +12,11 @@ Sumo_AI/
 ├─ packages/
 │  ├─ shared/     client·api 가 같이 쓰는 타입 (HTTP 응답)
 │  └─ config/     tsconfig 공통 설정 · env 로더
+├─ infra/         Pulumi (AWS: VPC · ECS Fargate · RDS · S3)
 ├─ env/           환경변수 파일 (.env.example → .env.development / .env.production)
-├─ docker/dev.Dockerfile
+├─ docker/
+│  ├─ dev.Dockerfile   개발용 (소스를 볼륨으로 마운트)
+│  └─ api.Dockerfile   운영용 (ECS). runtime / migrate 두 타깃
 └─ docker-compose.yml   postgres 18 (+ 선택: api)
 ```
 
@@ -44,6 +47,43 @@ pnpm dev                      # client + api 같이 (따로: pnpm dev:client / p
 - client: 터미널에 뜨는 QR 을 Expo Go 로 찍거나, `a`(Android) / `i`(iOS) 키를 누른다.
 - 실제 폰에서는 `localhost` 가 폰 자신이라서 `EXPO_PUBLIC_API_URL` 을 내 컴퓨터 내부 IP 로 바꿔야 한다. (`env/.env.example` 주석 참고)
 - client 는 폰·에뮬레이터와 연결해야 해서 도커로 띄우지 않는다. api 는 원하면 `docker compose up -d` 로 도커에서 띄울 수 있다.
+
+### 윈도우에서 시작하기
+
+순서는 위와 같고, 아래만 다르다.
+
+**설치**
+
+- Docker Desktop 은 설치할 때 **Use WSL 2** 를 켠다. 처음 켤 때 WSL 업데이트를 하라고 하면 하고 재부팅한다.
+  "가상화가 꺼져 있다"는 오류가 나면 BIOS 에서 가상화(Intel VT-x / AMD SVM)를 켠다.
+- Node 는 [nvm-windows](https://github.com/coreybutler/nvm-windows) 로 설치한다. `.nvmrc` 를 자동으로 읽지 않으므로 버전을 직접 적는다.
+
+```powershell (nvm 설치 되어있는 경우, 없는 경우 해당 버전으로 업데이트하기)
+nvm install 26.7.0
+nvm use 26.7.0
+npm install -g pnpm@12.21.0
+```
+
+**처음 시작 (PowerShell)**
+
+```powershell
+copy env\.env.example env\.env.development
+pnpm install
+docker compose up -d db
+pnpm db:init
+pnpm dev
+```
+
+**자주 막히는 것**
+
+- **5432 포트 충돌.** 윈도우에 PostgreSQL 을 따로 깔아 두었다면 `docker compose up -d db` 가 실패한다. 서비스 관리자(`services.msc`)에서 로컬 PostgreSQL 을 끈다.
+- **api 는 도커가 아니라 내 컴퓨터에서 띄운다.** 윈도우 폴더를 컨테이너에 마운트하면 파일 변경이 컨테이너에 전달되지 않아 `tsx watch` 자동 재시작이 안 될 수 있다. DB 만 도커로 띄우고 api 는 `pnpm dev` (또는 `pnpm dev:api`) 로 띄운다.
+- **줄바꿈.** 저장소는 루트 `.gitattributes` 로 LF 를 쓴다. 에디터도 LF 로 저장하게 둔다 (VS Code 오른쪽 아래 `CRLF` → `LF`).
+  `.gitattributes` 가 들어오기 전에 clone 했다면 한 번 `git add --renormalize .` 로 맞춘다.
+- **iOS 시뮬레이터는 쓸 수 없다.** Android 에뮬레이터(Android Studio) 나 실제 폰의 Expo Go 를 쓴다.
+  - Android 에뮬레이터: `EXPO_PUBLIC_API_URL=http://10.0.2.2:4000`
+  - 실제 폰: `ipconfig` 의 IPv4 주소를 넣는다 (예: `http://192.168.0.12:4000`). 폰과 PC 는 같은 와이파이에 있어야 한다.
+  - 처음 실행할 때 Windows 방화벽 창이 뜨면 **개인 네트워크** 허용을 누른다. 안 누르면 폰에서 접속이 안 된다.
 
 ## 자주 쓰는 명령 (루트에서)
 
@@ -110,6 +150,93 @@ apps/api/src/
 api 는 `supertest` 로 express 앱을 서버 없이 바로 요청하고, client 는 `msw` 로 api 응답을 흉내 낸다 (`apps/client/src/test/server.ts`). client 는 지금 로직(api 호출 등)만 테스트하고, 화면 테스트 도구는 필요해질 때 추가한다.
 테스트에서는 실제 DB 에 붙지 않는다.
 
+## 인프라 (Pulumi)
+
+`infra/` 에 AWS 구성이 TypeScript 로 있다. Pulumi 프로젝트가 두 개다.
+
+- `infra/` (`sumo-ai`): 껐다 켜는 환경. 스택은 `dev`, `prod` 두 개이고 같은 코드에 설정(`Pulumi.<stack>.yaml`)만 다르다.
+- `infra/shared/` (`sumo-ai-shared`): 한 번 만들고 지우지 않는 공용 리소스. 스택은 `shared` 하나이고 지금은 ECR(이미지 저장소)만 있다.
+  dev/prod 는 `StackReference` 로 이 스택의 `ecrRepositoryUrl` 을 읽는다. 그래서 dev 스택을 destroy 해도 올려 둔 이미지는 남는다.
+
+평소 개발은 위의 "시작하기"처럼 로컬 도커로 하고, AWS `dev` 스택은 배포를 확인할 때만 켠다 (ALB·RDS 는 켜 둔 시간만큼 비용이 나온다).
+
+```
+infra/
+├─ Pulumi.yaml             프로젝트 정의 + state 저장 위치 (backend.url)
+├─ Pulumi.dev.yaml         dev 설정 (작은 크기, 삭제 보호 없음)
+├─ Pulumi.prod.yaml        prod 설정 (RDS Multi-AZ, 삭제 보호, 태스크 1개)
+├─ index.ts                모듈 조립 + output (shared 스택에서 ECR 주소를 읽는다)
+├─ shared/                 공용 스택 (지우지 않음)
+│  ├─ Pulumi.yaml
+│  ├─ Pulumi.shared.yaml
+│  └─ index.ts             ECR (protect: destroy 로도 지워지지 않음)
+├─ scripts/
+│  └─ bootstrap-state.sh   state 용 S3 버킷과 KMS 키 만들기 (계정마다 처음 한 번)
+└─ src/
+   ├─ config.ts            스택 설정 읽기 (기본값은 여기)
+   ├─ network.ts           VPC (public / isolated 서브넷, NAT 없음), 보안그룹
+   ├─ database.ts          RDS PostgreSQL 18 + DATABASE_URL 시크릿 (Secrets Manager)
+   ├─ storage.ts           비공개 S3 버킷
+   └─ service.ts           ECS Fargate 서비스, ALB, 마이그레이션 태스크
+```
+
+- 다른 패키지와 달리 TypeScript 5.x, CommonJS 로 고정했다. Pulumi 가 프로그램을 자체 ts-node 로 불러오기 때문이다.
+- ECS 태스크는 NAT 비용을 아끼려고 public 서브넷에 public IP 로 띄우고, 보안그룹으로 ALB 에서 오는 트래픽만 받는다. RDS 는 인터넷 길이 없는 isolated 서브넷에 있다.
+- 앱에는 `DATABASE_URL`(시크릿), `NODE_ENV`, `API_PORT`, `WEB_ORIGIN`, `S3_BUCKET`, `AWS_REGION` 이 들어간다. S3 는 키 없이 ECS 태스크 역할로 접근한다.
+- `DATABASE_URL` 은 `sslmode=no-verify` 다. RDS 는 SSL 접속만 받는데, 인증서 검사까지 하려면 RDS CA 번들을 이미지에 넣어야 한다.
+
+**state 저장 위치.** Pulumi state 는 Pulumi Cloud 가 아니라 팀 공용 S3 버킷(`sumo-ai-pulumi-state-<AWS 계정 ID>`)에 둔다.
+두 `Pulumi.yaml` 의 `backend.url` 에 주소가 적혀 있어서 `pulumi login` 은 하지 않아도 되고, `aws login` 만 되어 있으면 된다.
+AWS 권한이 곧 Pulumi 권한이다 (버킷 읽기·쓰기, KMS 키 사용). 동시에 `pulumi up` 하면 S3 잠금 파일로 한 명씩만 실행된다.
+DB 비밀번호 같은 state 안의 시크릿은 KMS 키(`alias/sumo-ai-pulumi`)로 암호화한다. 배포 이력은 `pulumi stack history` 로 본다.
+
+버킷과 KMS 키는 AWS 계정마다 처음 한 번만 만든다. 스크립트가 두 `Pulumi.yaml` 의 주소를 실제 버킷 이름으로 바꿔 주니 그 변경을 커밋한다.
+이 버킷과 키는 지우지 않는다 (지우면 Pulumi 가 무엇을 만들었는지 잊는다).
+
+```bash
+bash infra/scripts/bootstrap-state.sh
+```
+
+처음 올리기. 스택을 만들 때 시크릿 암호화에 KMS 키를 쓰도록 `--secrets-provider` 를 준다 (스택마다 한 번). 공용 스택을 먼저, 한 번만 올린다:
+
+```bash
+cd infra/shared
+pulumi stack select shared --create --secrets-provider "awskms://alias/sumo-ai-pulumi?region=ap-northeast-2"
+pulumi up                  # ECR 생성. 이후로는 지우지 않는다
+```
+
+그다음 환경 스택을 올린다. 공용 스택은 `organization/sumo-ai-shared/shared` 로 찾는다 (S3 backend 에서는 조직 이름이 항상 `organization`).
+다르게 만들었다면 `pulumi config set sharedStack <조직>/<프로젝트>/<스택>` 으로 바꾼다:
+
+```bash
+cd infra
+pulumi stack select dev --create --secrets-provider "awskms://alias/sumo-ai-pulumi?region=ap-northeast-2"
+pulumi preview
+pulumi up                  # imageTag 가 없으면 ECS 서비스는 태스크 0개로 만들어진다
+pulumi destroy             # 확인이 끝나면 지운다. ECR 과 이미지는 shared 스택에 있어서 남는다
+```
+
+이미지 배포 (나중에 CI 로 옮긴다):
+
+```bash
+REPO=$(pulumi stack output ecrRepositoryUrl)
+TAG=$(git rev-parse --short HEAD)
+aws ecr get-login-password | docker login --username AWS --password-stdin ${REPO%%/*}
+docker build --platform linux/amd64 -f docker/api.Dockerfile -t $REPO:$TAG .
+docker build --platform linux/amd64 -f docker/api.Dockerfile --target migrate -t $REPO:$TAG-migrate .
+docker push $REPO:$TAG && docker push $REPO:$TAG-migrate
+pulumi config set imageTag $TAG
+pulumi up                  # 마이그레이션 태스크 정의와 서비스가 새 이미지로 바뀐다
+```
+
+마이그레이션은 서비스 업데이트와 별도로 한 번 실행하는 ECS 태스크다 (`migrateTaskDefinitionArn`, `ecsSubnetIds`, `ecsSecurityGroupId` output 사용):
+
+```bash
+aws ecs run-task --cluster $(pulumi stack output ecsClusterName) \
+  --task-definition $(pulumi stack output migrateTaskDefinitionArn) --launch-type FARGATE \
+  --network-configuration "awsvpcConfiguration={subnets=[$(pulumi stack output ecsSubnetIds --json | jq -r 'join(",")')],securityGroups=[$(pulumi stack output ecsSecurityGroupId)],assignPublicIp=ENABLED}"
+```
+
 ## 아직 비워 둔 것
 
 - 데이터 모델 (`contract.prisma` 는 비어 있다)
@@ -118,4 +245,4 @@ api 는 `supertest` 로 express 앱을 서버 없이 바로 요청하고, client
 - 실시간 통신 (웹소켓 등), 채팅
 - 푸시 알림
 - 폰트 (Pretendard 를 앱에 넣을지)
-- 배포 (api: AWS 구성, 운영용 Dockerfile, CI / 앱: EAS Build, 스토어 등록)
+- 배포 CI (이미지 빌드·푸시, 마이그레이션, `pulumi up`), 도메인·HTTPS / 앱: EAS Build, 스토어 등록
