@@ -47,9 +47,7 @@ export default function RoomsScreen() {
         <FlatList
           data={rooms}
           keyExtractor={(room) => room.id}
-          renderItem={({ item }) => (
-            <RoomListItem room={item} onPress={() => handleRoomPress(item.id)} />
-          )}
+          renderItem={({ item }) => <RoomListItem room={item} onPress={handleRoomPress} />}
           contentContainerStyle={styles.list}
         />
       ) : (

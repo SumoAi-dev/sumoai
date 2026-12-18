@@ -4,14 +4,16 @@ import { theme } from '@/styles/theme';
 
 interface RoomListItemProps {
   room: RoomSummary;
-  onPress: () => void;
+  // 누른 방의 id 를 넘겨준다
+  onPress: (roomId: string) => void;
 }
 
 function RoomListItem({ room, onPress }: RoomListItemProps) {
   const hasUnread = room.unreadCount > 0;
+  const handlePress = () => onPress(room.id);
 
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.item}>
+    <Pressable accessibilityRole="button" onPress={handlePress} style={styles.item}>
       <View style={styles.row}>
         <Text style={styles.title} numberOfLines={1}>
           {room.title}

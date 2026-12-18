@@ -7,7 +7,8 @@ interface ChatHeaderProps {
   // 제목 자리. 채팅방은 제목 글자, 새 채팅방은 제목 입력칸이 들어간다.
   children: ReactNode;
   onBackPress: () => void;
-  onMenuPress: () => void;
+  // 없으면 ☰ 를 눌러도 아무 일도 없다 (새 채팅방처럼 아직 열 메뉴가 없을 때)
+  onMenuPress?: () => void;
 }
 
 function ChatHeader({ children, onBackPress, onMenuPress }: ChatHeaderProps) {

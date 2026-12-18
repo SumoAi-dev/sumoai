@@ -33,6 +33,7 @@ export default function ChatRoomScreen() {
   const room = findSampleRoom(id);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
+  const handleBackPress = () => router.back();
   const handleMenuPress = () =>
     router.push({ pathname: '/rooms/[id]/info', params: { id: room.id } });
   const handleReportPress = (message: ChatMessage) => setReportTarget(toReportTarget(message));
@@ -44,7 +45,7 @@ export default function ChatRoomScreen() {
         style={styles.screen}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ChatHeader onBackPress={() => router.back()} onMenuPress={handleMenuPress}>
+        <ChatHeader onBackPress={handleBackPress} onMenuPress={handleMenuPress}>
           <Text style={styles.title} numberOfLines={1}>
             {room.title}
           </Text>

@@ -22,13 +22,15 @@ export default function NewRoomScreen() {
   const [title, setTitle] = useState('');
   const hasTitle = title.trim().length > 0;
 
+  const handleBackPress = () => router.back();
+
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
       <KeyboardAvoidingView
         style={styles.screen}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ChatHeader onBackPress={() => router.back()} onMenuPress={() => {}}>
+        <ChatHeader onBackPress={handleBackPress}>
           <TextInput
             accessibilityLabel="채팅방 제목"
             value={title}
