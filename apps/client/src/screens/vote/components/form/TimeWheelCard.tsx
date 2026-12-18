@@ -11,6 +11,7 @@ import {
   type ScrollView,
 } from 'react-native';
 import PickerCard from '@/screens/vote/components/form/PickerCard';
+import { withTime } from '@/screens/vote/deadlineFormat';
 import { theme } from '@/styles/theme';
 
 // 시안 토큰 밖 값: 가운데에서 두 칸 떨어진 흐린 숫자
@@ -29,18 +30,37 @@ const MINUTE_ITEMS = Array.from({ length: 60 / MINUTE_STEP }, (_, index) =>
   String(index * MINUTE_STEP).padStart(2, '0'),
 );
 
+// 휠은 "시 · 분 전체"가 아니라 "어느 열이 몇 번째 줄로 바뀌었는지"만 알린다.
+// 실제 시각 계산은 받는 쪽이 최신 시각에 applyTimeWheelChange 로 한다.
+// 그래야 늦게 도착한 알림(웹의 스크롤 멈춤 타이머)이 다른 열에서 방금 고른 값을 덮어쓰지 않는다.
+export type TimeWheelChange =
+  | { column: 'meridiem'; index: number }
+  | { column: 'hour'; index: number }
+  | { column: 'minute'; index: number };
+
+// 최신 시각(date)에 바뀐 열 하나만 적용한다. 예) 22:00 + { minute, 1 } → 22:10
+export function applyTimeWheelChange(date: Date, change: TimeWheelChange): Date {
+  const hours = date.getHours();
+  const minutes = date.getMinutes();
+  if (change.column === 'meridiem') {
+    // 오전(0) · 오후(1) 만 바꾸고 시는 그대로. 예) 오후 9시(21) → 오전 9시(9)
+    return withTime(date, change.index * 12 + (hours % 12), minutes);
+  }
+  if (change.column === 'hour') {
+    // 오전 · 오후는 그대로 두고 시만 바꾼다. 줄 번호 0 = 1시, 11 = 12시(0시 · 12시)
+    const meridiemOffset = hours < 12 ? 0 : 12;
+    return withTime(date, meridiemOffset + ((change.index + 1) % 12), minutes);
+  }
+  return withTime(date, hours, change.index * MINUTE_STEP);
+}
+
 interface TimeWheelCardProps {
   // 0 ~ 23
   hours: number;
   // 10 분 단위
   minutes: number;
-  onChange: (hours: number, minutes: number) => void;
+  onChange: (change: TimeWheelChange) => void;
   onDonePress: () => void;
-}
-
-// 휠의 줄 번호를 0 ~ 23 시로 바꾼다. 예) 오후(1) · 9시(index 8) → 21
-function toHours(meridiemIndex: number, hourIndex: number): number {
-  return meridiemIndex * 12 + ((hourIndex + 1) % 12);
 }
 
 // "시간 선택" 휠 카드 (오전/오후 · 시 · 분)
@@ -59,14 +79,14 @@ function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardP
             selectedIndex={meridiemIndex}
             width={72}
             accessibilityLabel="오전 오후"
-            onSelect={(index) => onChange(toHours(index, hourIndex), minutes)}
+            onSelect={(index) => onChange({ column: 'meridiem', index })}
           />
           <WheelColumn
             items={HOUR_ITEMS}
             selectedIndex={hourIndex}
             width={64}
             accessibilityLabel="시"
-            onSelect={(index) => onChange(toHours(meridiemIndex, index), minutes)}
+            onSelect={(index) => onChange({ column: 'hour', index })}
           />
           <View style={styles.colon}>
             <Text style={styles.colonLabel}>:</Text>
@@ -76,7 +96,7 @@ function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardP
             selectedIndex={minuteIndex}
             width={64}
             accessibilityLabel="분"
-            onSelect={(index) => onChange(hours, index * MINUTE_STEP)}
+            onSelect={(index) => onChange({ column: 'minute', index })}
           />
         </View>
       </View>

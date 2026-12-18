@@ -10,7 +10,10 @@ import DatePickerCard from '@/screens/vote/components/form/DatePickerCard';
 import DeadlineFields, { type DeadlinePicker } from '@/screens/vote/components/form/DeadlineFields';
 import FormNoticeBox from '@/screens/vote/components/form/FormNoticeBox';
 import MultipleChoiceRow from '@/screens/vote/components/form/MultipleChoiceRow';
-import TimeWheelCard from '@/screens/vote/components/form/TimeWheelCard';
+import TimeWheelCard, {
+  applyTimeWheelChange,
+  type TimeWheelChange,
+} from '@/screens/vote/components/form/TimeWheelCard';
 import VoteInputField from '@/screens/vote/components/form/VoteInputField';
 import {
   addHours,
@@ -126,8 +129,9 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
     setDeadline((current) => withDate(current, date));
   };
 
-  const handleTimeChange = (hours: number, minutes: number) => {
-    setDeadline((current) => withTime(current, hours, minutes));
+  // current 는 React 가 넣어 주는 "그 순간의 최신 마감 시각"이라, 바뀐 열만 그 위에 적용한다.
+  const handleTimeChange = (change: TimeWheelChange) => {
+    setDeadline((current) => applyTimeWheelChange(current, change));
   };
 
   const handleMonthMove = (step: number) => {
