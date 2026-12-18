@@ -15,11 +15,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.color.bg,
+    backgroundColor: theme.color.bg.surface,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: theme.color.ink,
+    ...theme.typography.display28,
+    color: theme.color.text.primary,
   },
 });

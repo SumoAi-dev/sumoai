@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   // 개발 중 브라우저로 빠르게 확인하는 용도. 최종 확인은 폰·에뮬레이터에서 한다.
   // output 'single': 페이지마다 HTML 을 미리 만들지 않고, 브라우저에서 바로 그리는 앱 하나로 만든다.
   web: { bundler: 'metro', output: 'single' },
-  plugins: ['expo-router'],
+  plugins: ['expo-router', 'expo-font'],
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

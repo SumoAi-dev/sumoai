@@ -1,8 +1,26 @@
+import {
+  IBMPlexSansKR_400Regular,
+  IBMPlexSansKR_500Medium,
+  IBMPlexSansKR_600SemiBold,
+  useFonts,
+} from '@expo-google-fonts/ibm-plex-sans-kr';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import AppProviders from '@/providers/AppProviders';
 
 export default function RootLayout() {
+  // 키 이름이 theme.ts 의 FONT_FAMILY 값과 같아야 fontFamily 로 찾을 수 있다.
+  const [isFontLoaded, fontError] = useFonts({
+    IBMPlexSansKR_400Regular,
+    IBMPlexSansKR_500Medium,
+    IBMPlexSansKR_600SemiBold,
+  });
+
+  // 폰트가 준비되기 전에 그리면 기본 폰트로 깜빡이므로 잠깐 비워 둔다. 실패하면 기본 폰트로라도 띄운다.
+  if (!isFontLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <AppProviders>
       <StatusBar style="dark" />
