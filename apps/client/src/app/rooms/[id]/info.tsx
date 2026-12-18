@@ -25,8 +25,12 @@ const SHOULD_USE_NATIVE_DRIVER = Platform.OS !== 'web';
 // 오른쪽으로 이만큼만 밀거나, 이 속도보다 빠르게 살짝 튕겨도 닫는다.
 const SWIPE_CLOSE_DISTANCE = 40;
 const SWIPE_CLOSE_VELOCITY = 0.2;
-// 스와이프로 닫을 때 남은 거리만큼만 시간을 쓰되, 너무 짧아 툭 끊기지 않게 한다.
-const SWIPE_CLOSE_MIN_DURATION_MS = 120;
+// 스와이프로 닫을 때는 손을 뗀 순간의 손가락 속도로 이어서 빠져나간다.
+// 너무 짧으면 툭 끊기고, 너무 길면 늘어지므로 이 범위 안에서만 쓴다.
+const SWIPE_CLOSE_MIN_DURATION_MS = 150;
+const SWIPE_CLOSE_MAX_DURATION_MS = 300;
+// 천천히 밀다 놓아도 이 속도(px/ms)보다는 빠르게 빠져나간다.
+const SWIPE_CLOSE_MIN_SPEED = 0.8;
 const SWIPE_START_DISTANCE = 8;
 
 // 패널 열기 · 닫기 · 스와이프를 한 번만 만들어 쓴다. progress 는 0 이 닫힘, 1 이 열림.
@@ -47,9 +51,19 @@ function createDrawerController() {
     }).start();
   };
 
-  // isFromSwipe: 손으로 밀다 놓은 경우. 밀던 기세가 이어지게 바로 빠르게 시작해서 감속하고,
-  // 남은 거리에 비례한 시간만 쓴다. 버튼 · 바깥을 눌러 닫을 때는 천천히 출발해 빠져나간다.
-  const close = (isFromSwipe = false) => {
+  // 스와이프로 닫을 때 걸릴 시간. ease-out-cubic 은 처음 속도가 평균의 3배라,
+  // 남은 거리 × 3 ÷ 손가락 속도로 잡으면 손을 뗀 순간의 속도가 그대로 이어진다.
+  const getSwipeCloseDuration = (releaseSpeed: number) => {
+    const remainingDistance = DRAWER_WIDTH * draggedProgress;
+    const speed = Math.max(releaseSpeed, SWIPE_CLOSE_MIN_SPEED);
+    const duration = (remainingDistance * 3) / speed;
+    return Math.min(Math.max(duration, SWIPE_CLOSE_MIN_DURATION_MS), SWIPE_CLOSE_MAX_DURATION_MS);
+  };
+
+  // releaseSpeed: 손으로 밀다 놓은 경우의 손가락 속도. 밀던 기세가 이어지게 바로 빠르게 시작해서 감속한다.
+  // 없으면(버튼 · 바깥을 눌러 닫을 때) 천천히 출발해 빠져나간다.
+  const close = (releaseSpeed?: number) => {
+    const isFromSwipe = releaseSpeed !== undefined;
     // 닫는 중에 또 누르면 뒤 화면(채팅방)까지 닫히므로 한 번만 처리한다.
     if (isClosing) {
       return;
@@ -57,9 +71,7 @@ function createDrawerController() {
     isClosing = true;
     Animated.timing(progress, {
       toValue: 0,
-      duration: isFromSwipe
-        ? Math.max(CLOSE_DURATION_MS * draggedProgress, SWIPE_CLOSE_MIN_DURATION_MS)
-        : CLOSE_DURATION_MS,
+      duration: isFromSwipe ? getSwipeCloseDuration(releaseSpeed) : CLOSE_DURATION_MS,
       easing: isFromSwipe
         ? Easing.bezier(0.33, 1, 0.68, 1) // ease-out-cubic
         : Easing.bezier(0.32, 0, 0.67, 0), // ease-in-cubic
@@ -96,11 +108,14 @@ function createDrawerController() {
     onPanResponderRelease: (_event, gesture) => {
       const totalDx = swipeStartOffset + gesture.dx;
       if (totalDx > SWIPE_CLOSE_DISTANCE || gesture.vx > SWIPE_CLOSE_VELOCITY) {
-        close(true);
+        close(gesture.vx);
       } else {
         springBack();
       }
     },
+    // 끄는 도중에 안쪽 스크롤이 제스처를 가져가려 해도 넘기지 않는다.
+    // 넘기면 손가락은 그대로인데 패널만 제자리로 튀어 돌아간다.
+    onPanResponderTerminationRequest: () => false,
     onPanResponderTerminate: springBack,
   });
 
@@ -122,7 +137,7 @@ export default function RoomInfoScreen() {
     drawer.open();
   }, [drawer]);
 
-  const handleClose = () => drawer.close(false);
+  const handleClose = () => drawer.close();
 
   const drawerTranslateX = progress.interpolate({
     inputRange: [0, 1],

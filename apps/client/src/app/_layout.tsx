@@ -28,7 +28,8 @@ export default function RootLayout() {
         {/* 채팅방 정보는 채팅방 위에 겹쳐 띄운다. 슬라이드는 화면 안에서 직접 움직인다. */}
         <Stack.Screen
           name="rooms/[id]/info"
-          options={{ presentation: 'transparentModal', animation: 'none' }}
+          // gestureEnabled: iOS 기본 모달 닫기 제스처를 끈다. 닫는 스와이프는 화면 안에서 직접 처리한다.
+          options={{ presentation: 'transparentModal', animation: 'none', gestureEnabled: false }}
         />
       </Stack>
     </AppProviders>

@@ -10,7 +10,7 @@ interface ReportDialogProps {
   onConfirm: () => void;
 }
 
-// 메시지 신고 확인 창. 신고를 실제로 보내는 기능은 아직 없다.
+// 모달인 이유는, 해당 부분이 따로 주소가 필요하지도 않고, 기능이 한 가지만 있는 것이기 때문에 컴포넌트로 정리함.
 function ReportDialog({ target, onCancel, onConfirm }: ReportDialogProps) {
   return (
     <Modal transparent visible={target !== null} animationType="fade" onRequestClose={onCancel}>
