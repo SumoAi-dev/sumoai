@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  Animated,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollView,
+} from 'react-native';
+import PickerCard from '@/screens/vote/components/form/PickerCard';
+import { theme } from '@/styles/theme';
+
+// 시안 토큰 밖 값: 가운데에서 두 칸 떨어진 흐린 숫자
+const FAR_COLOR = '#cfcfd4';
+const ROW_HEIGHT = 40;
+// 가운데 줄 위아래로 보이는 줄 수. 5줄(200) 중 가운데가 고른 값이다.
+const VISIBLE_SIDE_ROWS = 2;
+const WHEEL_HEIGHT = ROW_HEIGHT * (VISIBLE_SIDE_ROWS * 2 + 1);
+// 웹은 스크롤이 멈췄다는 이벤트가 없어서, 이 시간 동안 스크롤이 없으면 멈춘 것으로 본다.
+const WEB_SCROLL_END_DELAY_MS = 120;
+
+const MERIDIEM_ITEMS = ['오전', '오후'];
+const HOUR_ITEMS = Array.from({ length: 12 }, (_, index) => String(index + 1));
+const MINUTE_STEP = 10;
+const MINUTE_ITEMS = Array.from({ length: 60 / MINUTE_STEP }, (_, index) =>
+  String(index * MINUTE_STEP).padStart(2, '0'),
+);
+
+interface TimeWheelCardProps {
+  // 0 ~ 23
+  hours: number;
+  // 10 분 단위
+  minutes: number;
+  onChange: (hours: number, minutes: number) => void;
+  onDonePress: () => void;
+}
+
+// 휠의 줄 번호를 0 ~ 23 시로 바꾼다. 예) 오후(1) · 9시(index 8) → 21
+function toHours(meridiemIndex: number, hourIndex: number): number {
+  return meridiemIndex * 12 + ((hourIndex + 1) % 12);
+}
+
+// "시간 선택" 휠 카드 (오전/오후 · 시 · 분)
+function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardProps) {
+  const meridiemIndex = hours < 12 ? 0 : 1;
+  const hourIndex = (hours % 12 === 0 ? 12 : hours % 12) - 1;
+  const minuteIndex = Math.round(minutes / MINUTE_STEP) % MINUTE_ITEMS.length;
+
+  return (
+    <PickerCard title="시간 선택" onDonePress={onDonePress}>
+      <View style={styles.wheel}>
+        <View style={styles.highlight} />
+        <View style={styles.columns}>
+          <WheelColumn
+            items={MERIDIEM_ITEMS}
+            selectedIndex={meridiemIndex}
+            width={72}
+            accessibilityLabel="오전 오후"
+            onSelect={(index) => onChange(toHours(index, hourIndex), minutes)}
+          />
+          <WheelColumn
+            items={HOUR_ITEMS}
+            selectedIndex={hourIndex}
+            width={64}
+            accessibilityLabel="시"
+            onSelect={(index) => onChange(toHours(meridiemIndex, index), minutes)}
+          />
+          <View style={styles.colon}>
+            <Text style={styles.colonLabel}>:</Text>
+          </View>
+          <WheelColumn
+            items={MINUTE_ITEMS}
+            selectedIndex={minuteIndex}
+            width={64}
+            accessibilityLabel="분"
+            onSelect={(index) => onChange(hours, index * MINUTE_STEP)}
+          />
+        </View>
+      </View>
+      <Text style={styles.notice}>분은 10분 단위로 골라요</Text>
+    </PickerCard>
+  );
+}
+
+interface WheelColumnProps {
+  items: string[];
+  selectedIndex: number;
+  width: number;
+  accessibilityLabel: string;
+  onSelect: (index: number) => void;
+}
+
+// 손가락으로 굴리는 한 줄 휠.
+// - snapToInterval 로 한 줄(40) 단위로 딱 맞춰 멈춘다.
+// - 굴리는 동안 스크롤 위치(scrollY)에 맞춰 글자 크기 · 진하기를 계속 바꾼다.
+// - 멈춘 위치 ÷ 40 = 고른 줄 번호
+function WheelColumn({
+  items,
+  selectedIndex,
+  width,
+  accessibilityLabel,
+  onSelect,
+}: WheelColumnProps) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const webScrollEndTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [scrollY] = useState(() => new Animated.Value(selectedIndex * ROW_HEIGHT));
+  // 폰: 스크롤 위치를 네이티브 쪽에서 바로 scrollY 에 연결한다 (JS 를 거치지 않아 매끄럽다).
+  const [nativeScrollHandler] = useState(() =>
+    Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+      useNativeDriver: true,
+    }),
+  );
+
+  // 바깥에서 값이 바뀌면 (예: 다른 열을 굴려서 시간이 바뀜) 그 줄로 굴려 맞춘다.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: selectedIndex * ROW_HEIGHT, animated: true });
+  }, [selectedIndex]);
+
+  useEffect(
+    () => () => {
+      if (webScrollEndTimer.current) {
+        clearTimeout(webScrollEndTimer.current);
+      }
+    },
+    [],
+  );
+
+  const selectAt = (offsetY: number) => {
+    const index = Math.min(items.length - 1, Math.max(0, Math.round(offsetY / ROW_HEIGHT)));
+    if (index !== selectedIndex) {
+      onSelect(index);
+    } else {
+      // 칸 사이에 걸쳐 멈췄으면 고른 줄로 다시 맞춘다.
+      scrollRef.current?.scrollTo({ y: index * ROW_HEIGHT, animated: true });
+    }
+  };
+
+  // 웹: 네이티브 연결이 없어서 직접 scrollY 를 바꾸고, 스크롤이 멈췄는지 타이머로 본다.
+  const handleWebScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const offsetY = event.nativeEvent.contentOffset.y;
+    scrollY.setValue(offsetY);
+    if (webScrollEndTimer.current) {
+      clearTimeout(webScrollEndTimer.current);
+    }
+    webScrollEndTimer.current = setTimeout(() => selectAt(offsetY), WEB_SCROLL_END_DELAY_MS);
+  };
+
+  const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    selectAt(event.nativeEvent.contentOffset.y);
+  };
+
+  const handleRowPress = (index: number) => {
+    scrollRef.current?.scrollTo({ y: index * ROW_HEIGHT, animated: true });
+    onSelect(index);
+  };
+
+  return (
+    <Animated.ScrollView
+      ref={scrollRef}
+      accessibilityLabel={accessibilityLabel}
+      style={{ width, height: WHEEL_HEIGHT }}
+      contentOffset={{ x: 0, y: selectedIndex * ROW_HEIGHT }}
+      snapToInterval={ROW_HEIGHT}
+      decelerationRate="fast"
+      showsVerticalScrollIndicator={false}
+      // Android 에서 폼 전체 스크롤 대신 이 휠이 굴러가게 한다.
+      nestedScrollEnabled
+      scrollEventThrottle={16}
+      onScroll={Platform.OS === 'web' ? handleWebScroll : nativeScrollHandler}
+      onMomentumScrollEnd={handleMomentumScrollEnd}
+    >
+      <View style={styles.spacer} />
+      {items.map((item, index) => {
+        const center = index * ROW_HEIGHT;
+        const inputRange = [
+          center - ROW_HEIGHT * 2,
+          center - ROW_HEIGHT,
+          center,
+          center + ROW_HEIGHT,
+          center + ROW_HEIGHT * 2,
+        ];
+        // 글자 크기: 가운데 18 → 한 칸 16 → 두 칸 14 (18 기준 비율)
+        const scale = scrollY.interpolate({
+          inputRange,
+          outputRange: [14 / 18, 16 / 18, 1, 16 / 18, 14 / 18],
+          extrapolate: 'clamp',
+        });
+        // 가운데 굵은 글자와 바깥 보통 글자를 겹쳐 두고, 위치에 따라 서로 바꿔 보인다.
+        const centerOpacity = scrollY.interpolate({
+          inputRange: [center - ROW_HEIGHT, center, center + ROW_HEIGHT],
+          outputRange: [0, 1, 0],
+          extrapolate: 'clamp',
+        });
+        const sideOpacity = scrollY.interpolate({
+          inputRange,
+          outputRange: [0, 1, 0, 1, 0],
+          extrapolate: 'clamp',
+        });
+        const farOpacity = scrollY.interpolate({
+          inputRange,
+          outputRange: [1, 0, 0, 0, 1],
+          extrapolate: 'clamp',
+        });
+        return (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityLabel={item}
+            accessibilityState={{ selected: index === selectedIndex }}
+            onPress={() => handleRowPress(index)}
+            style={styles.row}
+          >
+            <Animated.View style={[styles.rowInner, { transform: [{ scale }] }]}>
+              <Animated.Text style={[styles.rowLabel, styles.sideLabel, { opacity: sideOpacity }]}>
+                {item}
+              </Animated.Text>
+              <Animated.Text style={[styles.rowLabel, styles.farLabel, { opacity: farOpacity }]}>
+                {item}
+              </Animated.Text>
+              <Animated.Text
+                style={[styles.rowLabel, styles.centerLabel, { opacity: centerOpacity }]}
+              >
+                {item}
+              </Animated.Text>
+            </Animated.View>
+          </Pressable>
+        );
+      })}
+      <View style={styles.spacer} />
+    </Animated.ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  wheel: {
+    marginTop: theme.space.sm,
+    height: WHEEL_HEIGHT,
+    overflow: 'hidden',
+  },
+  highlight: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: ROW_HEIGHT * VISIBLE_SIDE_ROWS,
+    height: ROW_HEIGHT,
+    borderRadius: 10,
+    backgroundColor: theme.color.brand.primarySoft,
+  },
+  columns: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  colon: {
+    width: 12,
+    height: WHEEL_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  colonLabel: {
+    ...theme.typography.title18,
+    color: theme.color.text.primary,
+  },
+  spacer: {
+    height: ROW_HEIGHT * VISIBLE_SIDE_ROWS,
+  },
+  row: {
+    height: ROW_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowLabel: {
+    position: 'absolute',
+    fontSize: 18,
+    lineHeight: 24,
+  },
+  centerLabel: {
+    position: 'relative',
+    fontFamily: theme.typography.title18.fontFamily,
+    color: theme.color.text.primary,
+  },
+  sideLabel: {
+    fontFamily: theme.typography.body15.fontFamily,
+    color: theme.color.text.placeholder,
+  },
+  farLabel: {
+    fontFamily: theme.typography.body15.fontFamily,
+    color: FAR_COLOR,
+  },
+  notice: {
+    ...theme.typography.small12,
+    color: theme.color.text.placeholder,
+  },
+});
+
+export default TimeWheelCard;
