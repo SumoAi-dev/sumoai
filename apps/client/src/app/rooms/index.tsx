@@ -11,9 +11,12 @@ import { theme } from '@/styles/theme';
 export default function RoomsScreen() {
   const router = useRouter();
   const rooms = sampleRooms;
-  const hasRooms = rooms.length > 0;
+  const hasRooms = rooms.length > 0; // 방 있는지 없는지
 
-  const handleNewRoomPress = () => router.push('/rooms/new');
+  const handleNewRoomPress = () => router.push('/rooms/new'); // 버튼 누르면 실행될 것
+  // 방 하나를 누르면 그 방의 채팅방으로 이동
+  const handleRoomPress = (roomId: string) =>
+    router.push({ pathname: '/rooms/[id]', params: { id: roomId } });
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
@@ -45,10 +48,7 @@ export default function RoomsScreen() {
           data={rooms}
           keyExtractor={(room) => room.id}
           renderItem={({ item }) => (
-            <RoomListItem
-              room={item}
-              onPress={() => router.push({ pathname: '/rooms/[id]', params: { id: item.id } })}
-            />
+            <RoomListItem room={item} onPress={() => handleRoomPress(item.id)} />
           )}
           contentContainerStyle={styles.list}
         />
