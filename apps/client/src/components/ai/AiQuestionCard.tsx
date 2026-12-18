@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { OpenItem } from '@/lib/ai/mockAi';
+import type { OpenItem } from '@/components/ai/AiSummaryTab';
 import { theme } from '@/styles/theme';
 
 // AI 가 묻는 추가 질문 카드: 선택지 · 투표로 묻기 · 넘기기 (시안: AI · 추가 질문 카드)

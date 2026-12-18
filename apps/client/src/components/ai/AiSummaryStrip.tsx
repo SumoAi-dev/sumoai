@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Summary } from '@/lib/ai/mockAi';
+import type { Summary } from '@/components/ai/AiSummaryTab';
 import { theme } from '@/styles/theme';
 
 // AI 탭 맨 위의 짧은 요약. 누르면 요약 탭으로 간다. (시안: AI 진행 · AI 의 'AI 대화 요약' 띠)

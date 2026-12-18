@@ -9,8 +9,15 @@ import AiSuggestionSheet from '@/components/ai/AiSuggestionSheet';
 import AiSummaryStrip from '@/components/ai/AiSummaryStrip';
 import Avatar from '@/components/ai/Avatar';
 import EmphasisText from '@/components/ai/EmphasisText';
-import type { AiChatMessage, Summary } from '@/lib/ai/mockAi';
+import type { Summary } from '@/components/ai/AiSummaryTab';
 import { theme } from '@/styles/theme';
+
+export type AiChatMessage =
+  | { id: string; kind: 'ai'; text: string }
+  | { id: string; kind: 'me'; text: string }
+  | { id: string; kind: 'thinking' }
+  | { id: string; kind: 'question'; openItemId: string }
+  | { id: string; kind: 'allSet'; text: string };
 
 // AI 시트의 'AI' 탭: 요약 띠 · AI 와의 1:1 대화 · 추가 의견 칩 · 입력창
 // 시안: AI 진행 · AI / 추가 질문 카드 / 추가 의견 펼침 / 생각 중 / 모두 정함 / 빈 화면 · AI

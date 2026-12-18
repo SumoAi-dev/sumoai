@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/ai/Icon';
-import type { DecidedItem } from '@/lib/ai/mockAi';
+import type { DecidedItem } from '@/components/ai/AiSummaryTab';
 import { theme } from '@/styles/theme';
 
 // 다 정해졌을 때 AI 답 아래 붙는 확정 카드 (시안: AI · 모두 정함 · 확정해서 공유)

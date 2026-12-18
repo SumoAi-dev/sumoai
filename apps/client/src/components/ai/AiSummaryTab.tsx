@@ -4,8 +4,42 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from '@/components/ai/Avatar';
 import EmphasisText from '@/components/ai/EmphasisText';
 import Icon from '@/components/ai/Icon';
-import type { MemberSummary, Summary, SummaryRow } from '@/lib/ai/mockAi';
 import { theme } from '@/styles/theme';
+
+export type DecidedItem = { key: string; label: string; value: string };
+
+export type OpenItemOption = { label: string; description: string };
+
+export type OpenItem = {
+  id: string;
+  label: string;
+  chip: string;
+  question: string;
+  reason: string;
+  evidence: string;
+  options: OpenItemOption[];
+  status: 'open' | 'voting' | 'decided';
+  voteId: string | null;
+};
+
+export type SummaryRow = { label: string; value: string };
+
+export type MemberSummary = { name: string; messageCount: number; summary: string; isMe: boolean };
+
+export type Summary = {
+  version: number;
+  status: 'idle' | 'analyzing' | 'failed';
+  analyzedAt: string | null;
+  messageCount: number;
+  memberCount: number;
+  pendingMessageCount: number;
+  decided: DecidedItem[];
+  open: OpenItem[];
+  todos: { member: string; task: string }[];
+  others: string[];
+  details: SummaryRow[];
+  members: MemberSummary[];
+};
 
 // AI 시트의 '요약' 탭: ① 전체 정리(접기 · 펼치기) ② 사람별 요약(접기 · 펼치기)
 // 시안: AI 진행 · 요약 (사람별 접힘 · 펼침 · 전체 정리 펼침) / 빈 화면 · 요약
