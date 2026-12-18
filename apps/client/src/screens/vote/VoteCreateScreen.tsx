@@ -19,6 +19,7 @@ import {
   addHours,
   formatDeadlineDate,
   formatDeadlineTime,
+  moveToFuture,
   withDate,
   withTime,
 } from '@/screens/vote/deadlineFormat';
@@ -52,7 +53,15 @@ function getQuickChipDeadline(key: QuickChipKey, now: Date): Date {
     return withTime(oneHourLater, oneHourLater.getHours(), roundedMinutes);
   }
   const dayOffset = NIGHT_CHIP_DAY_OFFSETS[key];
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, NIGHT_HOUR, 0);
+  const night = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + dayOffset,
+    NIGHT_HOUR,
+    0,
+  );
+  // 밤 11시가 넘은 뒤 "오늘 밤"을 누르면 이미 지난 시각이라 다음 날 밤으로 미룬다.
+  return moveToFuture(night, now);
 }
 
 // 화면 상태를 쓰지 않는 버튼 동작. 지금은 어디로 가야 하는지 기록만 한다.
@@ -125,13 +134,14 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
     setOpenPicker(null);
   };
 
+  // 마감이 지금보다 이전이 되면 같은 시각으로 다음 날로 미룬다. (예: 오늘을 골랐는데 시각이 이미 지남)
   const handleSelectDate = (date: Date) => {
-    setDeadline((current) => withDate(current, date));
+    setDeadline((current) => moveToFuture(withDate(current, date), now));
   };
 
   // current 는 React 가 넣어 주는 "그 순간의 최신 마감 시각"이라, 바뀐 열만 그 위에 적용한다.
   const handleTimeChange = (change: TimeWheelChange) => {
-    setDeadline((current) => applyTimeWheelChange(current, change));
+    setDeadline((current) => moveToFuture(applyTimeWheelChange(current, change), now));
   };
 
   const handleMonthMove = (step: number) => {

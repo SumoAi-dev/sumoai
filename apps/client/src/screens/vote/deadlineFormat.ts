@@ -39,6 +39,16 @@ export function withDate(base: Date, date: Date): Date {
   );
 }
 
+// 마감이 지금(now)보다 이전이거나 같으면, 같은 시각으로 하루씩 미뤄 지금 이후로 만든다.
+// 예) 지금 12/14 16:00, 마감 12/14 11:00 → 12/15 11:00
+export function moveToFuture(deadline: Date, now: Date): Date {
+  const next = new Date(deadline.getTime());
+  while (next.getTime() <= now.getTime()) {
+    next.setDate(next.getDate() + 1);
+  }
+  return next;
+}
+
 // 시각만 바꾸고 날짜는 그대로 둔다.
 export function withTime(base: Date, hours: number, minutes: number): Date {
   return new Date(base.getFullYear(), base.getMonth(), base.getDate(), hours, minutes);

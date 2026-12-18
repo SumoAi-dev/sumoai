@@ -22,6 +22,10 @@ const VISIBLE_SIDE_ROWS = 2;
 const WHEEL_HEIGHT = ROW_HEIGHT * (VISIBLE_SIDE_ROWS * 2 + 1);
 // 웹은 스크롤이 멈췄다는 이벤트가 없어서, 이 시간 동안 스크롤이 없으면 멈춘 것으로 본다.
 const WEB_SCROLL_END_DELAY_MS = 120;
+// 폰에서 손을 뗀 뒤 관성 스크롤이 시작되는지 기다리는 시간. 시작되면 취소된다.
+const NATIVE_DRAG_END_DELAY_MS = 150;
+// 코드가 스스로 굴린 스크롤을 "선택 아님"으로 보는 최대 시간 (애니메이션 길이보다 넉넉히)
+const PROGRAMMATIC_SCROLL_TIMEOUT_MS = 500;
 
 const MERIDIEM_ITEMS = ['오전', '오후'];
 const HOUR_ITEMS = Array.from({ length: 12 }, (_, index) => String(index + 1));
@@ -113,10 +117,14 @@ interface WheelColumnProps {
   onSelect: (index: number) => void;
 }
 
+type Timer = ReturnType<typeof setTimeout>;
+
 // 손가락으로 굴리는 한 줄 휠.
 // - snapToInterval 로 한 줄(40) 단위로 딱 맞춰 멈춘다.
 // - 굴리는 동안 스크롤 위치(scrollY)에 맞춰 글자 크기 · 진하기를 계속 바꾼다.
-// - 멈춘 위치 ÷ 40 = 고른 줄 번호
+// - "사용자가 굴려서" 멈춘 위치 ÷ 40 = 고른 줄 번호.
+//   코드가 스스로 굴린 스크롤(바깥 값 반영 · 줄 맞추기)은 선택으로 치지 않는다.
+// - 아직 반영하지 않은 선택이 있는데 휠이 닫히면("완료" · 닫기), 닫히는 순간 가운데 줄을 반영한다.
 function WheelColumn({
   items,
   selectedIndex,
@@ -125,11 +133,6 @@ function WheelColumn({
   onSelect,
 }: WheelColumnProps) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const webScrollEndTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // 웹에서 타이머가 기다리는 줄 번호. 휠이 닫힐 때 기다리던 선택을 바로 적용하려고 기억해 둔다.
-  const pendingWebIndex = useRef(0);
-  // 가장 최신 onSelect. 닫힐 때 도는 정리 코드는 처음 그린 때의 함수를 기억하므로, ref 로 최신 것을 들고 있는다.
-  const onSelectRef = useRef(onSelect);
   const [scrollY] = useState(() => new Animated.Value(selectedIndex * ROW_HEIGHT));
   // 폰: 스크롤 위치를 네이티브 쪽에서 바로 scrollY 에 연결한다 (JS 를 거치지 않아 매끄럽다).
   const [nativeScrollHandler] = useState(() =>
@@ -138,64 +141,154 @@ function WheelColumn({
     }),
   );
 
-  // 바깥에서 값이 바뀌면 (예: 다른 열을 굴려서 시간이 바뀜) 그 줄로 굴려 맞춘다.
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ y: selectedIndex * ROW_HEIGHT, animated: true });
-  }, [selectedIndex]);
-
-  // 화면을 다시 그릴 때마다 최신 onSelect 로 바꿔 둔다.
-  useEffect(() => {
-    onSelectRef.current = onSelect;
-  });
-
-  // 휠이 사라질 때("완료" · 시간 칸 다시 눌러 닫기) 기다리던 선택이 있으면 버리지 않고 바로 적용한다.
-  useEffect(
-    () => () => {
-      if (webScrollEndTimer.current === null) {
-        return;
-      }
-      clearTimeout(webScrollEndTimer.current);
-      webScrollEndTimer.current = null;
-      onSelectRef.current(pendingWebIndex.current);
-    },
-    [],
-  );
+  // 마지막으로 본 스크롤 위치 (웹 · 폰 공통). 닫힐 때 이 위치의 줄을 반영한다.
+  const lastOffsetY = useRef(selectedIndex * ROW_HEIGHT);
+  // 사용자가 굴렸는데 아직 반영하지 않은 선택이 있는지
+  const hasPendingSelection = useRef(false);
+  // "멈췄다"고 볼 때까지 기다리는 타이머 (웹: 스크롤 사이 간격, 폰: 손을 뗐는데 관성이 없을 때)
+  const settleTimer = useRef<Timer | null>(null);
+  // 코드가 스스로 굴리는 중이면 그 목표 위치. 이 동안의 스크롤은 선택으로 치지 않는다.
+  const programmaticTargetY = useRef<number | null>(null);
+  const programmaticTimer = useRef<Timer | null>(null);
+  const lastIndexRef = useRef(items.length - 1);
 
   // 스크롤 위치 → 줄 번호 (맨 위 · 맨 아래를 넘지 않게)
   const toIndex = (offsetY: number) =>
     Math.min(items.length - 1, Math.max(0, Math.round(offsetY / ROW_HEIGHT)));
 
-  const selectAt = (offsetY: number) => {
-    const index = toIndex(offsetY);
-    if (index !== selectedIndex) {
-      onSelect(index);
-    } else {
-      // 칸 사이에 걸쳐 멈췄으면 고른 줄로 다시 맞춘다.
-      scrollRef.current?.scrollTo({ y: index * ROW_HEIGHT, animated: true });
+  const clearSettleTimer = () => {
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = null;
     }
   };
 
-  // 웹: 네이티브 연결이 없어서 직접 scrollY 를 바꾸고, 스크롤이 멈췄는지 타이머로 본다.
-  const handleWebScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetY = event.nativeEvent.contentOffset.y;
-    pendingWebIndex.current = toIndex(offsetY);
-    scrollY.setValue(offsetY);
-    if (webScrollEndTimer.current) {
-      clearTimeout(webScrollEndTimer.current);
+  // 지금 위치의 줄을 선택으로 반영한다.
+  const commitAt = (offsetY: number) => {
+    clearSettleTimer();
+    hasPendingSelection.current = false;
+    const index = toIndex(offsetY);
+    latestRef.current.onSelect(index);
+    // 칸 사이에 걸쳐 멈췄으면 그 줄로 맞춘다.
+    if (Math.abs(offsetY - index * ROW_HEIGHT) >= 1) {
+      latestRef.current.scrollToIndex(index);
     }
-    webScrollEndTimer.current = setTimeout(() => {
-      // 이미 처리했다고 표시해서, 닫힐 때 같은 선택을 한 번 더 보내지 않게 한다.
-      webScrollEndTimer.current = null;
-      selectAt(offsetY);
-    }, WEB_SCROLL_END_DELAY_MS);
+  };
+
+  const scheduleCommit = (offsetY: number, delayMs: number) => {
+    clearSettleTimer();
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
+      commitAt(offsetY);
+    }, delayMs);
+  };
+
+  // 코드가 스스로 그 줄로 굴린다. 이 스크롤은 사용자 선택이 아니라고 표시해 둔다.
+  const scrollToIndex = (index: number) => {
+    const targetY = index * ROW_HEIGHT;
+    programmaticTargetY.current = targetY;
+    if (programmaticTimer.current) {
+      clearTimeout(programmaticTimer.current);
+    }
+    // 이미 그 위치라 스크롤 이벤트가 안 오거나, 애니메이션이 늦게 끝나는 경우를 대비해 잠시 뒤 표시를 푼다.
+    // 그때 목표 위치가 아니면 사용자가 그 사이에 굴린 것이므로 선택 대기로 돌린다.
+    programmaticTimer.current = setTimeout(() => {
+      programmaticTimer.current = null;
+      programmaticTargetY.current = null;
+      if (Math.abs(lastOffsetY.current - targetY) >= 1) {
+        hasPendingSelection.current = true;
+        if (Platform.OS === 'web') {
+          scheduleCommit(lastOffsetY.current, WEB_SCROLL_END_DELAY_MS);
+        }
+      }
+    }, PROGRAMMATIC_SCROLL_TIMEOUT_MS);
+    scrollRef.current?.scrollTo({ y: targetY, animated: true });
+  };
+
+  // 스크롤 위치가 바뀔 때마다 불린다 (폰은 네이티브가 알려 주고, 웹은 handleWebScroll 이 넣어 준다).
+  const handleScrollValue = (offsetY: number) => {
+    lastOffsetY.current = offsetY;
+    const targetY = programmaticTargetY.current;
+    if (targetY !== null) {
+      // 코드가 굴리는 중: 목표에 닿으면 표시만 풀고, 선택으로 치지 않는다.
+      if (Math.abs(offsetY - targetY) < 1) {
+        programmaticTargetY.current = null;
+      }
+      return;
+    }
+    hasPendingSelection.current = true;
+    // 웹은 "멈췄다" 신호가 없어서, 잠깐 스크롤이 없으면 멈춘 것으로 본다.
+    if (Platform.OS === 'web') {
+      scheduleCommit(offsetY, WEB_SCROLL_END_DELAY_MS);
+    }
+  };
+
+  // 정리 코드 · 리스너 · 타이머는 처음 만든 함수를 기억하므로, 최신 함수를 ref 에 두고 꺼내 쓴다.
+  const latestRef = useRef({ onSelect, handleScrollValue, scrollToIndex });
+  useEffect(() => {
+    latestRef.current = { onSelect, handleScrollValue, scrollToIndex };
+  });
+
+  // scrollY 가 바뀔 때마다 위치를 받는다. 폰에서 네이티브가 움직이는 값도 addListener 로 받을 수 있다.
+  useEffect(() => {
+    const listenerId = scrollY.addListener(({ value }) => {
+      latestRef.current.handleScrollValue(value);
+    });
+    return () => scrollY.removeListener(listenerId);
+  }, [scrollY]);
+
+  // 바깥에서 값이 바뀌면 (예: 다른 열을 굴려서 시간이 바뀜) 그 줄로 굴려 맞춘다.
+  useEffect(() => {
+    latestRef.current.scrollToIndex(selectedIndex);
+  }, [selectedIndex]);
+
+  // 휠이 사라질 때("완료" · 시간 칸 다시 눌러 닫기) 반영 안 된 선택이 있으면 지금 가운데 줄을 반영한다.
+  useEffect(
+    () => () => {
+      if (settleTimer.current) {
+        clearTimeout(settleTimer.current);
+      }
+      if (programmaticTimer.current) {
+        clearTimeout(programmaticTimer.current);
+      }
+      if (!hasPendingSelection.current) {
+        return;
+      }
+      const index = Math.round(lastOffsetY.current / ROW_HEIGHT);
+      latestRef.current.onSelect(Math.min(lastIndexRef.current, Math.max(0, index)));
+    },
+    [],
+  );
+
+  // 웹: 네이티브 연결이 없어서 직접 scrollY 를 바꾼다. 위 리스너가 handleScrollValue 를 부른다.
+  const handleWebScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollY.setValue(event.nativeEvent.contentOffset.y);
+  };
+
+  // 폰: 손가락을 대면 코드가 굴리던 스크롤보다 사용자가 우선이다.
+  const handleScrollBeginDrag = () => {
+    programmaticTargetY.current = null;
+    clearSettleTimer();
+  };
+
+  // 폰: 손을 뗐을 때. 관성으로 더 굴러가면 onMomentumScrollBegin 에서 이 타이머를 취소한다.
+  // (Android 는 천천히 끌다 줄에 맞춰 놓으면 관성 이벤트가 아예 안 올 수 있다.)
+  const handleScrollEndDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (Platform.OS !== 'web') {
+      scheduleCommit(event.nativeEvent.contentOffset.y, NATIVE_DRAG_END_DELAY_MS);
+    }
   };
 
   const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    selectAt(event.nativeEvent.contentOffset.y);
+    if (hasPendingSelection.current) {
+      commitAt(event.nativeEvent.contentOffset.y);
+    }
   };
 
   const handleRowPress = (index: number) => {
-    scrollRef.current?.scrollTo({ y: index * ROW_HEIGHT, animated: true });
+    clearSettleTimer();
+    hasPendingSelection.current = false;
+    scrollToIndex(index);
     onSelect(index);
   };
 
@@ -212,6 +305,9 @@ function WheelColumn({
       nestedScrollEnabled
       scrollEventThrottle={16}
       onScroll={Platform.OS === 'web' ? handleWebScroll : nativeScrollHandler}
+      onScrollBeginDrag={handleScrollBeginDrag}
+      onScrollEndDrag={handleScrollEndDrag}
+      onMomentumScrollBegin={clearSettleTimer}
       onMomentumScrollEnd={handleMomentumScrollEnd}
     >
       <View style={styles.spacer} />
