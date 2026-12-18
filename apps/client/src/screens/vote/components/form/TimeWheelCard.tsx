@@ -126,6 +126,10 @@ function WheelColumn({
 }: WheelColumnProps) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const webScrollEndTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 웹에서 타이머가 기다리는 줄 번호. 휠이 닫힐 때 기다리던 선택을 바로 적용하려고 기억해 둔다.
+  const pendingWebIndex = useRef(0);
+  // 가장 최신 onSelect. 닫힐 때 도는 정리 코드는 처음 그린 때의 함수를 기억하므로, ref 로 최신 것을 들고 있는다.
+  const onSelectRef = useRef(onSelect);
   const [scrollY] = useState(() => new Animated.Value(selectedIndex * ROW_HEIGHT));
   // 폰: 스크롤 위치를 네이티브 쪽에서 바로 scrollY 에 연결한다 (JS 를 거치지 않아 매끄럽다).
   const [nativeScrollHandler] = useState(() =>
@@ -139,17 +143,30 @@ function WheelColumn({
     scrollRef.current?.scrollTo({ y: selectedIndex * ROW_HEIGHT, animated: true });
   }, [selectedIndex]);
 
+  // 화면을 다시 그릴 때마다 최신 onSelect 로 바꿔 둔다.
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  });
+
+  // 휠이 사라질 때("완료" · 시간 칸 다시 눌러 닫기) 기다리던 선택이 있으면 버리지 않고 바로 적용한다.
   useEffect(
     () => () => {
-      if (webScrollEndTimer.current) {
-        clearTimeout(webScrollEndTimer.current);
+      if (webScrollEndTimer.current === null) {
+        return;
       }
+      clearTimeout(webScrollEndTimer.current);
+      webScrollEndTimer.current = null;
+      onSelectRef.current(pendingWebIndex.current);
     },
     [],
   );
 
+  // 스크롤 위치 → 줄 번호 (맨 위 · 맨 아래를 넘지 않게)
+  const toIndex = (offsetY: number) =>
+    Math.min(items.length - 1, Math.max(0, Math.round(offsetY / ROW_HEIGHT)));
+
   const selectAt = (offsetY: number) => {
-    const index = Math.min(items.length - 1, Math.max(0, Math.round(offsetY / ROW_HEIGHT)));
+    const index = toIndex(offsetY);
     if (index !== selectedIndex) {
       onSelect(index);
     } else {
@@ -161,11 +178,16 @@ function WheelColumn({
   // 웹: 네이티브 연결이 없어서 직접 scrollY 를 바꾸고, 스크롤이 멈췄는지 타이머로 본다.
   const handleWebScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetY = event.nativeEvent.contentOffset.y;
+    pendingWebIndex.current = toIndex(offsetY);
     scrollY.setValue(offsetY);
     if (webScrollEndTimer.current) {
       clearTimeout(webScrollEndTimer.current);
     }
-    webScrollEndTimer.current = setTimeout(() => selectAt(offsetY), WEB_SCROLL_END_DELAY_MS);
+    webScrollEndTimer.current = setTimeout(() => {
+      // 이미 처리했다고 표시해서, 닫힐 때 같은 선택을 한 번 더 보내지 않게 한다.
+      webScrollEndTimer.current = null;
+      selectAt(offsetY);
+    }, WEB_SCROLL_END_DELAY_MS);
   };
 
   const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
