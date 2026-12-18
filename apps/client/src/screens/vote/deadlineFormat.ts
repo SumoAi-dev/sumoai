@@ -42,6 +42,10 @@ export function withDate(base: Date, date: Date): Date {
 // 마감이 지금(now)보다 이전이거나 같으면, 같은 시각으로 하루씩 미뤄 지금 이후로 만든다.
 // 예) 지금 12/14 16:00, 마감 12/14 11:00 → 12/15 11:00
 export function moveToFuture(deadline: Date, now: Date): Date {
+  // 이미 지금 이후면 같은 객체를 그대로 돌려준다. (React 가 "안 바뀜"으로 보고 다시 그리지 않는다)
+  if (deadline.getTime() > now.getTime()) {
+    return deadline;
+  }
   const next = new Date(deadline.getTime());
   while (next.getTime() <= now.getTime()) {
     next.setDate(next.getDate() + 1);

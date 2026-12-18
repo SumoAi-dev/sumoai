@@ -82,8 +82,14 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
   const [topic, setTopic] = useState(form.topic);
   const [options, setOptions] = useState<VoteFormOption[]>(form.options);
   const [isMultipleChoice, setIsMultipleChoice] = useState(form.isMultipleChoice);
-  const [deadline, setDeadline] = useState(form.deadline);
+  // 사용자가 고른 마감 그대로 (지난 시간이어도 아직 다음 날로 넘기지 않은 값)
+  const [pickedDeadline, setPickedDeadline] = useState(form.deadline);
   const [openPicker, setOpenPicker] = useState<DeadlinePicker | null>(null);
+  const isPickerOpen = openPicker !== null;
+  // 화면에 보여 주고 제출하는 마감. 달력 · 휠이 닫혀 있을 때만 지난 시간을 다음 날로 넘긴다.
+  // 고르는 도중(예: 시만 4시로 바꾼 16:00)에 넘기면 누른 순서에 따라 날짜가 달라져서, 다 고른 뒤에 계산한다.
+  // 상태로 저장하지 않고 그릴 때마다 계산하므로, 휠이 닫히며 늦게 보낸 선택도 먼저 반영된 뒤 계산된다.
+  const deadline = isPickerOpen ? pickedDeadline : moveToFuture(pickedDeadline, now);
   const [calendarMonth, setCalendarMonth] = useState({
     year: form.deadline.getFullYear(),
     month: form.deadline.getMonth(),
@@ -121,12 +127,21 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
     );
   };
 
+  // 같은 칸을 다시 누르면 닫고, 다른 칸이면 그쪽을 연다.
+  const togglePicker = (picker: DeadlinePicker) => {
+    if (!isPickerOpen) {
+      // 닫혀 있다가 열 때는 화면에 보이던 값(다음 날로 넘긴 값)에서 고르기 시작한다.
+      setPickedDeadline(deadline);
+    }
+    setOpenPicker(openPicker === picker ? null : picker);
+  };
+
   const handleDatePress = () => {
-    setOpenPicker((picker) => (picker === 'date' ? null : 'date'));
+    togglePicker('date');
   };
 
   const handleTimePress = () => {
-    setOpenPicker((picker) => (picker === 'time' ? null : 'time'));
+    togglePicker('time');
   };
 
   const handlePickerDone = () => {
@@ -134,14 +149,14 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
     setOpenPicker(null);
   };
 
-  // 마감이 지금보다 이전이 되면 같은 시각으로 다음 날로 미룬다. (예: 오늘을 골랐는데 시각이 이미 지남)
+  // 고르는 도중에는 고른 값 그대로 둔다. 지난 시간이면 닫힌 뒤 deadline 계산에서 넘어간다.
   const handleSelectDate = (date: Date) => {
-    setDeadline((current) => moveToFuture(withDate(current, date), now));
+    setPickedDeadline((current) => withDate(current, date));
   };
 
   // current 는 React 가 넣어 주는 "그 순간의 최신 마감 시각"이라, 바뀐 열만 그 위에 적용한다.
   const handleTimeChange = (change: TimeWheelChange) => {
-    setDeadline((current) => moveToFuture(applyTimeWheelChange(current, change), now));
+    setPickedDeadline((current) => applyTimeWheelChange(current, change));
   };
 
   const handleMonthMove = (step: number) => {
@@ -153,12 +168,19 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
 
   const handleQuickChipPress = (key: QuickChipKey) => {
     const nextDeadline = getQuickChipDeadline(key, now);
-    setDeadline(nextDeadline);
+    setPickedDeadline(nextDeadline);
     setCalendarMonth({ year: nextDeadline.getFullYear(), month: nextDeadline.getMonth() });
   };
 
   const handleSubmitPress = () => {
-    console.log('[create.submit] 투표 생성하기', { topic, options, isMultipleChoice, deadline });
+    // 달력 · 휠을 연 채로 바로 누르면 deadline 이 아직 넘기기 전 값이라, 보내기 직전에 한 번 더 미룬다.
+    const finalDeadline = moveToFuture(deadline, now);
+    console.log('[create.submit] 투표 생성하기', {
+      topic,
+      options,
+      isMultipleChoice,
+      deadline: finalDeadline,
+    });
   };
 
   return (
