@@ -22,16 +22,21 @@ const OPEN_DURATION_MS = 260;
 const CLOSE_DURATION_MS = 200;
 // 웹에는 네이티브 애니메이션 모듈이 없어서 JS 로 돌린다.
 const SHOULD_USE_NATIVE_DRIVER = Platform.OS !== 'web';
-// 오른쪽으로 이만큼(패널 너비의 1/3) 끌거나, 이 속도보다 빠르게 튕기면 닫는다.
-const SWIPE_CLOSE_DISTANCE = DRAWER_WIDTH / 3;
-const SWIPE_CLOSE_VELOCITY = 0.5;
-// 이 거리 넘게 가로로 움직여야 스와이프로 본다. 탭 · 세로 스크롤과 헷갈리지 않게 한다.
+// 오른쪽으로 이만큼만 밀거나, 이 속도보다 빠르게 살짝 튕겨도 닫는다.
+const SWIPE_CLOSE_DISTANCE = 40;
+const SWIPE_CLOSE_VELOCITY = 0.2;
+// 스와이프로 닫을 때 남은 거리만큼만 시간을 쓰되, 너무 짧아 툭 끊기지 않게 한다.
+const SWIPE_CLOSE_MIN_DURATION_MS = 120;
 const SWIPE_START_DISTANCE = 8;
 
 // 패널 열기 · 닫기 · 스와이프를 한 번만 만들어 쓴다. progress 는 0 이 닫힘, 1 이 열림.
 function createDrawerController() {
   const progress = new Animated.Value(0);
   let isClosing = false;
+  // 손가락으로 끄는 중인 현재 위치. 손을 뗀 뒤 남은 거리를 계산할 때 쓴다.
+  let draggedProgress = 1;
+  // 스와이프로 잡히기 전까지 이미 민 거리. 잡힌 뒤 dx 는 0 부터 다시 재므로 닫을지 정할 때 더한다.
+  let swipeStartOffset = 0;
 
   const open = () => {
     Animated.timing(progress, {
@@ -42,7 +47,9 @@ function createDrawerController() {
     }).start();
   };
 
-  const close = () => {
+  // isFromSwipe: 손으로 밀다 놓은 경우. 밀던 기세가 이어지게 바로 빠르게 시작해서 감속하고,
+  // 남은 거리에 비례한 시간만 쓴다. 버튼 · 바깥을 눌러 닫을 때는 천천히 출발해 빠져나간다.
+  const close = (isFromSwipe = false) => {
     // 닫는 중에 또 누르면 뒤 화면(채팅방)까지 닫히므로 한 번만 처리한다.
     if (isClosing) {
       return;
@@ -50,13 +57,18 @@ function createDrawerController() {
     isClosing = true;
     Animated.timing(progress, {
       toValue: 0,
-      duration: CLOSE_DURATION_MS,
-      easing: Easing.bezier(0.32, 0, 0.67, 0), // ease-in-cubic
+      duration: isFromSwipe
+        ? Math.max(CLOSE_DURATION_MS * draggedProgress, SWIPE_CLOSE_MIN_DURATION_MS)
+        : CLOSE_DURATION_MS,
+      easing: isFromSwipe
+        ? Easing.bezier(0.33, 1, 0.68, 1) // ease-out-cubic
+        : Easing.bezier(0.32, 0, 0.67, 0), // ease-in-cubic
       useNativeDriver: SHOULD_USE_NATIVE_DRIVER,
     }).start(() => router.back());
   };
 
   const springBack = () => {
+    draggedProgress = 1;
     Animated.spring(progress, {
       toValue: 1,
       bounciness: 0,
@@ -66,15 +78,25 @@ function createDrawerController() {
 
   const swipeResponder = PanResponder.create({
     // 안쪽 스크롤 · 버튼보다 먼저 가로 스와이프를 잡는다.
-    onMoveShouldSetPanResponderCapture: (_event, gesture) =>
-      gesture.dx > SWIPE_START_DISTANCE && Math.abs(gesture.dx) > Math.abs(gesture.dy),
-    // 손가락을 따라 패널을 움직인다. 왼쪽(열린 위치 너머)으로는 가지 않는다.
+    onMoveShouldSetPanResponderCapture: (_event, gesture) => {
+      const isHorizontalSwipe =
+        gesture.dx > SWIPE_START_DISTANCE && Math.abs(gesture.dx) > Math.abs(gesture.dy);
+      if (isHorizontalSwipe) {
+        swipeStartOffset = gesture.dx;
+      }
+      return isHorizontalSwipe;
+    },
+    // 손가락을 따라 패널을 움직인다. dx 는 스와이프로 잡힌 지점부터 잰 거리라 처음에 튀지 않는다.
+    // 왼쪽(열린 위치 너머)으로는 가지 않는다.
     onPanResponderMove: (_event, gesture) => {
-      progress.setValue(1 - Math.max(gesture.dx, 0) / DRAWER_WIDTH);
+      const dragDistance = Math.max(gesture.dx, 0);
+      draggedProgress = 1 - dragDistance / DRAWER_WIDTH;
+      progress.setValue(draggedProgress);
     },
     onPanResponderRelease: (_event, gesture) => {
-      if (gesture.dx > SWIPE_CLOSE_DISTANCE || gesture.vx > SWIPE_CLOSE_VELOCITY) {
-        close();
+      const totalDx = swipeStartOffset + gesture.dx;
+      if (totalDx > SWIPE_CLOSE_DISTANCE || gesture.vx > SWIPE_CLOSE_VELOCITY) {
+        close(true);
       } else {
         springBack();
       }
@@ -100,7 +122,7 @@ export default function RoomInfoScreen() {
     drawer.open();
   }, [drawer]);
 
-  const handleClose = () => drawer.close();
+  const handleClose = () => drawer.close(false);
 
   const drawerTranslateX = progress.interpolate({
     inputRange: [0, 1],
