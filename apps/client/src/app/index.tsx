@@ -1,24 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { theme } from '@/styles/theme';
+import { Redirect } from 'expo-router';
 
-// 자리만 잡아 둔 첫 화면. 실제 화면을 만들 때 바꾼다.
+// 첫 화면은 우선 채팅방 목록으로 보낸다. 로그인 화면이 생기면 로그인 여부에 따라 나눈다.
 export default function HomeScreen() {
-  return (
-    <View style={styles.main}>
-      <Text style={styles.title}>Sumo_AI</Text>
-    </View>
-  );
+  return <Redirect href="/rooms" />;
 }
-
-const styles = StyleSheet.create({
-  main: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.color.bg.surface,
-  },
-  title: {
-    ...theme.typography.display28,
-    color: theme.color.text.primary,
-  },
-});

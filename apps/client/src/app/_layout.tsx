@@ -24,7 +24,13 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        {/* 채팅방 정보는 채팅방 위에 겹쳐 띄운다. 슬라이드는 화면 안에서 직접 움직인다. */}
+        <Stack.Screen
+          name="rooms/[id]/info"
+          options={{ presentation: 'transparentModal', animation: 'none' }}
+        />
+      </Stack>
     </AppProviders>
   );
 }
