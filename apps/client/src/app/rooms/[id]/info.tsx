@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Animated,
@@ -15,8 +15,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AiIcon, CloseIcon, LinkIcon } from '@/components/icons/Icons';
 import { sampleMembers, findSampleRoom } from '@/mocks/chatRoomMock';
 import { theme } from '@/styles/theme';
+import { goBackOrReplace } from '@/utils/goBackOrReplace';
 
-const DRAWER_WIDTH = 318;
+const DRAWER_WIDTH = 318; // 닫혀있을 때 정도
 const BACKDROP_COLOR = 'rgba(17, 17, 19, 0.4)';
 const OPEN_DURATION_MS = 260;
 const CLOSE_DURATION_MS = 200;
@@ -34,7 +35,7 @@ const SWIPE_CLOSE_MIN_SPEED = 0.8;
 const SWIPE_START_DISTANCE = 8;
 
 // 패널 열기 · 닫기 · 스와이프를 한 번만 만들어 쓴다. progress 는 0 이 닫힘, 1 이 열림.
-function createDrawerController() {
+function createDrawerController(roomId: string) {
   const progress = new Animated.Value(0);
   let isClosing = false;
   // 손가락으로 끄는 중인 현재 위치. 손을 뗀 뒤 남은 거리를 계산할 때 쓴다.
@@ -76,7 +77,7 @@ function createDrawerController() {
         ? Easing.bezier(0.33, 1, 0.68, 1) // ease-out-cubic
         : Easing.bezier(0.32, 0, 0.67, 0), // ease-in-cubic
       useNativeDriver: SHOULD_USE_NATIVE_DRIVER,
-    }).start(() => router.back());
+    }).start(() => goBackOrReplace({ pathname: '/rooms/[id]', params: { id: roomId } }));
   };
 
   const springBack = () => {
@@ -89,10 +90,11 @@ function createDrawerController() {
   };
 
   const swipeResponder = PanResponder.create({
-    // 안쪽 스크롤 · 버튼보다 먼저 가로 스와이프를 잡는다.
+    // 가로쪽, 오른쪽으로 8px 넘겼을 때를 해당 스와이프로 판정.
     onMoveShouldSetPanResponderCapture: (_event, gesture) => {
       const isHorizontalSwipe =
         gesture.dx > SWIPE_START_DISTANCE && Math.abs(gesture.dx) > Math.abs(gesture.dy);
+      // 패널 내부의 세로 스크롤 및 버튼은 돌려주기.
       if (isHorizontalSwipe) {
         swipeStartOffset = gesture.dx;
       }
@@ -130,7 +132,7 @@ export default function RoomInfoScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const room = findSampleRoom(id);
-  const [drawer] = useState(createDrawerController);
+  const [drawer] = useState(() => createDrawerController(room.id));
   const { progress } = drawer;
 
   useEffect(() => {

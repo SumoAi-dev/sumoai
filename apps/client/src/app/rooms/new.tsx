@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -14,15 +13,15 @@ import ChatHeader from '@/components/chat-room/ChatHeader';
 import MessageComposer from '@/components/chat-room/MessageComposer';
 import { AddPersonIcon, AiIcon, LinkIcon } from '@/components/icons/Icons';
 import { theme } from '@/styles/theme';
+import { goBackOrReplace } from '@/utils/goBackOrReplace';
+
+const handleBackPress = () => goBackOrReplace('/rooms');
 
 // 새 채팅방. 방 제목이 비어 있으면 초대하기 · 메시지 입력을 막는다.
 // 방을 만들고 초대 링크를 복사하는 기능은 아직 없다.
 export default function NewRoomScreen() {
-  const router = useRouter();
   const [title, setTitle] = useState('');
   const hasTitle = title.trim().length > 0;
-
-  const handleBackPress = () => router.back();
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>

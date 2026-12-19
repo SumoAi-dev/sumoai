@@ -13,6 +13,7 @@ import {
   type ChatMessage,
 } from '@/mocks/chatRoomMock';
 import { theme } from '@/styles/theme';
+import { goBackOrReplace } from '@/utils/goBackOrReplace';
 
 type ReportTarget = { author: string; time: string; text: string };
 
@@ -26,6 +27,8 @@ function toReportTarget(message: ChatMessage): ReportTarget | null {
   return null;
 }
 
+const handleBackPress = () => goBackOrReplace('/rooms');
+
 // 채팅방. 메시지 보내기 · 복사 · 신고 전송은 아직 기능이 없고, 신고 확인 창까지만 뜬다.
 export default function ChatRoomScreen() {
   const router = useRouter();
@@ -33,7 +36,6 @@ export default function ChatRoomScreen() {
   const room = findSampleRoom(id);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
-  const handleBackPress = () => router.back();
   const handleMenuPress = () =>
     router.push({ pathname: '/rooms/[id]/info', params: { id: room.id } });
   const handleReportPress = (message: ChatMessage) => setReportTarget(toReportTarget(message));
