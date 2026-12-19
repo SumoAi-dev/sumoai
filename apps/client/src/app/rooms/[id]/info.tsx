@@ -125,7 +125,7 @@ function createDrawerController(roomId: string) {
 }
 
 // 채팅방 정보. 채팅방 위에 오른쪽에서 밀려 들어오는 패널이다.
-// 화면 전환 애니메이션은 끄고(_layout.tsx), 배경 페이드 · 패널 슬라이드를 여기서 직접 움직인다.
+// 화면 전환 애니메이션은 끄고([id]/_layout.tsx), 배경 페이드 · 패널 슬라이드를 여기서 직접 움직인다.
 // 패널을 오른쪽으로 밀어도 닫힌다.
 // 초대 링크 복사 · 알림 끄기 · 방 나가기는 아직 기능이 없다.
 export default function RoomInfoScreen() {
