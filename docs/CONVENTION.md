@@ -84,3 +84,41 @@ function ProfileScreen() {
 
 - `src/app/` 아래 Expo Router 라우트 파일은 URL 이 되므로 kebab-case 로 쓴다. 예: `user-profile.tsx`
 - `_layout.tsx`, `index.tsx`, `[id].tsx` 처럼 Expo Router 가 정한 이름은 그대로 쓴다.
+
+## Git
+
+### 태그
+
+커밋 메시지와 브랜치 이름에 같은 태그를 쓴다. 아래 여섯 개만 쓴다.
+
+| 태그       | 용도                                            |
+| ---------- | ----------------------------------------------- |
+| `feat`     | 새 기능                                         |
+| `fix`      | 버그 수정                                       |
+| `refactor` | 동작은 그대로 두고 코드 구조만 개선             |
+| `style`    | 색상 · 폰트 · 레이아웃 등 화면 스타일, 코드 포맷 |
+| `docs`     | 문서                                            |
+| `chore`    | 설정 · 패키지 · 빌드 등 그 밖의 작업            |
+
+### 커밋 메시지
+
+`태그: 제목` 형식으로 쓴다. 태그는 소문자로 쓰고, 콜론 뒤에 한 칸 띄운다.
+
+```
+feat: 채팅방 정보 패널 추가
+fix: 뒤로 가기가 동작하지 않던 문제 수정
+```
+
+### 브랜치 이름
+
+`태그/브랜치명` 형식으로 쓴다. 반드시 영어로 쓰고, 띄어쓰기가 필요하면 `-` 로 잇는다.
+
+```
+feat/chat-room-ui
+fix/back-navigation
+feat/채팅방        ❌ 한글
+feat/chat_room_ui  ❌ 밑줄
+chat-room-ui       ❌ 태그 없음
+```
+
+`main` 과 `develop` 은 예외다.
