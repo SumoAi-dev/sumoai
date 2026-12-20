@@ -27,3 +27,9 @@ AI 에이전트가 이 저장소에서 코드를 쓰거나 리뷰할 때 따르�
 - client: 컴포넌트는 PascalCase (`ProfileCard.tsx`), 훅과 나머지 파일은 camelCase (`useUserProfile.ts`, `queryKeys.ts`)
   - `src/app/` 아래 Expo Router 라우트 파일은 kebab-case. `_layout.tsx`, `index.tsx`, `[id].tsx` 같은 예약 이름은 그대로 둔다
 - 테스트 파일: `대상파일명.test.ts`
+
+## Git
+
+- 태그: `feat` `fix` `refactor` `style` `docs` `chore` 만 쓴다
+- 커밋 메시지: `태그: 제목`. 예: `feat: 채팅방 정보 패널 추가`
+- 브랜치: `태그/브랜치명`. 반드시 영어로 쓰고 띄어쓰기는 `-` 로 잇는다. 예: `feat/chat-room-ui` (`main`, `develop` 은 예외)

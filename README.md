@@ -94,7 +94,7 @@ pnpm dev
 
 ## 코드 컨벤션
 
-이름 짓기와 파일 · 폴더 이름 규칙은 [docs/CONVENTION.md](docs/CONVENTION.md) 에 있다.
+이름 짓기, 파일 · 폴더 이름, 커밋 메시지 · 브랜치 규칙은 [docs/CONVENTION.md](docs/CONVENTION.md) 에 있다.
 
 ## 자주 쓰는 명령 (루트에서)
 
