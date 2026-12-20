@@ -42,6 +42,8 @@ function createDrawerController(roomId: string) {
   let draggedProgress = 1;
   // 스와이프로 잡히기 전까지 이미 민 거리. 잡힌 뒤 dx 는 0 부터 다시 재므로 닫을지 정할 때 더한다.
   let swipeStartOffset = 0;
+  // 스와이프로 잡은 순간의 패널 위치. 아직 모르면 null.
+  let grabbedProgress: number | null = null;
 
   const open = () => {
     Animated.timing(progress, {
@@ -110,14 +112,23 @@ function createDrawerController(roomId: string) {
       }
       return isHorizontalSwipe;
     },
-    // 손가락을 따라 패널을 움직인다. dx 는 스와이프로 잡힌 지점부터 잰 거리라 처음에 튀지 않는다.
-    // 왼쪽(열린 위치 너머)으로는 가지 않는다.
+    // 열리거나 되돌아가는 중에도 잡을 수 있으므로, 움직임을 멈추고 그 순간의 위치를 기억한다.
+    // 폰에서는 위치를 조금 늦게 알려 주므로, 그때까지는 null 로 둔다.
+    onPanResponderGrant: () => {
+      grabbedProgress = null;
+      progress.stopAnimation((value) => {
+        grabbedProgress = value;
+        draggedProgress = value;
+      });
+    },
+    // 잡은 위치에서부터 손가락을 따라 패널을 움직인다. dx 는 스와이프로 잡힌 지점부터 잰 거리다.
+    // 완전히 열린 위치(1)와 닫힌 위치(0) 너머로는 가지 않는다.
     onPanResponderMove: (_event, gesture) => {
-      if (isClosing) {
+      if (isClosing || grabbedProgress === null) {
         return;
       }
-      const dragDistance = Math.max(gesture.dx, 0);
-      draggedProgress = 1 - dragDistance / DRAWER_WIDTH;
+      const nextProgress = grabbedProgress - gesture.dx / DRAWER_WIDTH;
+      draggedProgress = Math.min(Math.max(nextProgress, 0), 1);
       progress.setValue(draggedProgress);
     },
     onPanResponderRelease: (_event, gesture) => {
