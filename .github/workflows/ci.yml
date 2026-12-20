@@ -26,10 +26,17 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
 
+      # 앞 검사가 실패해도 나머지를 계속 돌려 한 번에 다 본다. 설치가 실패했을 때는 돌리지 않는다.
       - run: pnpm format:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
