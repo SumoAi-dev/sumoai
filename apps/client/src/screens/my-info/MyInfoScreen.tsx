@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import BottomTabBar, { type TabKey } from '@/components/ui/BottomTabBar';
+import NotificationSettingRow from '@/screens/my-info/components/NotificationSettingRow';
+import ProfileCard from '@/screens/my-info/components/ProfileCard';
+import { theme } from '@/styles/theme';
+import type { MyInfo, NotificationKey } from '@/screens/my-info/myInfoMock';
+
+interface MyInfoScreenProps {
+  myInfo: MyInfo;
+}
+
+// 화면 상태를 쓰지 않는 버튼 동작은 컴포넌트 밖에 둔다. 지금은 어디로 가야 하는지 기록만 한다.
+function handleEditProfilePress() {
+  console.log('[me.editProfile] 프로필 정보(닉네임 · 사진) 수정 화면');
+}
+
+function handleTermsPress() {
+  console.log('[me.terms] 이용약관 화면');
+}
+
+function handleLogoutPress() {
+  console.log('[me.logout] 로그아웃 확인 팝업');
+}
+
+function handleTabPress(tab: TabKey) {
+  console.log(tab === 'chat' ? '[tab.chat] 채팅방 목록' : '[tab.me] 지금 화면');
+}
+
+function MyInfoScreen({ myInfo }: MyInfoScreenProps) {
+  // 스위치는 누르면 바로 바뀐다. 서버 저장은 아직 없고 화면 안에서만 바뀐다.
+  const [notificationSettings, setNotificationSettings] = useState(myInfo.notificationSettings);
+
+  const handleNotificationToggle = (key: NotificationKey, nextIsEnabled: boolean) => {
+    console.log('[me.notification]', key, nextIsEnabled ? '켜기' : '끄기');
+    setNotificationSettings((settings) =>
+      settings.map((setting) =>
+        setting.key === key ? { ...setting, isEnabled: nextIsEnabled } : setting,
+      ),
+    );
+  };
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">
+          내 정보
+        </Text>
+      </View>
+
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        <ProfileCard name={myInfo.name} email={myInfo.email} onEditPress={handleEditProfilePress} />
+
+        <Text style={styles.sectionLabel} accessibilityRole="header">
+          알림
+        </Text>
+        <View>
+          {notificationSettings.map((setting, index) => (
+            <NotificationSettingRow
+              key={setting.key}
+              title={setting.title}
+              description={setting.description}
+              isEnabled={setting.isEnabled}
+              onToggle={(nextIsEnabled) => handleNotificationToggle(setting.key, nextIsEnabled)}
+              hasDivider={index < notificationSettings.length - 1}
+            />
+          ))}
+        </View>
+
+        <View style={styles.links}>
+          <Pressable accessibilityRole="link" onPress={handleTermsPress}>
+            <Text style={styles.link}>이용약관</Text>
+          </Pressable>
+          <Text style={styles.linkSeparator}>|</Text>
+          <Pressable accessibilityRole="button" onPress={handleLogoutPress}>
+            <Text style={styles.link}>로그아웃</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <BottomTabBar activeTab="me" onTabPress={handleTabPress} />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: theme.color.bg.surface,
+  },
+  header: {
+    paddingTop: theme.space.sm,
+    paddingHorizontal: theme.space.xl,
+  },
+  title: {
+    ...theme.typography.display28,
+    color: theme.color.text.primary,
+  },
+  body: {
+    flex: 1,
+  },
+  bodyContent: {
+    paddingTop: theme.space.lg,
+    paddingHorizontal: theme.space.xl,
+  },
+  sectionLabel: {
+    ...theme.typography.caption13Medium,
+    color: theme.color.text.tertiary,
+    marginTop: 18,
+  },
+  links: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+    paddingTop: 18,
+    paddingBottom: 20,
+  },
+  link: {
+    ...theme.typography.caption13,
+    color: theme.color.text.secondary,
+  },
+  linkSeparator: {
+    ...theme.typography.caption13,
+    color: theme.color.border.default,
+  },
+});
+
+export default MyInfoScreen;
