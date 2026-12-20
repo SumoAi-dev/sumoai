@@ -40,3 +40,6 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: pnpm build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # 앱이 묶이는지만 본다. 앱 파일(apk)을 만드는 것은 아니다.
+      - run: pnpm bundle:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}

@@ -8,6 +8,7 @@
     "dev:client": "pnpm --filter @sumo-ai/client dev",
     "dev:api": "pnpm --filter @sumo-ai/api dev",
     "build": "pnpm -r build",
+    "bundle:check": "pnpm --filter @sumo-ai/client bundle:check",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "oxlint",
