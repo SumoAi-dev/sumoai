@@ -98,18 +98,19 @@ pnpm dev
 
 ## 자주 쓰는 명령 (루트에서)
 
-| 명령             | 하는 일                                                              |
-| ---------------- | -------------------------------------------------------------------- |
-| `pnpm dev`       | client(Expo) + api 개발 서버                                         |
-| `pnpm build`     | api 빌드 (tsdown → `apps/api/dist`). 앱 빌드는 배포 때 EAS 로 한다   |
-| `pnpm typecheck` | 전체 타입 검사                                                       |
-| `pnpm test`      | 전체 테스트 (vitest)                                                 |
-| `pnpm lint`      | oxlint (타입 정보까지 쓰는 검사)                                     |
-| `pnpm lint:fix`  | oxlint 가 고칠 수 있는 것은 자동으로 고치기                          |
-| `pnpm format`    | prettier                                                             |
-| `pnpm db:emit`   | `contract.prisma` 를 바꾼 뒤 타입(contract.json / .d.ts) 다시 만들기 |
-| `pnpm db:init`   | 빈 DB 에 테이블 만들기                                               |
-| `pnpm db:update` | 바뀐 contract 를 DB 에 반영                                          |
+| 명령                | 하는 일                                                               |
+| ------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`          | client(Expo) + api 개발 서버                                          |
+| `pnpm build`        | api 빌드 (tsdown → `apps/api/dist`). 앱 빌드는 배포 때 EAS 로 한다    |
+| `pnpm bundle:check` | 앱(Android) JS 번들이 만들어지는지 검사. 앱 파일(apk)은 만들지 않는다 |
+| `pnpm typecheck`    | 전체 타입 검사                                                        |
+| `pnpm test`         | 전체 테스트 (vitest)                                                  |
+| `pnpm lint`         | oxlint (타입 정보까지 쓰는 검사)                                      |
+| `pnpm lint:fix`     | oxlint 가 고칠 수 있는 것은 자동으로 고치기                           |
+| `pnpm format`       | prettier                                                              |
+| `pnpm db:emit`      | `contract.prisma` 를 바꾼 뒤 타입(contract.json / .d.ts) 다시 만들기  |
+| `pnpm db:init`      | 빈 DB 에 테이블 만들기                                                |
+| `pnpm db:update`    | 바뀐 contract 를 DB 에 반영                                           |
 
 ## 알아 둘 것
 
