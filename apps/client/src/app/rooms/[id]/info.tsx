@@ -77,7 +77,13 @@ function createDrawerController(roomId: string) {
         ? Easing.bezier(0.33, 1, 0.68, 1) // ease-out-cubic
         : Easing.bezier(0.32, 0, 0.67, 0), // ease-in-cubic
       useNativeDriver: SHOULD_USE_NATIVE_DRIVER,
-    }).start(() => goBackOrReplace({ pathname: '/rooms/[id]', params: { id: roomId } }));
+    }).start(({ finished }) => {
+      // 닫히는 도중 안드로이드 뒤로가기 등으로 화면이 먼저 사라지면 finished 가 false.
+      // 스와이프 중이거나, 확정적으로 취소 작업이 완료됐을 때 이동하게 한다.
+      if (finished) {
+        goBackOrReplace({ pathname: '/rooms/[id]', params: { id: roomId } });
+      }
+    });
   };
 
   const springBack = () => {
@@ -92,6 +98,10 @@ function createDrawerController(roomId: string) {
   const swipeResponder = PanResponder.create({
     // 가로쪽, 오른쪽으로 8px 넘겼을 때를 해당 스와이프로 판정.
     onMoveShouldSetPanResponderCapture: (_event, gesture) => {
+      // 닫히는 중에 패널을 잡으면 애니메이션이 끊겨 반쯤 열린 채 멈추므로 받지 않는다.
+      if (isClosing) {
+        return false;
+      }
       const isHorizontalSwipe =
         gesture.dx > SWIPE_START_DISTANCE && Math.abs(gesture.dx) > Math.abs(gesture.dy);
       // 패널 내부의 세로 스크롤 및 버튼은 돌려주기.
@@ -103,6 +113,9 @@ function createDrawerController(roomId: string) {
     // 손가락을 따라 패널을 움직인다. dx 는 스와이프로 잡힌 지점부터 잰 거리라 처음에 튀지 않는다.
     // 왼쪽(열린 위치 너머)으로는 가지 않는다.
     onPanResponderMove: (_event, gesture) => {
+      if (isClosing) {
+        return;
+      }
       const dragDistance = Math.max(gesture.dx, 0);
       draggedProgress = 1 - dragDistance / DRAWER_WIDTH;
       progress.setValue(draggedProgress);
