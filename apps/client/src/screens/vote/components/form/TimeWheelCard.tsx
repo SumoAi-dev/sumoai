@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ComponentRef,
+  type Ref,
+} from 'react';
 import {
   Animated,
   Platform,
@@ -58,7 +65,16 @@ export function applyTimeWheelChange(date: Date, change: TimeWheelChange): Date 
   return withTime(date, hours, change.index * MINUTE_STEP);
 }
 
+// 휠은 완전히 멈춰야 고른 값을 onChange 로 알린다. 아직 굴러가는 중에 다른 버튼이 눌렸을 때 쓴다.
+export interface TimeWheelHandle {
+  // 굴러가던 열을 지금 가운데 줄로 확정하고, 바뀐 내용을 돌려준다. 예) 투표 생성하기
+  commitPending: () => TimeWheelChange[];
+  // 굴러가던 선택을 버린다. 예) 빠른 칩으로 마감을 통째로 바꿀 때
+  discardPending: () => void;
+}
+
 interface TimeWheelCardProps {
+  ref?: Ref<TimeWheelHandle>;
   // 0 ~ 23
   hours: number;
   // 10 분 단위
@@ -68,7 +84,35 @@ interface TimeWheelCardProps {
 }
 
 // "시간 선택" 휠 카드 (오전/오후 · 시 · 분)
-function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardProps) {
+function TimeWheelCard({ ref, hours, minutes, onChange, onDonePress }: TimeWheelCardProps) {
+  const meridiemRef = useRef<WheelColumnHandle>(null);
+  const hourRef = useRef<WheelColumnHandle>(null);
+  const minuteRef = useRef<WheelColumnHandle>(null);
+
+  useImperativeHandle(ref, () => ({
+    commitPending: () => {
+      const changes: TimeWheelChange[] = [];
+      const meridiem = meridiemRef.current?.commitPending() ?? null;
+      const hour = hourRef.current?.commitPending() ?? null;
+      const minute = minuteRef.current?.commitPending() ?? null;
+      if (meridiem !== null) {
+        changes.push({ column: 'meridiem', index: meridiem });
+      }
+      if (hour !== null) {
+        changes.push({ column: 'hour', index: hour });
+      }
+      if (minute !== null) {
+        changes.push({ column: 'minute', index: minute });
+      }
+      return changes;
+    },
+    discardPending: () => {
+      meridiemRef.current?.discardPending();
+      hourRef.current?.discardPending();
+      minuteRef.current?.discardPending();
+    },
+  }));
+
   const meridiemIndex = hours < 12 ? 0 : 1;
   const hourIndex = (hours % 12 === 0 ? 12 : hours % 12) - 1;
   const minuteIndex = Math.round(minutes / MINUTE_STEP) % MINUTE_ITEMS.length;
@@ -79,6 +123,7 @@ function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardP
         <View style={styles.highlight} />
         <View style={styles.columns}>
           <WheelColumn
+            ref={meridiemRef}
             items={MERIDIEM_ITEMS}
             selectedIndex={meridiemIndex}
             width={72}
@@ -86,6 +131,7 @@ function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardP
             onSelect={(index) => onChange({ column: 'meridiem', index })}
           />
           <WheelColumn
+            ref={hourRef}
             items={HOUR_ITEMS}
             selectedIndex={hourIndex}
             width={64}
@@ -96,6 +142,7 @@ function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardP
             <Text style={styles.colonLabel}>:</Text>
           </View>
           <WheelColumn
+            ref={minuteRef}
             items={MINUTE_ITEMS}
             selectedIndex={minuteIndex}
             width={64}
@@ -109,7 +156,14 @@ function TimeWheelCard({ hours, minutes, onChange, onDonePress }: TimeWheelCardP
   );
 }
 
+interface WheelColumnHandle {
+  // 굴러가던 선택이 없으면 null
+  commitPending: () => number | null;
+  discardPending: () => void;
+}
+
 interface WheelColumnProps {
+  ref: Ref<WheelColumnHandle>;
   items: string[];
   selectedIndex: number;
   width: number;
@@ -126,6 +180,7 @@ type Timer = ReturnType<typeof setTimeout>;
 //   코드가 스스로 굴린 스크롤(바깥 값 반영 · 줄 맞추기)은 선택으로 치지 않는다.
 // - 아직 반영하지 않은 선택이 있는데 휠이 닫히면("완료" · 닫기), 닫히는 순간 가운데 줄을 반영한다.
 function WheelColumn({
+  ref,
   items,
   selectedIndex,
   width,
@@ -285,10 +340,31 @@ function WheelColumn({
     }
   };
 
-  const handleRowPress = (index: number) => {
+  // 굴러가던 것을 멈추고 그 줄로 맞춘다. 이 뒤로 늦게 오는 스크롤은 선택으로 치지 않는다.
+  const stopAt = (index: number) => {
     clearSettleTimer();
     hasPendingSelection.current = false;
     scrollToIndex(index);
+  };
+
+  useImperativeHandle(ref, () => ({
+    commitPending: () => {
+      if (!hasPendingSelection.current) {
+        return null;
+      }
+      const index = toIndex(lastOffsetY.current);
+      stopAt(index);
+      return index;
+    },
+    discardPending: () => {
+      if (hasPendingSelection.current) {
+        stopAt(selectedIndex);
+      }
+    },
+  }));
+
+  const handleRowPress = (index: number) => {
+    stopAt(index);
     onSelect(index);
   };
 

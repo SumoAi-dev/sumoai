@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import MultipleChoiceRow from '@/screens/vote/components/form/MultipleChoiceRow'
 import TimeWheelCard, {
   applyTimeWheelChange,
   type TimeWheelChange,
+  type TimeWheelHandle,
 } from '@/screens/vote/components/form/TimeWheelCard';
 import VoteInputField from '@/screens/vote/components/form/VoteInputField';
 import {
@@ -86,6 +87,7 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
   const [pickedDeadline, setPickedDeadline] = useState(form.deadline);
   const [openPicker, setOpenPicker] = useState<DeadlinePicker | null>(null);
   const isPickerOpen = openPicker !== null;
+  const timeWheelRef = useRef<TimeWheelHandle>(null);
   // 화면에 보여 주고 제출하는 마감. 달력 · 휠이 닫혀 있을 때만 지난 시간을 다음 날로 넘긴다.
   // 고르는 도중(예: 시만 4시로 바꾼 16:00)에 넘기면 누른 순서에 따라 날짜가 달라져서, 다 고른 뒤에 계산한다.
   // 상태로 저장하지 않고 그릴 때마다 계산하므로, 휠이 닫히며 늦게 보낸 선택도 먼저 반영된 뒤 계산된다.
@@ -167,14 +169,23 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
   };
 
   const handleQuickChipPress = (key: QuickChipKey) => {
+    // 휠이 아직 굴러가는 중이면 그 선택은 버린다. 안 그러면 늦게 멈추면서 칩이 정한 시간을 바꾼다.
+    timeWheelRef.current?.discardPending();
     const nextDeadline = getQuickChipDeadline(key, now);
     setPickedDeadline(nextDeadline);
     setCalendarMonth({ year: nextDeadline.getFullYear(), month: nextDeadline.getMonth() });
   };
 
   const handleSubmitPress = () => {
-    // 달력 · 휠을 연 채로 바로 누르면 deadline 이 아직 넘기기 전 값이라, 보내기 직전에 한 번 더 미룬다.
-    const finalDeadline = moveToFuture(deadline, now);
+    // 휠이 아직 굴러가는 중이면 지금 보이는 값으로 먼저 확정한다. 안 그러면 굴리기 전 시간이 제출된다.
+    const pendingChanges = timeWheelRef.current?.commitPending() ?? [];
+    let confirmedDeadline = deadline;
+    for (const change of pendingChanges) {
+      confirmedDeadline = applyTimeWheelChange(confirmedDeadline, change);
+    }
+    setPickedDeadline(confirmedDeadline);
+    // 달력 · 휠을 연 채로 바로 누르면 아직 넘기기 전 값이라, 보내기 직전에 한 번 더 미룬다.
+    const finalDeadline = moveToFuture(confirmedDeadline, now);
     console.log('[create.submit] 투표 생성하기', {
       topic,
       options,
@@ -259,6 +270,7 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
         ) : null}
         {openPicker === 'time' ? (
           <TimeWheelCard
+            ref={timeWheelRef}
             hours={deadline.getHours()}
             minutes={deadline.getMinutes()}
             onChange={handleTimeChange}
