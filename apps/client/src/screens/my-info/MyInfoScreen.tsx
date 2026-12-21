@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BottomTabBar, { type TabKey } from '@/components/ui/BottomTabBar';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import NotificationSettingRow from '@/screens/my-info/components/NotificationSettingRow';
 import ProfileCard from '@/screens/my-info/components/ProfileCard';
 import { theme } from '@/styles/theme';
@@ -19,10 +20,6 @@ interface MyInfoScreenProps {
 }
 
 // 화면 상태를 쓰지 않는 버튼 동작은 컴포넌트 밖에 둔다. 지금은 어디로 가야 하는지 기록만 한다.
-function handleLogoutPress() {
-  console.log('[me.logout] 로그아웃 확인 팝업');
-}
-
 function handleTabPress(tab: TabKey) {
   console.log(tab === 'chat' ? '[tab.chat] 채팅방 목록' : '[tab.me] 지금 화면');
 }
@@ -30,6 +27,22 @@ function handleTabPress(tab: TabKey) {
 function MyInfoScreen({ profile, myInfo, onEditProfilePress, onTermsPress }: MyInfoScreenProps) {
   // 스위치는 누르면 바로 바뀐다. 서버 저장은 아직 없고 화면 안에서만 바뀐다.
   const [notificationSettings, setNotificationSettings] = useState(myInfo.notificationSettings);
+  const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
+
+  const handleLogoutPress = () => {
+    setIsLogoutDialogOpen(true);
+  };
+
+  const handleLogoutCancel = () => {
+    setIsLogoutDialogOpen(false);
+  };
+
+  const handleLogoutConfirm = () => {
+    // TODO(백엔드): 로그아웃 요청 → 성공하면 로그인 화면, 실패하면 "로그아웃 실패" 화면
+    console.log('[me.logout] 로그아웃');
+    setIsLogoutDialogOpen(false);
+  };
+
   const handleNotificationToggle = (key: NotificationKey, nextIsEnabled: boolean) => {
     console.log('[me.notification]', key, nextIsEnabled ? '켜기' : '끄기');
     setNotificationSettings((settings) =>
@@ -75,13 +88,22 @@ function MyInfoScreen({ profile, myInfo, onEditProfilePress, onTermsPress }: MyI
             <Text style={styles.link}>이용약관</Text>
           </Pressable>
           <Text style={styles.linkSeparator}>|</Text>
-          <Pressable accessibilityRole="button" onPress={handleLogoutPress}>
+          <Pressable accessibilityRole="button" onPress={handleLogoutPress} hitSlop={LINK_HIT_SLOP}>
             <Text style={styles.link}>로그아웃</Text>
           </Pressable>
         </View>
       </ScrollView>
 
       <BottomTabBar activeTab="me" onTabPress={handleTabPress} />
+
+      <ConfirmDialog
+        isVisible={isLogoutDialogOpen}
+        title="로그아웃할까요?"
+        cancelLabel="취소"
+        confirmLabel="로그아웃"
+        onCancel={handleLogoutCancel}
+        onConfirm={handleLogoutConfirm}
+      />
     </SafeAreaView>
   );
 }
