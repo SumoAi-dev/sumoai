@@ -3,6 +3,9 @@ import Avatar from '@/components/ui/Avatar';
 import GoogleLogo from '@/components/ui/icons/GoogleLogo';
 import { theme } from '@/styles/theme';
 
+// 글자가 작아서 눌리는 범위만 넓힌다.
+const EDIT_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
+
 interface ProfileCardProps {
   name: string;
   email: string;
@@ -30,6 +33,7 @@ function ProfileCard({ name, email, onEditPress }: ProfileCardProps) {
         accessibilityRole="button"
         accessibilityLabel="프로필 수정"
         onPress={onEditPress}
+        hitSlop={EDIT_HIT_SLOP}
         style={styles.editButton}
       >
         <Text style={styles.editLabel}>수정</Text>

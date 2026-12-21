@@ -3,6 +3,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import ProfileProvider from '@/providers/ProfileProvider';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -17,7 +18,11 @@ interface AppProvidersProps {
 function AppProviders({ children }: AppProvidersProps) {
   const [queryClient] = useState(makeQueryClient);
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ProfileProvider>{children}</ProfileProvider>
+    </QueryClientProvider>
+  );
 }
 
 export default AppProviders;

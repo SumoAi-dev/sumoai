@@ -6,20 +6,19 @@ import NotificationSettingRow from '@/screens/my-info/components/NotificationSet
 import ProfileCard from '@/screens/my-info/components/ProfileCard';
 import { theme } from '@/styles/theme';
 import type { MyInfo, NotificationKey } from '@/screens/my-info/myInfoMock';
+import type { Profile } from '@/screens/my-info/profileMock';
+
+// 글자가 작아서 눌리는 범위만 넓힌다.
+const LINK_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 
 interface MyInfoScreenProps {
+  profile: Profile;
   myInfo: MyInfo;
+  onEditProfilePress: () => void;
+  onTermsPress: () => void;
 }
 
 // 화면 상태를 쓰지 않는 버튼 동작은 컴포넌트 밖에 둔다. 지금은 어디로 가야 하는지 기록만 한다.
-function handleEditProfilePress() {
-  console.log('[me.editProfile] 프로필 정보(닉네임 · 사진) 수정 화면');
-}
-
-function handleTermsPress() {
-  console.log('[me.terms] 이용약관 화면');
-}
-
 function handleLogoutPress() {
   console.log('[me.logout] 로그아웃 확인 팝업');
 }
@@ -28,10 +27,9 @@ function handleTabPress(tab: TabKey) {
   console.log(tab === 'chat' ? '[tab.chat] 채팅방 목록' : '[tab.me] 지금 화면');
 }
 
-function MyInfoScreen({ myInfo }: MyInfoScreenProps) {
+function MyInfoScreen({ profile, myInfo, onEditProfilePress, onTermsPress }: MyInfoScreenProps) {
   // 스위치는 누르면 바로 바뀐다. 서버 저장은 아직 없고 화면 안에서만 바뀐다.
   const [notificationSettings, setNotificationSettings] = useState(myInfo.notificationSettings);
-
   const handleNotificationToggle = (key: NotificationKey, nextIsEnabled: boolean) => {
     console.log('[me.notification]', key, nextIsEnabled ? '켜기' : '끄기');
     setNotificationSettings((settings) =>
@@ -50,7 +48,11 @@ function MyInfoScreen({ myInfo }: MyInfoScreenProps) {
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-        <ProfileCard name={myInfo.name} email={myInfo.email} onEditPress={handleEditProfilePress} />
+        <ProfileCard
+          name={profile.nickname}
+          email={profile.email}
+          onEditPress={onEditProfilePress}
+        />
 
         <Text style={styles.sectionLabel} accessibilityRole="header">
           알림
@@ -69,7 +71,7 @@ function MyInfoScreen({ myInfo }: MyInfoScreenProps) {
         </View>
 
         <View style={styles.links}>
-          <Pressable accessibilityRole="link" onPress={handleTermsPress}>
+          <Pressable accessibilityRole="link" onPress={onTermsPress} hitSlop={LINK_HIT_SLOP}>
             <Text style={styles.link}>이용약관</Text>
           </Pressable>
           <Text style={styles.linkSeparator}>|</Text>
