@@ -60,6 +60,10 @@ export const theme = {
     chart: {
       track: '#ececef',
     },
+    // 체크 안 된 동그라미 테두리 (약관 동의)
+    check: {
+      offBorder: '#cfcfd4',
+    },
     status: {
       error: '#b0361a',
     },
@@ -68,6 +72,7 @@ export const theme = {
   typography: {
     display32: textStyle('semiBold', 32, 130, -0.64),
     display28: textStyle('semiBold', 28, 130, -0.56),
+    title24: textStyle('semiBold', 24, 140, -0.5),
     title22: textStyle('semiBold', 22, 135, -0.44),
     title20: textStyle('semiBold', 20, 140),
     title18: textStyle('semiBold', 18, 140),
