@@ -17,6 +17,7 @@ interface MyInfoScreenProps {
   myInfo: MyInfo;
   onEditProfilePress: () => void;
   onTermsPress: () => void;
+  onLogout: () => void;
 }
 
 // 화면 상태를 쓰지 않는 버튼 동작은 컴포넌트 밖에 둔다. 지금은 어디로 가야 하는지 기록만 한다.
@@ -24,7 +25,13 @@ function handleTabPress(tab: TabKey) {
   console.log(tab === 'chat' ? '[tab.chat] 채팅방 목록' : '[tab.me] 지금 화면');
 }
 
-function MyInfoScreen({ profile, myInfo, onEditProfilePress, onTermsPress }: MyInfoScreenProps) {
+function MyInfoScreen({
+  profile,
+  myInfo,
+  onEditProfilePress,
+  onTermsPress,
+  onLogout,
+}: MyInfoScreenProps) {
   // 스위치는 누르면 바로 바뀐다. 서버 저장은 아직 없고 화면 안에서만 바뀐다.
   const [notificationSettings, setNotificationSettings] = useState(myInfo.notificationSettings);
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
@@ -38,9 +45,11 @@ function MyInfoScreen({ profile, myInfo, onEditProfilePress, onTermsPress }: MyI
   };
 
   const handleLogoutConfirm = () => {
-    // TODO(백엔드): 로그아웃 요청 → 성공하면 로그인 화면, 실패하면 "로그아웃 실패" 화면
+    // TODO(백엔드): 로그아웃 요청이 실패하면 "로그아웃 실패" 화면
     console.log('[me.logout] 로그아웃');
     setIsLogoutDialogOpen(false);
+    // 로그아웃되면 _layout 이 로그인 후 화면 묶음을 없애고 로그인 화면을 보여 준다.
+    onLogout();
   };
 
   const handleNotificationToggle = (key: NotificationKey, nextIsEnabled: boolean) => {
