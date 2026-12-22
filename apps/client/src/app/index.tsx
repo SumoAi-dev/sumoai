@@ -9,6 +9,7 @@ const DEV_SCREENS: { label: string; href: Href }[] = [
   { label: '투표 만들기', href: '/vote/create' },
   { label: '투표 수정', href: '/vote/edit/open' },
   { label: '내 정보', href: '/my-info' },
+  { label: 'AI 패널 (미리보기)', href: '/ai-preview' },
 ];
 
 // 로그인한 뒤 처음 보이는 화면. 채팅방 목록(/rooms)이 들어오면 그 화면으로 넘긴다.

@@ -31,6 +31,7 @@ function RootStack() {
         <Stack.Screen name="vote/[voteId]" />
         <Stack.Screen name="vote/create" />
         <Stack.Screen name="vote/edit/[voteId]" />
+        <Stack.Screen name="ai-preview" />
       </Stack.Protected>
     </Stack>
   );
