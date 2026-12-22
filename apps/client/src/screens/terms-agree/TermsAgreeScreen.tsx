@@ -1,0 +1,158 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Button from '@/components/ui/Button';
+import CheckCircle from '@/components/ui/CheckCircle';
+import ChevronLeftIcon from '@/components/ui/icons/ChevronLeftIcon';
+import AgreementRow from '@/screens/terms-agree/components/AgreementRow';
+import { theme } from '@/styles/theme';
+
+// 시안의 아래 여백. 홈 막대가 있는 폰은 그 높이가 더 크면 그만큼 띄운다.
+const FOOTER_BOTTOM_SPACE = 40;
+
+// 개인정보 처리방침은 시안에 화면이 없어서 눌러도 아무 일이 없다.
+// TODO: 개인정보 처리방침 화면 (시안 없음)
+function handlePrivacyViewPress() {}
+
+interface TermsAgreeScreenProps {
+  onBackPress: () => void;
+  onTermsViewPress: () => void;
+  onAgreePress: () => void;
+}
+
+function TermsAgreeScreen({ onBackPress, onTermsViewPress, onAgreePress }: TermsAgreeScreenProps) {
+  const insets = useSafeAreaInsets();
+  // 이용약관 화면을 보고 돌아와도 이 화면은 그대로 남아 있어서 체크 상태가 유지된다.
+  const [hasAgreedTerms, setHasAgreedTerms] = useState(false);
+  const [hasAgreedPrivacy, setHasAgreedPrivacy] = useState(false);
+  const hasAgreedAll = hasAgreedTerms && hasAgreedPrivacy;
+
+  // 전체 동의: 하나라도 꺼져 있으면 둘 다 켜고, 다 켜져 있으면 둘 다 끈다.
+  const handleAllPress = () => {
+    setHasAgreedTerms(!hasAgreedAll);
+    setHasAgreedPrivacy(!hasAgreedAll);
+  };
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <View style={styles.topBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="뒤로"
+          onPress={onBackPress}
+          style={styles.backButton}
+        >
+          <ChevronLeftIcon />
+        </Pressable>
+      </View>
+
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        <Text style={styles.title} accessibilityRole="header">
+          {'SUMO_AI를 시작하려면\n약관에 동의해 주세요'}
+        </Text>
+        <Text style={styles.subtitle}>처음 한 번만 동의하면 돼요.</Text>
+
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: hasAgreedAll }}
+          accessibilityLabel="전체 동의"
+          onPress={handleAllPress}
+          style={[styles.allBox, hasAgreedAll && styles.allBoxOn]}
+        >
+          <CheckCircle isChecked={hasAgreedAll} />
+          <Text style={styles.allLabel}>전체 동의</Text>
+        </Pressable>
+
+        <View style={styles.rows}>
+          <AgreementRow
+            label="이용약관 동의"
+            isChecked={hasAgreedTerms}
+            onToggle={() => setHasAgreedTerms((isChecked) => !isChecked)}
+            onViewPress={onTermsViewPress}
+          />
+          <AgreementRow
+            label="개인정보 수집 · 이용 동의"
+            isChecked={hasAgreedPrivacy}
+            onToggle={() => setHasAgreedPrivacy((isChecked) => !isChecked)}
+            onViewPress={handlePrivacyViewPress}
+          />
+        </View>
+      </ScrollView>
+
+      <View
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, FOOTER_BOTTOM_SPACE) }]}
+      >
+        <Button
+          label="동의하고 시작하기"
+          variant="dark"
+          onPress={onAgreePress}
+          isDisabled={!hasAgreedAll}
+        />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: theme.color.bg.surface,
+  },
+  topBar: {
+    paddingTop: 6,
+    paddingHorizontal: theme.space.md,
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  body: {
+    flex: 1,
+  },
+  bodyContent: {
+    paddingTop: 20,
+    paddingHorizontal: theme.space.xl,
+  },
+  title: {
+    ...theme.typography.title24,
+    lineHeight: 34,
+    color: theme.color.text.primary,
+  },
+  subtitle: {
+    ...theme.typography.body14,
+    lineHeight: 22,
+    marginTop: 10,
+    color: theme.color.text.tertiary,
+  },
+  allBox: {
+    marginTop: theme.space.xxl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.md,
+    padding: theme.space.lg,
+    borderWidth: 1,
+    borderColor: theme.color.border.subtle,
+    borderRadius: 14,
+    backgroundColor: theme.color.bg.surface,
+  },
+  allBoxOn: {
+    borderColor: theme.color.brand.primaryBorder,
+    backgroundColor: theme.color.brand.primarySoft,
+  },
+  allLabel: {
+    ...theme.typography.body16SemiBold,
+    color: theme.color.text.primary,
+  },
+  rows: {
+    marginTop: theme.space.sm,
+    paddingHorizontal: theme.space.lg,
+  },
+  footer: {
+    paddingTop: theme.space.md,
+    paddingHorizontal: theme.space.xl,
+  },
+});
+
+export default TermsAgreeScreen;
