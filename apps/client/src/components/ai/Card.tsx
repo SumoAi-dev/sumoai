@@ -25,7 +25,10 @@ function Card({ variant = 'plain', onPress, style, children }: CardProps) {
 const styles = StyleSheet.create({
   base: { borderRadius: theme.radius.md, borderWidth: 1 },
   plain: { backgroundColor: theme.color.bg.surface, borderColor: theme.color.brand.primaryLine },
-  ai: { backgroundColor: theme.color.brand.primarySoft, borderColor: theme.color.brand.primaryBorder },
+  ai: {
+    backgroundColor: theme.color.brand.primarySoft,
+    borderColor: theme.color.brand.primaryBorder,
+  },
 });
 
 export default Card;

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 import Avatar from '@/components/ai/Avatar';
 import { theme } from '@/styles/theme';
@@ -8,6 +8,8 @@ type AiSummarizingCardProps = {
   messageCount: number;
   foundCount: number;
 };
+
+const SKELETON_WIDTHS: `${number}%`[] = ['92%', '76%', '54%'];
 
 function AiSummarizingCard({ messageCount, foundCount }: AiSummarizingCardProps) {
   return (
@@ -22,8 +24,8 @@ function AiSummarizingCard({ messageCount, foundCount }: AiSummarizingCardProps)
           메시지 {messageCount}개 읽음 · 일정 관련 {foundCount}개 찾음
         </Text>
         <View style={styles.skeleton}>
-          {['92%', '76%', '54%'].map((width) => (
-            <View key={width} style={[styles.skeletonLine, { width: width as `${number}%` }]} />
+          {SKELETON_WIDTHS.map((width) => (
+            <View key={width} style={[styles.skeletonLine, { width }]} />
           ))}
         </View>
       </View>
@@ -32,14 +34,14 @@ function AiSummarizingCard({ messageCount, foundCount }: AiSummarizingCardProps)
 }
 
 function Spinner() {
-  const turn = useRef(new Animated.Value(0)).current;
+  const [turn] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     const loop = Animated.loop(
       Animated.timing(turn, {
         toValue: 1,
         duration: 900,
-        easing: Easing.linear,
+        easing: (t) => Easing.linear(t),
         useNativeDriver: Platform.OS !== 'web',
       }),
     );

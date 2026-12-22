@@ -53,7 +53,9 @@ function AiChatTab({
 
   const isThinking = messages.some((message) => message.kind === 'thinking');
   const openItems = summary.open.filter((item) => item.status === 'open');
-  const askedIds = messages.flatMap((message) => (message.kind === 'question' ? [message.openItemId] : []));
+  const askedIds = messages.flatMap((message) =>
+    message.kind === 'question' ? [message.openItemId] : [],
+  );
   const suggestions = openItems.filter((item) => !askedIds.includes(item.id));
   const hasSuggestions = suggestions.length > 0 && !isThinking;
   const isEmpty = messages.length === 0;
@@ -69,7 +71,9 @@ function AiChatTab({
         <View style={styles.empty}>
           <Avatar label="AI" tone="ai" size={60} />
           <Text style={styles.emptyTitle}>AI가 대화를 기다리고 있어요</Text>
-          <Text style={styles.emptyBody}>궁금한 점이나 같이 정하고 싶은 걸{'\n'}아래에 입력해 보세요.</Text>
+          <Text style={styles.emptyBody}>
+            궁금한 점이나 같이 정하고 싶은 걸{'\n'}아래에 입력해 보세요.
+          </Text>
         </View>
       ) : (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -103,9 +107,16 @@ function AiChatTab({
               return (
                 <AiRow key={message.id}>
                   <View style={styles.aiColumn}>
-                    <EmphasisText text={message.text} style={[styles.bubbleText, styles.aiBubble]} />
+                    <EmphasisText
+                      text={message.text}
+                      style={[styles.bubbleText, styles.aiBubble]}
+                    />
                     {message.kind === 'allSet' && (
-                      <AiAllSetCard items={summary.decided} onChange={onChangeDecided} onConfirm={onConfirm} />
+                      <AiAllSetCard
+                        items={summary.decided}
+                        onChange={onChangeDecided}
+                        onConfirm={onConfirm}
+                      />
                     )}
                   </View>
                 </AiRow>
@@ -115,7 +126,13 @@ function AiChatTab({
         </ScrollView>
       )}
 
-      <View style={[styles.bottom, isEmpty && styles.bottomEmpty, { paddingBottom: Math.max(insets.bottom, theme.space.md) }]}>
+      <View
+        style={[
+          styles.bottom,
+          isEmpty && styles.bottomEmpty,
+          { paddingBottom: Math.max(insets.bottom, theme.space.md) },
+        ]}
+      >
         {hasSuggestions &&
           (isSuggestionOpen ? (
             <View style={styles.sheetWrap}>
@@ -173,7 +190,11 @@ function MyBubble({ text }: { text: string }) {
 // 시안의 '생각 중이에요' 점 3개. 가운데 점 #7F9AF0 은 시안 전용 색
 function ThinkingBubble() {
   return (
-    <View style={styles.thinking} accessibilityLabel="AI가 생각 중이에요" accessibilityLiveRegion="polite">
+    <View
+      style={styles.thinking}
+      accessibilityLabel="AI가 생각 중이에요"
+      accessibilityLiveRegion="polite"
+    >
       <View style={styles.dots}>
         {[theme.color.brand.primary, '#7F9AF0', theme.color.brand.primaryBorder].map((color) => (
           <View key={color} style={[styles.dot, { backgroundColor: color }]} />
@@ -196,13 +217,23 @@ const aiBubbleShape = {
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { paddingTop: theme.space.md, paddingHorizontal: 20, paddingBottom: theme.space.lg, gap: theme.space.md },
+  content: {
+    paddingTop: theme.space.md,
+    paddingHorizontal: 20,
+    paddingBottom: theme.space.lg,
+    gap: theme.space.md,
+  },
   messages: { gap: 10 },
   // 오른쪽 74px 는 시안의 복사 · 신고 아이콘 자리
   aiRow: { flexDirection: 'row', gap: theme.space.sm, paddingRight: 74 },
   aiColumn: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
   bubbleText: { ...theme.typography.body14, paddingVertical: 9, paddingHorizontal: theme.space.md },
-  aiBubble: { ...aiBubbleShape, maxWidth: '92%', color: theme.color.text.primary, overflow: 'hidden' },
+  aiBubble: {
+    ...aiBubbleShape,
+    maxWidth: '92%',
+    color: theme.color.text.primary,
+    overflow: 'hidden',
+  },
   myRow: { alignItems: 'flex-end' },
   myBubble: {
     maxWidth: '78%',
@@ -225,9 +256,24 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: theme.space.xs },
   dot: { width: 6, height: 6, borderRadius: 3 },
   thinkingText: { ...theme.typography.caption13, color: theme.color.text.tertiary },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.space.xxl, paddingBottom: 40 },
-  emptyTitle: { ...theme.typography.body16SemiBold, marginTop: 14, color: theme.color.text.primary },
-  emptyBody: { ...theme.typography.caption13, marginTop: 6, textAlign: 'center', color: theme.color.text.tertiary },
+  empty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.space.xxl,
+    paddingBottom: 40,
+  },
+  emptyTitle: {
+    ...theme.typography.body16SemiBold,
+    marginTop: 14,
+    color: theme.color.text.primary,
+  },
+  emptyBody: {
+    ...theme.typography.caption13,
+    marginTop: 6,
+    textAlign: 'center',
+    color: theme.color.text.tertiary,
+  },
   bottom: {
     paddingHorizontal: theme.space.lg,
     gap: 10,

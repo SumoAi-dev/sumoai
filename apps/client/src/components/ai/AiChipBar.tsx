@@ -14,9 +14,18 @@ type AiChipBarProps = {
 function AiChipBar({ chips, onExpand }: AiChipBarProps) {
   return (
     <View style={styles.bar}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.row}
+      >
         {chips.map((chip) => (
-          <Pressable key={chip.id} onPress={chip.onPress} accessibilityRole="button" style={styles.chip}>
+          <Pressable
+            key={chip.id}
+            onPress={chip.onPress}
+            accessibilityRole="button"
+            style={styles.chip}
+          >
             <Text style={styles.chipText}>{chip.label}</Text>
           </Pressable>
         ))}
