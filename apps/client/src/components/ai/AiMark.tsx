@@ -1,47 +1,23 @@
-import { View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { theme } from '@/styles/theme';
 
-// 시안의 AI 아이콘(위에서 본 모아이: 굵은 원 + 가운데 점 + 아래 꼭지)을 View 로 그린 것.
-// 좌표는 시안 SVG(24 x 24) 값을 size 에 맞춰 줄인다.
-// ponytail: react-native-svg 가 들어오면 시안 SVG 그대로 바꾼다.
+// 시안의 AI 아이콘(위에서 본 모아이: 굵은 원 + 가운데 점 + 아래 꼭지). 시안 SVG(16 x 16) 그대로.
 type AiMarkProps = { size?: number; color?: string };
 
 function AiMark({ size = 18, color = theme.color.brand.primary }: AiMarkProps) {
-  const unit = size / 24;
-  const ring = 17.6 * unit;
-  const dot = 8.2 * unit;
-
   return (
-    <View style={{ width: size, height: size }} pointerEvents="none">
-      <View
-        style={{
-          position: 'absolute',
-          top: 1.6 * unit,
-          left: 3.2 * unit,
-          width: ring,
-          height: ring,
-          borderRadius: ring / 2,
-          borderWidth: 2.6 * unit,
-          borderColor: color,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
-      </View>
-      <View
-        style={{
-          position: 'absolute',
-          top: 17.4 * unit,
-          left: 10.1 * unit,
-          width: 3.8 * unit,
-          height: 4.2 * unit,
-          borderBottomLeftRadius: unit,
-          borderBottomRightRadius: unit,
-          backgroundColor: color,
-        }}
+    <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <Path
+        d="M13 6.93333C13 9.69476 10.7614 11.9333 8 11.9333C5.23858 11.9333 3 9.69476 3 6.93333C3 4.17191 5.23858 1.93333 8 1.93333C10.7614 1.93333 13 4.17191 13 6.93333Z"
+        stroke={color}
+        strokeWidth={1.73333}
       />
-    </View>
+      <Path
+        d="M8 9.66667C9.50958 9.66667 10.7333 8.44291 10.7333 6.93333C10.7333 5.42375 9.50958 4.2 8 4.2C6.49042 4.2 5.26667 5.42375 5.26667 6.93333C5.26667 8.44291 6.49042 9.66667 8 9.66667Z"
+        fill={color}
+      />
+      <Path d="M6.73333 11.6H9.26667L8.76667 14.4H7.23333L6.73333 11.6Z" fill={color} />
+    </Svg>
   );
 }
 

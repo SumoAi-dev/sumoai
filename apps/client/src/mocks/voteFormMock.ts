@@ -1,8 +1,9 @@
+import { VOTE_OPEN_MOCK } from '@/mocks/voteMock';
+
 // 투표 만들기 · 수정 화면 가짜 데이터. API 가 생기면
 // 1) 아래 타입을 @sumo-ai/shared 의 요청 · 응답 타입으로 옮기고
 // 2) app/vote/create.tsx · app/vote/edit/[voteId].tsx 에서 mock 대신 API 결과를 넘기면 된다.
 // 화면은 props 로만 데이터를 받으므로 바꿀 필요가 없다.
-import { VOTE_OPEN_MOCK } from '@/screens/vote/voteMock';
 
 // ai: AI 가 채운 칸 (연파랑) · new: 새로 더한 빈 칸 (흰색) · locked: 이미 투표가 시작돼 못 바꾸는 칸 (회색)
 export type VoteFieldTone = 'ai' | 'new' | 'locked';

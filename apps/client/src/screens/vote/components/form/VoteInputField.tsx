@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import CloseIcon from '@/components/ui/icons/CloseIcon';
 import LockIcon from '@/components/ui/icons/LockIcon';
 import { FONT_FAMILY, theme } from '@/styles/theme';
-import type { VoteFieldTone } from '@/screens/vote/voteFormMock';
+import type { VoteFieldTone } from '@/mocks/voteFormMock';
 
 interface VoteInputFieldProps {
   value: string;

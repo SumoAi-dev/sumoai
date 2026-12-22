@@ -5,7 +5,8 @@ const BACKDROP_COLOR = 'rgba(17, 17, 19, 0.45)';
 
 interface ReportDialogProps {
   // 신고할 메시지. null 이면 창을 닫는다.
-  target: { author: string; time: string; text: string } | null;
+  // time 이 없으면(AI 창의 AI 말) 보낸 사람만 보인다.
+  target: { author: string; time?: string; text: string } | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -21,7 +22,7 @@ function ReportDialog({ target, onCancel, onConfirm }: ReportDialogProps) {
           {target && (
             <View style={styles.quote}>
               <Text style={styles.quoteMeta}>
-                {target.author} · {target.time}
+                {target.time ? `${target.author} · ${target.time}` : target.author}
               </Text>
               <Text style={styles.quoteText} numberOfLines={2}>
                 {target.text}

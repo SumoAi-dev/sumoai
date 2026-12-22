@@ -17,6 +17,7 @@ export default function RoomsScreen() {
   // 방 하나를 누르면 그 방의 채팅방으로 이동
   const handleRoomPress = (roomId: string) =>
     router.push({ pathname: '/rooms/[id]', params: { id: roomId } });
+  const handleMyInfoPress = () => router.dismissTo('/my-info');
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
@@ -71,7 +72,7 @@ export default function RoomsScreen() {
         </View>
       )}
 
-      <BottomNav />
+      <BottomNav onMyInfoPress={handleMyInfoPress} />
     </SafeAreaView>
   );
 }

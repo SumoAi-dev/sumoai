@@ -29,7 +29,7 @@ import {
   MIN_OPTION_COUNT,
   type VoteCreateForm,
   type VoteFormOption,
-} from '@/screens/vote/voteFormMock';
+} from '@/mocks/voteFormMock';
 import { theme } from '@/styles/theme';
 
 type QuickChipKey = 'oneHour' | 'tonight' | 'tomorrow' | 'threeDays';
@@ -65,18 +65,15 @@ function getQuickChipDeadline(key: QuickChipKey, now: Date): Date {
   return moveToFuture(night, now);
 }
 
-// 화면 상태를 쓰지 않는 버튼 동작. 지금은 어디로 가야 하는지 기록만 한다.
-function handleBackPress() {
-  console.log('[create.back] AI 제안 모두 보기로 돌아가기 (투표를 만들지 않음)');
-}
-
 interface VoteCreateScreenProps {
   form: VoteCreateForm;
   // 달력의 오늘 · 빠른 선택 칩 계산 기준
   now: Date;
+  onBackPress: () => void;
+  onSubmit: () => void;
 }
 
-function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
+function VoteCreateScreen({ form, now, onBackPress, onSubmit }: VoteCreateScreenProps) {
   const insets = useSafeAreaInsets();
 
   const [isTipOpen, setIsTipOpen] = useState(false);
@@ -184,19 +181,12 @@ function VoteCreateScreen({ form, now }: VoteCreateScreenProps) {
       confirmedDeadline = applyTimeWheelChange(confirmedDeadline, change);
     }
     setPickedDeadline(confirmedDeadline);
-    // 달력 · 휠을 연 채로 바로 누르면 아직 넘기기 전 값이라, 보내기 직전에 한 번 더 미룬다.
-    const finalDeadline = moveToFuture(confirmedDeadline, now);
-    console.log('[create.submit] 투표 생성하기', {
-      topic,
-      options,
-      isMultipleChoice,
-      deadline: finalDeadline,
-    });
+    onSubmit();
   };
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <ScreenHeader title={form.roomName} onBackPress={handleBackPress} />
+      <ScreenHeader title={form.roomName} onBackPress={onBackPress} />
 
       <ScrollView
         style={styles.body}

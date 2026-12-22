@@ -7,10 +7,17 @@ interface MessageComposerProps {
   suggestions: string[];
   // 방 제목이 없을 때처럼 입력을 막아야 하면 true
   isDisabled?: boolean;
+  onAiPress?: () => void;
+  onSuggestionPress?: (suggestion: string) => void;
 }
 
 // 채팅방 아래쪽: AI 제안 칩 줄 + 메시지 입력칸 + 보내기 버튼. 아직 보내기 기능은 없다.
-function MessageComposer({ suggestions, isDisabled = false }: MessageComposerProps) {
+function MessageComposer({
+  suggestions,
+  isDisabled = false,
+  onAiPress,
+  onSuggestionPress,
+}: MessageComposerProps) {
   const hasSuggestions = suggestions.length > 0;
 
   return (
@@ -20,6 +27,7 @@ function MessageComposer({ suggestions, isDisabled = false }: MessageComposerPro
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="AI 제안 모두 보기"
+            onPress={onAiPress}
             style={styles.chipBarToggle}
           >
             <ChevronUpIcon />
@@ -32,7 +40,12 @@ function MessageComposer({ suggestions, isDisabled = false }: MessageComposerPro
         >
           {hasSuggestions ? (
             suggestions.map((suggestion) => (
-              <Pressable key={suggestion} accessibilityRole="button" style={styles.chip}>
+              <Pressable
+                key={suggestion}
+                accessibilityRole="button"
+                onPress={() => onSuggestionPress?.(suggestion)}
+                style={styles.chip}
+              >
                 <Text style={styles.chipText}>{suggestion}</Text>
               </Pressable>
             ))
@@ -58,6 +71,7 @@ function MessageComposer({ suggestions, isDisabled = false }: MessageComposerPro
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="AI 진행 상황 보기"
+              onPress={onAiPress}
               style={styles.aiButton}
             >
               <AiIcon />

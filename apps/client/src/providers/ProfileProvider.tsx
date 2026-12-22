@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { PROFILE_MOCK, type Profile } from '@/screens/my-info/profileMock';
+import { PROFILE_MOCK, type Profile } from '@/mocks/profileMock';
 
 interface ProfileContextValue {
   profile: Profile;

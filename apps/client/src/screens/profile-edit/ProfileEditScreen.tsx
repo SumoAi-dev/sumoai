@@ -6,7 +6,7 @@ import ScreenHeader from '@/components/ui/ScreenHeader';
 import ProfilePhotoField from '@/screens/profile-edit/components/ProfilePhotoField';
 import ProfileTextField from '@/screens/profile-edit/components/ProfileTextField';
 import { theme } from '@/styles/theme';
-import type { Profile } from '@/screens/my-info/profileMock';
+import type { Profile } from '@/mocks/profileMock';
 
 interface ProfileEditScreenProps {
   profile: Profile;

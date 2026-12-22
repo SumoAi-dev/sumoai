@@ -9,8 +9,12 @@ interface ConfirmDialogProps {
   isVisible: boolean;
   // 예) "로그아웃할까요?"
   title: string;
+  // 제목 아래 설명. 없으면 제목만 보여 준다.
+  description?: string;
   cancelLabel: string;
   confirmLabel: string;
+  cancelVariant?: 'outline' | 'muted';
+  confirmVariant?: 'dark' | 'danger';
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -19,8 +23,11 @@ interface ConfirmDialogProps {
 function ConfirmDialog({
   isVisible,
   title,
+  description,
   cancelLabel,
   confirmLabel,
+  cancelVariant = 'outline',
+  confirmVariant = 'dark',
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -44,14 +51,20 @@ function ConfirmDialog({
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
+          {description ? <Text style={styles.description}>{description}</Text> : null}
           <View style={styles.actions}>
             <Button
               label={cancelLabel}
-              variant="outline"
+              variant={cancelVariant}
               onPress={onCancel}
               style={styles.action}
             />
-            <Button label={confirmLabel} variant="dark" onPress={onConfirm} style={styles.action} />
+            <Button
+              label={confirmLabel}
+              variant={confirmVariant}
+              onPress={onConfirm}
+              style={styles.action}
+            />
           </View>
         </View>
       </View>
@@ -83,6 +96,11 @@ const styles = StyleSheet.create({
   title: {
     ...theme.typography.title17,
     color: theme.color.text.primary,
+    textAlign: 'center',
+  },
+  description: {
+    ...theme.typography.body14,
+    color: theme.color.text.tertiary,
     textAlign: 'center',
   },
   actions: {

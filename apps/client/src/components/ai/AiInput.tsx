@@ -1,18 +1,28 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import AiMark from '@/components/ai/AiMark';
-import Icon from '@/components/ai/Icon';
+import { ChevronDownIcon, SendIcon } from '@/components/icons/Icons';
 import { theme } from '@/styles/theme';
 
-// AI 탭 아래 입력창 'AI와 의견 나누기…'. 안쪽 AI 버튼은 추가 의견 시트를 여닫는다.
+// AI 창 아래 입력창 'AI와 의견 나누기…'. 안쪽 AI 버튼은 자판 자리의 AI 의견을 여닫는다.
+// onCollapse 가 있으면(AI 의견이 열려 있으면) 왼쪽에 접기 버튼이 붙는다.
 type AiInputProps = {
   onSend: (text: string) => void;
   onPressMark: () => void;
   isMarkActive: boolean;
   isDisabled?: boolean;
+  onCollapse?: () => void;
+  onFocus?: () => void;
 };
 
-function AiInput({ onSend, onPressMark, isMarkActive, isDisabled = false }: AiInputProps) {
+function AiInput({
+  onSend,
+  onPressMark,
+  isMarkActive,
+  isDisabled = false,
+  onCollapse,
+  onFocus,
+}: AiInputProps) {
   const [draft, setDraft] = useState('');
   const canSend = draft.trim() !== '' && !isDisabled;
 
@@ -24,11 +34,22 @@ function AiInput({ onSend, onPressMark, isMarkActive, isDisabled = false }: AiIn
 
   return (
     <View style={styles.row}>
+      {onCollapse && (
+        <Pressable
+          onPress={onCollapse}
+          accessibilityRole="button"
+          accessibilityLabel="AI 의견 접기"
+          style={styles.collapseButton}
+        >
+          <ChevronDownIcon />
+        </Pressable>
+      )}
       <View style={styles.field}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={handleSend}
+          onFocus={onFocus}
           placeholder="AI와 의견 나누기…"
           placeholderTextColor={theme.color.text.placeholder}
           accessibilityLabel="AI에게 보낼 메시지"
@@ -52,7 +73,7 @@ function AiInput({ onSend, onPressMark, isMarkActive, isDisabled = false }: AiIn
         accessibilityState={{ disabled: !canSend }}
         style={styles.sendButton}
       >
-        <Icon name="send" color={theme.color.text.onDark} strokeWidth={2.2} />
+        <SendIcon />
       </Pressable>
     </View>
   );
@@ -69,9 +90,17 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingLeft: theme.space.lg,
     paddingRight: 5,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: theme.color.brand.primary,
     borderRadius: 22,
+  },
+  // 버튼은 26px 이지만 왼쪽으로 6px 내밀어서 입력칸과의 간격은 20px 자리만 차지한다 (시안)
+  collapseButton: {
+    width: 26,
+    height: 44,
+    marginLeft: -6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   input: {
     ...theme.typography.body15,

@@ -1,7 +1,10 @@
+import { MEMBER_JAEYOUNG } from '@/mocks/members';
+
 // 프로필 가짜 데이터. 내 정보 · 프로필 수정 화면이 ProfileProvider 를 통해 같이 본다.
 export type LoginProvider = 'google';
 
 export interface Profile {
+  id: string;
   nickname: string;
   email: string;
   loginProvider: LoginProvider;
@@ -11,7 +14,8 @@ export interface Profile {
 
 // TODO(백엔드): 로그인한 사용자 정보를 서버에서 받아오기
 export const PROFILE_MOCK: Profile = {
-  nickname: '재영',
+  id: MEMBER_JAEYOUNG.id,
+  nickname: MEMBER_JAEYOUNG.name,
   email: 'example@gmail.com',
   loginProvider: 'google',
   photoUri: null,

@@ -10,7 +10,7 @@ import VoteHeaderInfo from '@/screens/vote/components/VoteHeaderInfo';
 import VoteOptionResultCard from '@/screens/vote/components/VoteOptionResultCard';
 import VoteOptionSelectCard from '@/screens/vote/components/VoteOptionSelectCard';
 import { theme } from '@/styles/theme';
-import type { Vote, VoteOption } from '@/screens/vote/voteMock';
+import type { Vote, VoteOption } from '@/mocks/voteMock';
 
 const SELECT_GUIDE_MESSAGE =
   '투표하면 지금까지의 결과를 볼 수 있어요. 마감 전까지는 선택을 바꿀 수 있어요.';
@@ -19,22 +19,12 @@ const CLOSED_GUIDE_MESSAGE =
 
 interface VoteScreenProps {
   vote: Vote;
+  onBackPress: () => void;
+  onEditPress: () => void;
+  onToChatPress: () => void;
 }
 
-// 화면 상태를 쓰지 않는 버튼 동작은 컴포넌트 밖에 둔다. 지금은 어디로 가야 하는지 기록만 한다.
-function handleBackPress() {
-  console.log('[vote.back] 채팅방(투표 카드가 있는 곳)으로 돌아가기');
-}
-
-function handleEditPress() {
-  console.log('[vote.edit] 투표 수정 화면');
-}
-
-function handleToChatPress() {
-  console.log('[vote.toChat] 채팅방으로 돌아가기');
-}
-
-function VoteScreen({ vote }: VoteScreenProps) {
+function VoteScreen({ vote, onBackPress, onEditPress, onToChatPress }: VoteScreenProps) {
   const insets = useSafeAreaInsets();
   const isClosed = vote.status === 'closed';
 
@@ -103,13 +93,13 @@ function VoteScreen({ vote }: VoteScreenProps) {
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScreenHeader
         title={vote.roomName}
-        onBackPress={handleBackPress}
+        onBackPress={onBackPress}
         right={
           vote.canEdit && isSelecting ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="투표 수정하기"
-              onPress={handleEditPress}
+              onPress={onEditPress}
               style={styles.editButton}
             >
               <PencilIcon />
@@ -173,15 +163,10 @@ function VoteScreen({ vote }: VoteScreenProps) {
               onPress={handleChangeChoicePress}
               style={styles.changeButton}
             />
-            <Button
-              label="채팅방으로"
-              variant="dark"
-              onPress={handleToChatPress}
-              style={styles.fill}
-            />
+            <Button label="채팅방으로" variant="dark" onPress={onToChatPress} style={styles.fill} />
           </View>
         ) : null}
-        {isClosed ? <Button label="채팅방으로" variant="dark" onPress={handleToChatPress} /> : null}
+        {isClosed ? <Button label="채팅방으로" variant="dark" onPress={onToChatPress} /> : null}
       </View>
     </SafeAreaView>
   );

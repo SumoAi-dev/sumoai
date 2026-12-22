@@ -10,11 +10,7 @@ import FormNoticeBox from '@/screens/vote/components/form/FormNoticeBox';
 import MultipleChoiceRow from '@/screens/vote/components/form/MultipleChoiceRow';
 import VoteInputField from '@/screens/vote/components/form/VoteInputField';
 import { addHours, formatDeadlineDate, formatDeadlineTime } from '@/screens/vote/deadlineFormat';
-import {
-  MAX_OPTION_COUNT,
-  type VoteEditForm,
-  type VoteFormOption,
-} from '@/screens/vote/voteFormMock';
+import { MAX_OPTION_COUNT, type VoteEditForm, type VoteFormOption } from '@/mocks/voteFormMock';
 import { theme } from '@/styles/theme';
 
 type ExtensionKey = '1' | '3' | '24';
@@ -28,17 +24,14 @@ const EXTENSION_CHIPS: readonly Chip<ExtensionKey>[] = [
 const LOCKED_DESCRIPTION =
   '주제, 기존 선택지, 투표 방식은 바꿀 수 없어요. 선택지를 더하거나 마감 시간을 늘릴 수는 있어요.';
 
-// 화면 상태를 쓰지 않는 버튼 동작. 지금은 어디로 가야 하는지 기록만 한다.
-function handleBackPress() {
-  console.log('[edit.back] 투표 상세로 돌아가기 (바꾼 내용은 버림)');
-}
-
 interface VoteEditScreenProps {
   form: VoteEditForm;
+  onBackPress: () => void;
+  onSubmit: () => void;
 }
 
 // 투표가 시작된 뒤의 수정 화면. 선택지 추가와 마감 연장만 된다.
-function VoteEditScreen({ form }: VoteEditScreenProps) {
+function VoteEditScreen({ form, onBackPress, onSubmit }: VoteEditScreenProps) {
   const insets = useSafeAreaInsets();
 
   const [addedOptions, setAddedOptions] = useState<VoteFormOption[]>([]);
@@ -74,12 +67,12 @@ function VoteEditScreen({ form }: VoteEditScreenProps) {
   };
 
   const handleSubmitPress = () => {
-    console.log('[edit.submit] 수정 완료', { addedOptions, extensionHours });
+    onSubmit();
   };
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <ScreenHeader title="투표 수정" onBackPress={handleBackPress} />
+      <ScreenHeader title="투표 수정" onBackPress={onBackPress} />
 
       <ScrollView
         style={styles.body}

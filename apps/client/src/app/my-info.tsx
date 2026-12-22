@@ -2,12 +2,12 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/providers/AuthProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import MyInfoScreen from '@/screens/my-info/MyInfoScreen';
-import { MY_INFO_MOCK } from '@/screens/my-info/myInfoMock';
+import { MY_INFO_MOCK } from '@/mocks/myInfoMock';
 
 export default function MyInfoRoute() {
   const router = useRouter();
   const { profile } = useProfile();
-  const { signOut } = useAuth();
+  const { signOut, withdraw } = useAuth();
 
   // API 가 생기면 MY_INFO_MOCK 을 useMyInfoQuery() 결과로 바꾼다.
   return (
@@ -17,6 +17,12 @@ export default function MyInfoRoute() {
       onEditProfilePress={() => router.push('/profile-edit')}
       onTermsPress={() => router.push('/terms')}
       onLogout={signOut}
+      onWithdraw={withdraw}
+      onTabPress={(tab) => {
+        if (tab === 'chat') {
+          router.dismissTo('/rooms');
+        }
+      }}
     />
   );
 }
