@@ -56,6 +56,14 @@ export const theme = {
     icon: {
       muted: '#bdbdc4',
     },
+    // 시안 토큰 밖 값. 막대 그래프의 빈 부분
+    chart: {
+      track: '#ececef',
+    },
+    // 체크 안 된 동그라미 테두리 (약관 동의)
+    check: {
+      offBorder: '#cfcfd4',
+    },
     status: {
       error: '#b0361a',
     },
@@ -64,6 +72,7 @@ export const theme = {
   typography: {
     display32: textStyle('semiBold', 32, 130, -0.64),
     display28: textStyle('semiBold', 28, 130, -0.56),
+    title24: textStyle('semiBold', 24, 140, -0.5),
     title22: textStyle('semiBold', 22, 135, -0.44),
     title20: textStyle('semiBold', 20, 140),
     title18: textStyle('semiBold', 18, 140),
@@ -76,12 +85,14 @@ export const theme = {
     body15SemiBold: textStyle('semiBold', 15, 150),
     body14: textStyle('regular', 14, 155),
     body14Medium: textStyle('medium', 14, 150),
+    body14SemiBold: textStyle('semiBold', 14, 150),
     caption13: textStyle('regular', 13, 150),
     caption13Medium: textStyle('medium', 13, 150),
     small12: textStyle('regular', 12, 145),
     small12Medium: textStyle('medium', 12, 145),
     tiny11: textStyle('regular', 11, 140),
     tiny11Medium: textStyle('medium', 11, 140),
+    tiny11SemiBold: textStyle('semiBold', 11, 140),
     tiny10: textStyle('regular', 10, 140),
   },
   radius: { sm: 8, md: 12, lg: 16, full: 999 },
