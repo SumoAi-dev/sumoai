@@ -24,7 +24,13 @@ function renderShape(name: IconName, size: number, color: string, stroke: number
   const line = { borderColor: color, borderRightWidth: stroke, borderBottomWidth: stroke };
 
   if (name === 'close') {
-    const bar: ViewStyle = { position: 'absolute', width: size * 0.78, height: stroke, borderRadius: stroke, backgroundColor: color };
+    const bar: ViewStyle = {
+      position: 'absolute',
+      width: size * 0.78,
+      height: stroke,
+      borderRadius: stroke,
+      backgroundColor: color,
+    };
     return (
       <>
         <View style={[bar, { transform: [{ rotate: '45deg' }] }]} />
@@ -38,7 +44,11 @@ function renderShape(name: IconName, size: number, color: string, stroke: number
       <View
         style={[
           line,
-          { width: size * 0.32, height: size * 0.6, transform: [{ translateY: -size * 0.08 }, { rotate: '45deg' }] },
+          {
+            width: size * 0.32,
+            height: size * 0.6,
+            transform: [{ translateY: -size * 0.08 }, { rotate: '45deg' }],
+          },
         ]}
       />
     );

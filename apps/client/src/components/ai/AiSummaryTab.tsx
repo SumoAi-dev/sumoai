@@ -65,7 +65,9 @@ function AiSummaryTab({ summary, onSummarize }: AiSummaryTabProps) {
           ))}
         </View>
         <Text style={styles.emptyTitle}>정리된 내용이 아직 없습니다.</Text>
-        <Text style={styles.emptyBody}>대화가 쌓이면 AI가{'\n'}사람별 요약과 전체 정리를 만들어 줘요.</Text>
+        <Text style={styles.emptyBody}>
+          대화가 쌓이면 AI가{'\n'}사람별 요약과 전체 정리를 만들어 줘요.
+        </Text>
         <Pressable onPress={onSummarize} accessibilityRole="button" style={styles.emptyButton}>
           <Text style={styles.emptyButtonText}>지금 정리하기</Text>
         </Pressable>
@@ -76,22 +78,34 @@ function AiSummaryTab({ summary, onSummarize }: AiSummaryTabProps) {
   const baseRows: SummaryRow[] = [
     { label: '정해짐', value: summary.decided.map((item) => item.value).join(' · ') },
     { label: '논의 중', value: summary.open.map((item) => item.label).join(' · ') },
-    { label: '할 일', value: summary.todos.map((todo) => `**${todo.member}** ${todo.task}`).join(' · ') },
+    {
+      label: '할 일',
+      value: summary.todos.map((todo) => `**${todo.member}** ${todo.task}`).join(' · '),
+    },
     { label: '기타 대화', value: summary.others.join(' · ') },
   ].filter((row) => row.value !== '');
   const rows = isAllOpen ? [...baseRows, ...summary.details] : baseRows;
 
-  const visibleMembers = isMembersOpen ? summary.members : summary.members.slice(0, COLLAPSED_MEMBER_COUNT);
+  const visibleMembers = isMembersOpen
+    ? summary.members
+    : summary.members.slice(0, COLLAPSED_MEMBER_COUNT);
   const fadedMember = isMembersOpen ? undefined : summary.members[COLLAPSED_MEMBER_COUNT];
   const memberChevron = isMembersOpen ? 'chevronUp' : 'chevronDown';
 
   return (
     <>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <SectionTitle number={1} title="전체 정리" note={`메시지 ${summary.messageCount}개를 합쳐서`} />
+        <SectionTitle
+          number={1}
+          title="전체 정리"
+          note={`메시지 ${summary.messageCount}개를 합쳐서`}
+        />
         <View style={styles.allCard}>
           {rows.map((row, index) => (
-            <View key={row.label} style={[styles.allRow, index < rows.length - 1 && styles.allRowDivider]}>
+            <View
+              key={row.label}
+              style={[styles.allRow, index < rows.length - 1 && styles.allRowDivider]}
+            >
               <Text style={styles.allLabel}>{row.label}</Text>
               <EmphasisText text={row.value} style={styles.allValue} />
             </View>
@@ -103,7 +117,12 @@ function AiSummaryTab({ summary, onSummarize }: AiSummaryTabProps) {
               accessibilityLabel={isAllOpen ? '전체 정리 접기' : '전체 정리 펼치기'}
               style={styles.allToggle}
             >
-              <Icon name={isAllOpen ? 'chevronUp' : 'chevronDown'} size={16} color={theme.color.brand.primary} strokeWidth={2.2} />
+              <Icon
+                name={isAllOpen ? 'chevronUp' : 'chevronDown'}
+                size={16}
+                color={theme.color.brand.primary}
+                strokeWidth={2.2}
+              />
             </Pressable>
           )}
         </View>
@@ -118,7 +137,12 @@ function AiSummaryTab({ summary, onSummarize }: AiSummaryTabProps) {
             <SectionTitle number={2} title="사람별 요약" note="한 사람씩 요약" />
           </View>
           <View style={styles.memberToggle}>
-            <Icon name={memberChevron} size={16} color={theme.color.text.tertiary} strokeWidth={2.2} />
+            <Icon
+              name={memberChevron}
+              size={16}
+              color={theme.color.text.tertiary}
+              strokeWidth={2.2}
+            />
           </View>
         </Pressable>
         <View style={styles.members}>
@@ -174,7 +198,12 @@ function MemberRow({ member, hasDivider }: { member: MemberSummary; hasDivider: 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   scroll: { flex: 1 },
-  content: { paddingTop: 14, paddingHorizontal: 20, paddingBottom: theme.space.md, gap: theme.space.md },
+  content: {
+    paddingTop: 14,
+    paddingHorizontal: 20,
+    paddingBottom: theme.space.md,
+    gap: theme.space.md,
+  },
   sectionTitle: { ...theme.typography.caption13Medium, color: theme.color.text.primary },
   sectionNumber: { color: theme.color.brand.primary },
   sectionNote: { ...theme.typography.caption13, color: theme.color.text.placeholder },
@@ -191,7 +220,12 @@ const styles = StyleSheet.create({
   allRow: { flexDirection: 'row', gap: 10, paddingVertical: 6 },
   allRowDivider: { borderBottomWidth: 1, borderBottomColor: theme.color.brand.primaryLine },
   allLabel: { ...theme.typography.caption13, width: 56, color: theme.color.text.tertiary },
-  allValue: { ...theme.typography.caption13, flex: 1, minWidth: 0, color: theme.color.text.primary },
+  allValue: {
+    ...theme.typography.caption13,
+    flex: 1,
+    minWidth: 0,
+    color: theme.color.text.primary,
+  },
   allToggle: {
     position: 'absolute',
     alignSelf: 'center',
@@ -237,8 +271,18 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: theme.color.border.divider,
   },
-  footerText: { ...theme.typography.small12, textAlign: 'center', color: theme.color.text.tertiary },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.space.xxl, paddingBottom: 80 },
+  footerText: {
+    ...theme.typography.small12,
+    textAlign: 'center',
+    color: theme.color.text.tertiary,
+  },
+  empty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.space.xxl,
+    paddingBottom: 80,
+  },
   emptyIcon: {
     width: 60,
     height: 60,
@@ -249,8 +293,17 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   emptyLine: { height: 1.8, borderRadius: 1, backgroundColor: theme.color.text.onDark },
-  emptyTitle: { ...theme.typography.body16SemiBold, marginTop: 14, color: theme.color.text.primary },
-  emptyBody: { ...theme.typography.caption13, marginTop: 6, textAlign: 'center', color: theme.color.text.tertiary },
+  emptyTitle: {
+    ...theme.typography.body16SemiBold,
+    marginTop: 14,
+    color: theme.color.text.primary,
+  },
+  emptyBody: {
+    ...theme.typography.caption13,
+    marginTop: 6,
+    textAlign: 'center',
+    color: theme.color.text.tertiary,
+  },
   emptyButton: {
     marginTop: 14,
     height: 44,

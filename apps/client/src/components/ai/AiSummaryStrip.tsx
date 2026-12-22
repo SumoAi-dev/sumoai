@@ -41,7 +41,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.brand.primarySoft,
     borderRadius: theme.radius.md,
   },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 2 },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 2,
+  },
   title: { ...theme.typography.small12Medium, color: theme.color.brand.primary },
   more: { ...theme.typography.small12, color: theme.color.brand.primary },
   row: { flexDirection: 'row', gap: 10, paddingVertical: 5 },
