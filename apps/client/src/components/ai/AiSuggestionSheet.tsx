@@ -27,7 +27,12 @@ function AiSuggestionSheet({ title, items, onClose }: AiSuggestionSheetProps) {
           <AiMark />
           <Text style={styles.headerText}>{title}</Text>
         </View>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="접기" style={styles.closeButton}>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="접기"
+          style={styles.closeButton}
+        >
           <Icon name="chevronDown" size={14} strokeWidth={2} />
         </Pressable>
       </View>

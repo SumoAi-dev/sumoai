@@ -12,13 +12,11 @@ function Avatar({ label, tone = 'member', size = 30 }: AvatarProps) {
   const isLarge = size >= 48;
   return (
     <View
-      style={[
-        styles.base,
-        styles[tone],
-        { width: size, height: size, borderRadius: size / 2 },
-      ]}
+      style={[styles.base, styles[tone], { width: size, height: size, borderRadius: size / 2 }]}
     >
-      <Text style={[isLarge ? styles.largeText : styles.text, tone !== 'member' && styles.lightText]}>
+      <Text
+        style={[isLarge ? styles.largeText : styles.text, tone !== 'member' && styles.lightText]}
+      >
         {label}
       </Text>
     </View>

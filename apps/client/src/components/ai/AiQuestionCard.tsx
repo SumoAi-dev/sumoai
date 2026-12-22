@@ -13,7 +13,14 @@ type AiQuestionCardProps = {
   onSkip: () => void;
 };
 
-function AiQuestionCard({ item, position, total, onAnswer, onAskVote, onSkip }: AiQuestionCardProps) {
+function AiQuestionCard({
+  item,
+  position,
+  total,
+  onAnswer,
+  onAskVote,
+  onSkip,
+}: AiQuestionCardProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const handleSelect = (index: number) => {
@@ -117,7 +124,11 @@ const styles = StyleSheet.create({
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.color.brand.primary },
   optionBody: { flex: 1, minWidth: 0 },
   optionLabel: { ...theme.typography.body14Medium, color: theme.color.text.primary },
-  optionDescription: { ...theme.typography.small12, color: theme.color.text.tertiary, marginTop: 1 },
+  optionDescription: {
+    ...theme.typography.small12,
+    color: theme.color.text.tertiary,
+    marginTop: 1,
+  },
   actions: { flexDirection: 'row', gap: theme.space.sm, marginTop: 2 },
   voteButton: {
     flex: 1,

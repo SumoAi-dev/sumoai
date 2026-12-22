@@ -48,7 +48,12 @@ function AiPanel({ tab, onChangeTab, onClose, children }: AiPanelProps) {
               );
             })}
           </View>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="닫기" style={styles.closeButton}>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="닫기"
+            style={styles.closeButton}
+          >
             <Icon name="close" size={14} strokeWidth={2.4} />
           </Pressable>
         </View>

@@ -47,7 +47,12 @@ function AiShareDialog({
                 · {bullet}
               </Text>
             ))}
-            <Pressable onPress={onEdit} accessibilityRole="button" hitSlop={8} style={styles.editButton}>
+            <Pressable
+              onPress={onEdit}
+              accessibilityRole="button"
+              hitSlop={8}
+              style={styles.editButton}
+            >
               <Text style={styles.editText}>✎ 수정하기</Text>
             </Pressable>
           </View>
@@ -55,10 +60,18 @@ function AiShareDialog({
           <Text style={styles.note}>보낸 내용도 다음 정리에 반영돼요</Text>
 
           <View style={styles.actions}>
-            <Pressable onPress={onCancel} accessibilityRole="button" style={[styles.button, styles.cancelButton]}>
+            <Pressable
+              onPress={onCancel}
+              accessibilityRole="button"
+              style={[styles.button, styles.cancelButton]}
+            >
               <Text style={styles.cancelText}>취소</Text>
             </Pressable>
-            <Pressable onPress={onConfirm} accessibilityRole="button" style={[styles.button, styles.confirmButton]}>
+            <Pressable
+              onPress={onConfirm}
+              accessibilityRole="button"
+              style={[styles.button, styles.confirmButton]}
+            >
               <Text style={styles.confirmText}>보내기</Text>
             </Pressable>
           </View>
@@ -84,7 +97,12 @@ const styles = StyleSheet.create({
     boxShadow: '0 20px 50px rgba(0,0,0,.2)',
   },
   title: { ...theme.typography.title18, textAlign: 'center', color: theme.color.text.primary },
-  subtitle: { ...theme.typography.caption13, marginTop: theme.space.xs, textAlign: 'center', color: theme.color.text.tertiary },
+  subtitle: {
+    ...theme.typography.caption13,
+    marginTop: theme.space.xs,
+    textAlign: 'center',
+    color: theme.color.text.tertiary,
+  },
   preview: {
     marginTop: theme.space.lg,
     paddingVertical: theme.space.md,
@@ -99,9 +117,20 @@ const styles = StyleSheet.create({
   previewBullet: { color: theme.color.text.secondary },
   editButton: { alignSelf: 'flex-end', marginTop: theme.space.sm },
   editText: { ...theme.typography.small12, color: theme.color.text.tertiary },
-  note: { ...theme.typography.small12, marginTop: 10, textAlign: 'center', color: theme.color.text.placeholder },
+  note: {
+    ...theme.typography.small12,
+    marginTop: 10,
+    textAlign: 'center',
+    color: theme.color.text.placeholder,
+  },
   actions: { flexDirection: 'row', gap: theme.space.sm, marginTop: theme.space.lg },
-  button: { flex: 1, height: 48, borderRadius: theme.radius.md, alignItems: 'center', justifyContent: 'center' },
+  button: {
+    flex: 1,
+    height: 48,
+    borderRadius: theme.radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cancelButton: { backgroundColor: theme.color.bg.muted },
   confirmButton: { backgroundColor: theme.color.brand.primary },
   cancelText: { ...theme.typography.body15Medium, color: theme.color.text.primary },
