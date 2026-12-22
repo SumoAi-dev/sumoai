@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -20,8 +21,10 @@ const handleBackPress = () => goBackOrReplace('/rooms');
 // 새 채팅방. 방 제목이 비어 있으면 초대하기 · 메시지 입력을 막는다.
 // 방을 만들고 초대 링크를 복사하는 기능은 아직 없다.
 export default function NewRoomScreen() {
+  const router = useRouter();
   const [title, setTitle] = useState('');
   const hasTitle = title.trim().length > 0;
+  const handleAiPress = () => router.push('/ai-preview');
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
@@ -70,7 +73,7 @@ export default function NewRoomScreen() {
           </View>
         </View>
 
-        <MessageComposer suggestions={[]} isDisabled={!hasTitle} />
+        <MessageComposer suggestions={[]} isDisabled={!hasTitle} onAiPress={handleAiPress} />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

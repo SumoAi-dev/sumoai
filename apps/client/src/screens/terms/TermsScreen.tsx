@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import { theme } from '@/styles/theme';
-import type { Terms } from '@/screens/terms/termsMock';
+import type { Terms } from '@/mocks/termsMock';
 
 interface TermsScreenProps {
   terms: Terms;

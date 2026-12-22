@@ -4,9 +4,13 @@ interface AuthContextValue {
   // 약관 동의까지 끝나야 true. 이 값에 따라 _layout 이 로그인 전 · 후 화면 묶음을 바꾼다.
   isLoggedIn: boolean;
   hasAgreedTerms: boolean;
+  // 회원 탈퇴 직후 로그인 화면에 안내를 띄운다.
+  hasWithdrawn: boolean;
   signInWithGoogle: () => void;
   completeSignUp: () => void;
   signOut: () => void;
+  withdraw: () => void;
+  clearWithdrawNotice: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -23,11 +27,13 @@ function signInWithGoogle() {}
 function AuthProvider({ children }: AuthProviderProps) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [hasAgreedTerms, setHasAgreedTerms] = useState(false);
+  const [hasWithdrawn, setHasWithdrawn] = useState(false);
 
   const completeSignUp = () => {
     // TODO(백엔드): 약관 동의 저장
     setHasAgreedTerms(true);
     setIsLoggedIn(true);
+    setHasWithdrawn(false);
   };
 
   const signOut = () => {
@@ -35,8 +41,30 @@ function AuthProvider({ children }: AuthProviderProps) {
     setIsLoggedIn(false);
   };
 
+  const withdraw = () => {
+    // TODO(백엔드): 회원 탈퇴 요청 · 계정 데이터 삭제
+    setHasAgreedTerms(false);
+    setIsLoggedIn(false);
+    setHasWithdrawn(true);
+  };
+
+  const clearWithdrawNotice = () => {
+    setHasWithdrawn(false);
+  };
+
   return (
-    <AuthContext value={{ isLoggedIn, hasAgreedTerms, signInWithGoogle, completeSignUp, signOut }}>
+    <AuthContext
+      value={{
+        isLoggedIn,
+        hasAgreedTerms,
+        hasWithdrawn,
+        signInWithGoogle,
+        completeSignUp,
+        signOut,
+        withdraw,
+        clearWithdrawNotice,
+      }}
+    >
       {children}
     </AuthContext>
   );

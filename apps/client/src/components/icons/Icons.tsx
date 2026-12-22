@@ -1,7 +1,7 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { theme } from '@/styles/theme';
 
-// 시안(디자인 시안 4)의 SVG 를 그대로 옮긴 아이콘들. viewBox 는 모두 24 기준이다.
+// 시안의 SVG 를 그대로 옮긴 아이콘들. 디자인 시안 4 것은 viewBox 24, 12/22 시안 것은 시안 크기 그대로다.
 
 interface IconProps {
   size?: number;
@@ -268,6 +268,92 @@ export function OfflineIcon({ size = 16, color = theme.color.status.error }: Ico
       />
       <Path d="M3 3l18 18" stroke={color} strokeWidth={1.9} strokeLinecap="round" />
       <Circle cx={12} cy={19} r={1} fill={color} />
+    </Svg>
+  );
+}
+
+// 아래는 12/22 수정 시안의 AI 창 아이콘. 시안 SVG 크기(viewBox)를 그대로 쓴다.
+
+// AI 메시지를 채팅방에 보내기 (되돌아 나가는 화살표가 붙은 네모)
+export function ShareToChatIcon({ size = 16, color = theme.color.text.placeholder }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <Path
+        d="M8 3.33333H12C12.3536 3.33333 12.6928 3.47381 12.9428 3.72386C13.1929 3.97391 13.3333 4.31304 13.3333 4.66667V12C13.3333 12.3536 13.1929 12.6928 12.9428 12.9428C12.6928 13.1929 12.3536 13.3333 12 13.3333H4.66667C4.31304 13.3333 3.97391 13.1929 3.72386 12.9428C3.47381 12.6928 3.33333 12.3536 3.33333 12V8.66667"
+        stroke={color}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M8.66667 8.66667C8.66667 5.66667 6.66667 4 3.33333 4"
+        stroke={color}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+      />
+      <Path
+        d="M5.33333 2L3 4L5.33333 6"
+        stroke={color}
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+// 세 줄 요약 펼치기(down) · 접기(up)
+export function DoubleChevronIcon({
+  size = 20,
+  color = theme.color.brand.primary,
+  direction,
+}: IconProps & { direction: 'up' | 'down' }) {
+  const d =
+    direction === 'up'
+      ? 'M5 10L10 5L15 10M5 15.8333L10 10.8333L15 15.8333'
+      : 'M5 4.16667L10 9.16667L15 4.16667M5 10L10 15L15 10';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20" fill="none">
+      <Path
+        d={d}
+        stroke={color}
+        strokeWidth={1.83333}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+// AI 의견(자판 자리) 접기
+export function ChevronDownIcon({ size = 18, color = theme.color.brand.primary }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+      <Path
+        d="M3.75 6.75L9 12L14.25 6.75"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+// 동그라미 안 느낌표 (AI 정리 실패 알림)
+export function AlertCircleIcon({ size = 16, color = theme.color.status.error }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <Path
+        d="M14 8C14 11.3137 11.3137 14 8 14C4.68629 14 2 11.3137 2 8C2 4.68629 4.68629 2 8 2C11.3137 2 14 4.68629 14 8Z"
+        stroke={color}
+        strokeWidth={1.33333}
+      />
+      <Path d="M8 5V8.66667" stroke={color} strokeWidth={1.33333} strokeLinecap="round" />
+      <Path
+        d="M8 11.6667C8.44183 11.6667 8.8 11.3085 8.8 10.8667C8.8 10.4248 8.44183 10.0667 8 10.0667C7.55817 10.0667 7.2 10.4248 7.2 10.8667C7.2 11.3085 7.55817 11.6667 8 11.6667Z"
+        fill={color}
+      />
     </Svg>
   );
 }

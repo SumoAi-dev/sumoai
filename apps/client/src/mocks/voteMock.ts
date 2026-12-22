@@ -1,3 +1,5 @@
+import { MEMBER_JAEYOUNG, MEMBER_JIWOO, MEMBER_MINJI, MEMBER_SUHWAN } from '@/mocks/members';
+
 // 투표 화면 가짜 데이터. API 가 생기면
 // 1) 아래 타입을 @sumo-ai/shared 의 응답 타입으로 옮기고
 // 2) app/vote/[voteId].tsx 에서 getVoteMock 대신 useVoteQuery(voteId) 결과를 넘기면 된다.
@@ -46,6 +48,13 @@ const OPTIONS_BASE = [
   { id: 'option-2', title: '2일차 토요일', description: '원래 계획 · 주말이라 붐빌 수 있어요' },
 ] as const;
 
+function toParticipant(
+  member: { id: string; name: string; isMe: boolean },
+  hasVoted: boolean,
+): VoteParticipant {
+  return { userId: member.id, name: member.name, hasVoted, isMe: member.isMe };
+}
+
 // 진행 중 · 아직 투표 전 (민지 · 수환 참여, 재영(나) · 지우 대기)
 export const VOTE_OPEN_MOCK: Vote = {
   id: 'open',
@@ -64,10 +73,10 @@ export const VOTE_OPEN_MOCK: Vote = {
     { ...OPTIONS_BASE[1], voteCount: 1 },
   ],
   participants: [
-    { userId: 'user-minji', name: '민지', hasVoted: true, isMe: false },
-    { userId: 'user-suhwan', name: '수환', hasVoted: true, isMe: false },
-    { userId: 'user-jaeyoung', name: '재영', hasVoted: false, isMe: true },
-    { userId: 'user-jiwoo', name: '지우', hasVoted: false, isMe: false },
+    toParticipant(MEMBER_MINJI, true),
+    toParticipant(MEMBER_SUHWAN, true),
+    toParticipant(MEMBER_JAEYOUNG, false),
+    toParticipant(MEMBER_JIWOO, false),
   ],
 };
 

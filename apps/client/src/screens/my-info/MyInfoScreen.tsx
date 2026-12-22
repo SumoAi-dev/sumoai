@@ -6,8 +6,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import NotificationSettingRow from '@/screens/my-info/components/NotificationSettingRow';
 import ProfileCard from '@/screens/my-info/components/ProfileCard';
 import { theme } from '@/styles/theme';
-import type { MyInfo, NotificationKey } from '@/screens/my-info/myInfoMock';
-import type { Profile } from '@/screens/my-info/profileMock';
+import type { MyInfo, NotificationKey } from '@/mocks/myInfoMock';
+import type { Profile } from '@/mocks/profileMock';
 
 // 글자가 작아서 눌리는 범위만 넓힌다.
 const LINK_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
@@ -18,11 +18,8 @@ interface MyInfoScreenProps {
   onEditProfilePress: () => void;
   onTermsPress: () => void;
   onLogout: () => void;
-}
-
-// 화면 상태를 쓰지 않는 버튼 동작은 컴포넌트 밖에 둔다. 지금은 어디로 가야 하는지 기록만 한다.
-function handleTabPress(tab: TabKey) {
-  console.log(tab === 'chat' ? '[tab.chat] 채팅방 목록' : '[tab.me] 지금 화면');
+  onWithdraw: () => void;
+  onTabPress: (tab: TabKey) => void;
 }
 
 function MyInfoScreen({
@@ -31,10 +28,13 @@ function MyInfoScreen({
   onEditProfilePress,
   onTermsPress,
   onLogout,
+  onWithdraw,
+  onTabPress,
 }: MyInfoScreenProps) {
   // 스위치는 누르면 바로 바뀐다. 서버 저장은 아직 없고 화면 안에서만 바뀐다.
   const [notificationSettings, setNotificationSettings] = useState(myInfo.notificationSettings);
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
+  const [isWithdrawDialogOpen, setIsWithdrawDialogOpen] = useState(false);
 
   const handleLogoutPress = () => {
     setIsLogoutDialogOpen(true);
@@ -50,6 +50,20 @@ function MyInfoScreen({
     setIsLogoutDialogOpen(false);
     // 로그아웃되면 _layout 이 로그인 후 화면 묶음을 없애고 로그인 화면을 보여 준다.
     onLogout();
+  };
+
+  const handleWithdrawPress = () => {
+    setIsWithdrawDialogOpen(true);
+  };
+
+  const handleWithdrawCancel = () => {
+    setIsWithdrawDialogOpen(false);
+  };
+
+  const handleWithdrawConfirm = () => {
+    // TODO(백엔드): 탈퇴 요청이 실패하면 오류 안내
+    setIsWithdrawDialogOpen(false);
+    onWithdraw();
   };
 
   const handleNotificationToggle = (key: NotificationKey, nextIsEnabled: boolean) => {
@@ -100,10 +114,18 @@ function MyInfoScreen({
           <Pressable accessibilityRole="button" onPress={handleLogoutPress} hitSlop={LINK_HIT_SLOP}>
             <Text style={styles.link}>로그아웃</Text>
           </Pressable>
+          <Text style={styles.linkSeparator}>|</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleWithdrawPress}
+            hitSlop={LINK_HIT_SLOP}
+          >
+            <Text style={styles.link}>회원 탈퇴</Text>
+          </Pressable>
         </View>
       </ScrollView>
 
-      <BottomTabBar activeTab="me" onTabPress={handleTabPress} />
+      <BottomTabBar activeTab="me" onTabPress={onTabPress} />
 
       <ConfirmDialog
         isVisible={isLogoutDialogOpen}
@@ -112,6 +134,18 @@ function MyInfoScreen({
         confirmLabel="로그아웃"
         onCancel={handleLogoutCancel}
         onConfirm={handleLogoutConfirm}
+      />
+
+      <ConfirmDialog
+        isVisible={isWithdrawDialogOpen}
+        title="정말 탈퇴할까요?"
+        description={'들어가 있던 채팅방에서 모두 나가고\n이 계정으로 다시 볼 수 없어요.'}
+        cancelLabel="취소"
+        confirmLabel="탈퇴하기"
+        cancelVariant="muted"
+        confirmVariant="danger"
+        onCancel={handleWithdrawCancel}
+        onConfirm={handleWithdrawConfirm}
       />
     </SafeAreaView>
   );

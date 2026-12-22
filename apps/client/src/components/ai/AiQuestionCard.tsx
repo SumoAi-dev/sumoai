@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { OpenItem } from '@/components/ai/AiSummaryTab';
+import BallotIcon from '@/components/ui/icons/BallotIcon';
+import type { OpenItem } from '@/mocks/aiMock';
 import { theme } from '@/styles/theme';
 
 // AI 가 묻는 추가 질문 카드: 선택지 · 투표로 묻기 · 넘기기 (시안: AI · 추가 질문 카드)
@@ -62,6 +63,7 @@ function AiQuestionCard({
 
       <View style={styles.actions}>
         <Pressable onPress={onAskVote} accessibilityRole="button" style={styles.voteButton}>
+          <BallotIcon size={14} color={theme.color.text.onDark} />
           <Text style={styles.voteText}>투표로 묻기</Text>
         </Pressable>
         <Pressable onPress={onSkip} accessibilityRole="button" style={styles.skipButton}>
@@ -74,8 +76,6 @@ function AiQuestionCard({
 
 const styles = StyleSheet.create({
   card: {
-    flex: 1,
-    minWidth: 0,
     padding: theme.space.md,
     gap: theme.space.sm,
     borderTopLeftRadius: 4,
@@ -132,6 +132,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: theme.space.sm, marginTop: 2 },
   voteButton: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     height: 36,
     borderRadius: theme.radius.sm,
     backgroundColor: theme.color.brand.primary,

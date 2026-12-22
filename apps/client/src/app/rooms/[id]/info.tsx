@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Animated,
@@ -154,10 +154,14 @@ function createDrawerController(roomId: string) {
 // 초대 링크 복사 · 알림 끄기 · 방 나가기는 아직 기능이 없다.
 export default function RoomInfoScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const room = findSampleRoom(id);
   const [drawer] = useState(() => createDrawerController(room.id));
   const { progress } = drawer;
+  const handleAiPress = () =>
+    // 아래에 깔린 채팅방으로 돌아가며 AI 창을 연다. replace 하면 채팅방이 두 개 쌓인다.
+    router.dismissTo({ pathname: '/rooms/[id]', params: { id: room.id, ai: '1' } });
 
   useEffect(() => {
     drawer.open();
@@ -224,7 +228,7 @@ export default function RoomInfoScreen() {
           ))}
 
           <Text style={styles.sectionLabel}>AI</Text>
-          <Pressable accessibilityRole="button" style={styles.row}>
+          <Pressable accessibilityRole="button" onPress={handleAiPress} style={styles.row}>
             <View style={styles.aiAvatar}>
               <AiIcon size={18} />
             </View>
@@ -234,6 +238,19 @@ export default function RoomInfoScreen() {
           </Pressable>
 
           <Text style={styles.sectionLabel}>모아 보기</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({
+                pathname: '/vote/[voteId]',
+                params: { voteId: 'open', roomId: room.id },
+              })
+            }
+            style={styles.row}
+          >
+            <Text style={styles.rowText}>유니버설 날짜 투표</Text>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.space.lg) }]}>

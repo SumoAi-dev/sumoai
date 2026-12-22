@@ -1,7 +1,7 @@
 import useGoBack from '@/hooks/common/useGoBack';
 import { useAuth } from '@/providers/AuthProvider';
 import TermsScreen from '@/screens/terms/TermsScreen';
-import { TERMS_MOCK } from '@/screens/terms/termsMock';
+import { TERMS_MOCK } from '@/mocks/termsMock';
 
 // 내 정보와 약관 동의 "보기" 두 곳에서 열리므로, 뒤로는 항상 온 곳으로 돌아간다.
 // 링크로 바로 열어서 온 곳이 없으면, 로그인 여부에 맞는 화면으로 간다.

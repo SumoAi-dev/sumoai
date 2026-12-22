@@ -11,9 +11,10 @@ const FEATURES = [
 
 interface LoginScreenProps {
   onGoogleSignInPress: () => void;
+  withdrawNotice?: string | null;
 }
 
-function LoginScreen({ onGoogleSignInPress }: LoginScreenProps) {
+function LoginScreen({ onGoogleSignInPress, withdrawNotice = null }: LoginScreenProps) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -50,6 +51,11 @@ function LoginScreen({ onGoogleSignInPress }: LoginScreenProps) {
         </View>
 
         <View style={styles.footer}>
+          {withdrawNotice ? (
+            <View style={styles.notice} accessibilityLiveRegion="polite">
+              <Text style={styles.noticeText}>{withdrawNotice}</Text>
+            </View>
+          ) : null}
           <GoogleSignInButton onPress={onGoogleSignInPress} />
         </View>
       </ScrollView>
@@ -126,6 +132,18 @@ const styles = StyleSheet.create({
     // 남는 공간을 모두 위에 두어 버튼을 맨 아래로 민다.
     marginTop: 'auto',
     paddingTop: theme.space.xxl,
+    gap: theme.space.md,
+  },
+  notice: {
+    paddingVertical: 10,
+    paddingHorizontal: theme.space.lg,
+    alignSelf: 'center',
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.color.text.primary,
+  },
+  noticeText: {
+    ...theme.typography.caption13,
+    color: theme.color.text.onDark,
   },
 });
 

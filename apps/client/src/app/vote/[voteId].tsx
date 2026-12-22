@@ -1,13 +1,39 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import VoteScreen from '@/screens/vote/VoteScreen';
-import { getVoteMock } from '@/screens/vote/voteMock';
+import { getVoteMock } from '@/mocks/voteMock';
+import { goBackOrReplace } from '@/utils/goBackOrReplace';
+
+const DEFAULT_ROOM_ID = 'japan-trip';
+
+function getRoomId(roomId: string | string[] | undefined) {
+  if (Array.isArray(roomId)) {
+    return roomId[0] ?? DEFAULT_ROOM_ID;
+  }
+  return roomId || DEFAULT_ROOM_ID;
+}
 
 // /vote/open → 진행 중, /vote/closed → 종료
 export default function VoteRoute() {
-  const { voteId } = useLocalSearchParams<{ voteId: string }>();
-  // API 가 생기면 이 줄을 useVoteQuery(voteId) 결과로 바꾼다.
+  const router = useRouter();
+  const { voteId, roomId } = useLocalSearchParams<{ voteId: string; roomId?: string }>();
   const vote = getVoteMock(voteId);
+  const chatRoomId = getRoomId(roomId);
 
-  // 주소가 바뀌면 화면 안 상태(고른 선택지 등)를 처음부터 다시 시작한다.
-  return <VoteScreen key={vote.id} vote={vote} />;
+  const handleBackToChat = () =>
+    goBackOrReplace({ pathname: '/rooms/[id]', params: { id: chatRoomId } });
+
+  return (
+    <VoteScreen
+      key={vote.id}
+      vote={vote}
+      onBackPress={handleBackToChat}
+      onEditPress={() =>
+        router.push({
+          pathname: '/vote/edit/[voteId]',
+          params: { voteId: vote.id, roomId: chatRoomId },
+        })
+      }
+      onToChatPress={handleBackToChat}
+    />
+  );
 }

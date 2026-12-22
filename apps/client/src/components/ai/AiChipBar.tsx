@@ -1,8 +1,8 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Icon from '@/components/ai/Icon';
+import { ChevronUpIcon } from '@/components/icons/Icons';
 import { theme } from '@/styles/theme';
 
-// 입력창 위 한 줄 AI 칩. 왼쪽 ⌃ 를 누르면 AiSuggestionSheet 로 펼친다.
+// 입력창 위 한 줄 AI 칩. 왼쪽 ⌃ 를 누르면 자판 자리의 AI 의견(AiSuggestionPanel)이 열린다.
 // 시안: AI 정리 중 (채팅방) · AI 진행 · AI (AI 탭)
 export type Chip = { id: string; label: string; onPress: () => void };
 
@@ -36,7 +36,7 @@ function AiChipBar({ chips, onExpand }: AiChipBarProps) {
         accessibilityLabel="AI 제안 모두 보기"
         style={styles.expandButton}
       >
-        <Icon name="chevronUp" color={theme.color.brand.primary} strokeWidth={2.4} />
+        <ChevronUpIcon />
       </Pressable>
     </View>
   );
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     paddingRight: theme.space.lg,
   },
   chip: {
-    height: 32,
+    height: 34,
     justifyContent: 'center',
     paddingHorizontal: theme.space.md,
     borderRadius: theme.radius.full,

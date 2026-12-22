@@ -26,6 +26,9 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={isLoggedIn} redirectTo="login">
         <Stack.Screen name="index" />
+        <Stack.Screen name="rooms/index" />
+        <Stack.Screen name="rooms/new" />
+        <Stack.Screen name="rooms/[id]" />
         <Stack.Screen name="my-info" />
         <Stack.Screen name="profile-edit" />
         <Stack.Screen name="vote/[voteId]" />

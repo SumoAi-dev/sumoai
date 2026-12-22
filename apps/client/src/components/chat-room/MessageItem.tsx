@@ -6,6 +6,7 @@ import { theme } from '@/styles/theme';
 interface MessageItemProps {
   message: ChatMessage;
   onReportPress: (message: ChatMessage) => void;
+  onAiActionPress?: () => void;
 }
 
 // 다른 사람 · AI 메시지 오른쪽 위에 붙는 복사 · 신고 버튼. 복사는 아직 기능이 없다.
@@ -31,7 +32,7 @@ function MessageTools({ onReportPress }: { onReportPress: () => void }) {
   );
 }
 
-function MessageItem({ message, onReportPress }: MessageItemProps) {
+function MessageItem({ message, onReportPress, onAiActionPress }: MessageItemProps) {
   const handleReportPress = () => onReportPress(message);
 
   switch (message.type) {
@@ -78,7 +79,7 @@ function MessageItem({ message, onReportPress }: MessageItemProps) {
             <MessageTools onReportPress={handleReportPress} />
             <Text style={styles.aiMeta}>AI · {message.time}</Text>
             <Text style={styles.memberText}>{message.text}</Text>
-            <Pressable accessibilityRole="button" style={styles.aiAction}>
+            <Pressable accessibilityRole="button" onPress={onAiActionPress} style={styles.aiAction}>
               <Text style={styles.aiActionText}>{message.actionLabel}</Text>
             </Pressable>
           </View>

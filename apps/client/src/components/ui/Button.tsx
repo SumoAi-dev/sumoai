@@ -2,7 +2,8 @@ import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'rea
 import { theme } from '@/styles/theme';
 
 // primary: 파란 버튼 (투표하기) · dark: 검은 버튼 (채팅방으로) · outline: 테두리 버튼 (선택 바꾸기)
-type ButtonVariant = 'primary' | 'dark' | 'outline';
+// muted: 회색 버튼 (탈퇴 취소) · danger: 빨간 버튼 (탈퇴하기)
+type ButtonVariant = 'primary' | 'dark' | 'outline' | 'muted' | 'danger';
 
 interface ButtonProps {
   label: string;
@@ -69,6 +70,14 @@ const variantStyles = {
       backgroundColor: theme.color.bg.surface,
     },
     label: { ...theme.typography.body15, color: theme.color.text.primary },
+  }),
+  muted: StyleSheet.create({
+    container: { backgroundColor: theme.color.bg.muted },
+    label: { ...theme.typography.body15, color: theme.color.text.primary },
+  }),
+  danger: StyleSheet.create({
+    container: { backgroundColor: theme.color.status.error },
+    label: { ...theme.typography.body16Medium, color: theme.color.text.onDark },
   }),
 } satisfies Record<ButtonVariant, unknown>;
 

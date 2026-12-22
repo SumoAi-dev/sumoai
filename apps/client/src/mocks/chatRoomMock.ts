@@ -1,3 +1,5 @@
+import { SAMPLE_MEMBERS, type Member } from '@/mocks/members';
+
 // 화면 구성을 보려고 넣어 둔 예시 데이터. API 를 붙이면 지운다.
 // 내용은 디자인 시안 4 의 채팅방 화면과 같다.
 
@@ -16,11 +18,7 @@ export type ChatMessage =
   | { id: string; type: 'aiStatus'; text: string }
   | { id: string; type: 'ai'; time: string; text: string; actionLabel: string };
 
-export interface RoomMember {
-  id: string;
-  name: string;
-  isMe: boolean;
-}
+export type RoomMember = Member;
 
 const japanTripRoom: RoomSummary = {
   id: 'japan-trip',
@@ -99,9 +97,4 @@ export const sampleMessages: ChatMessage[] = [
 
 export const sampleSuggestions = ['방금 대화 정리하기', '유니버설 날짜 투표로'];
 
-export const sampleMembers: RoomMember[] = [
-  { id: 'u1', name: '재영', isMe: true },
-  { id: 'u2', name: '민지', isMe: false },
-  { id: 'u3', name: '수환', isMe: false },
-  { id: 'u4', name: '지우', isMe: false },
-];
+export const sampleMembers: RoomMember[] = SAMPLE_MEMBERS;
