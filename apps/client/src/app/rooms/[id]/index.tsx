@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AiRoomPanel from '@/components/ai/AiRoomPanel';
 import ChatHeader from '@/components/chat-room/ChatHeader';
@@ -94,14 +94,19 @@ export default function ChatRoomScreen() {
         onConfirm={handleReportClose}
       />
 
-      {isAiOpen ? (
+      {/* 닫아도 요약 · 대화를 유지하려고 패널을 지우지 않고 숨긴다. */}
+      <View
+        style={isAiOpen ? styles.aiLayer : styles.aiLayerHidden}
+        pointerEvents={isAiOpen ? 'auto' : 'none'}
+      >
         <AiRoomPanel
+          key={room.id}
           roomName={room.title}
           memberCount={sampleMembers.length}
           onClose={handleAiClose}
           onAskVote={handleVoteCreatePress}
         />
-      ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -118,6 +123,12 @@ const styles = StyleSheet.create({
   subtitle: {
     ...theme.typography.small12,
     color: theme.color.text.tertiary,
+  },
+  aiLayer: {
+    ...StyleSheet.absoluteFill,
+  },
+  aiLayerHidden: {
+    display: 'none',
   },
   messages: {
     gap: theme.space.lg,

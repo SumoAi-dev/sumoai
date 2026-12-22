@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -70,13 +71,15 @@ function ShareDialogBody({ roomName, memberCount, text, onCancel, onConfirm }: A
               accessibilityLabel="보낼 내용 수정하기"
               style={[styles.box, styles.preview]}
             >
-              {sharedText.split('\n').map((line, index) => (
-                <EmphasisText
-                  key={index}
-                  text={line}
-                  style={[styles.body, index > 0 && styles.bodySub]}
-                />
-              ))}
+              <ScrollView style={styles.previewScroll} nestedScrollEnabled>
+                {sharedText.split('\n').map((line, index) => (
+                  <EmphasisText
+                    key={index}
+                    text={line}
+                    style={[styles.body, index > 0 && styles.bodySub]}
+                  />
+                ))}
+              </ScrollView>
             </Pressable>
           )}
 
@@ -132,13 +135,18 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
   },
   preview: {
+    maxHeight: 220,
     borderColor: theme.color.brand.primaryBorder,
     backgroundColor: theme.color.brand.primarySoft,
+  },
+  previewScroll: {
+    maxHeight: 194,
   },
   input: {
     ...theme.typography.body14,
     lineHeight: 22.4,
     minHeight: 97,
+    maxHeight: 220,
     textAlignVertical: 'top',
     borderColor: theme.color.brand.primary,
     backgroundColor: theme.color.bg.surface,

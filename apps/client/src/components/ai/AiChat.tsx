@@ -182,53 +182,46 @@ function AiChat({
         </View>
       )}
 
-      {isPanelOpen ? (
-        <>
-          <View style={styles.inputOnly}>
-            <AiInput
-              onSend={onSend}
-              onPressMark={() => setIsSuggestionOpen(false)}
-              isMarkActive
-              isDisabled={isThinking}
-              onCollapse={() => setIsSuggestionOpen(false)}
-              onFocus={() => setIsSuggestionOpen(false)}
+      <View
+        style={
+          isPanelOpen
+            ? styles.inputOnly
+            : [
+                styles.bottom,
+                !hasSuggestions && styles.bottomNoChips,
+                { paddingBottom: Math.max(insets.bottom, theme.space.md) },
+              ]
+        }
+      >
+        {!isPanelOpen && hasSuggestions && (
+          <View style={styles.chipWrap}>
+            <AiChipBar
+              chips={suggestions.map((item) => ({
+                id: item.id,
+                label: item.chip,
+                onPress: () => handleAskAbout(item.id),
+              }))}
+              onExpand={() => setIsSuggestionOpen(true)}
             />
           </View>
-          <AiSuggestionPanel
-            items={suggestions.map((item) => ({
-              id: item.id,
-              label: item.question,
-              onPress: () => handleAskAbout(item.id),
-            }))}
-          />
-        </>
-      ) : (
-        <View
-          style={[
-            styles.bottom,
-            !hasSuggestions && styles.bottomNoChips,
-            { paddingBottom: Math.max(insets.bottom, theme.space.md) },
-          ]}
-        >
-          {hasSuggestions && (
-            <View style={styles.chipWrap}>
-              <AiChipBar
-                chips={suggestions.map((item) => ({
-                  id: item.id,
-                  label: item.chip,
-                  onPress: () => handleAskAbout(item.id),
-                }))}
-                onExpand={() => setIsSuggestionOpen(true)}
-              />
-            </View>
-          )}
-          <AiInput
-            onSend={onSend}
-            onPressMark={() => setIsSuggestionOpen(true)}
-            isMarkActive={false}
-            isDisabled={isThinking}
-          />
-        </View>
+        )}
+        <AiInput
+          onSend={onSend}
+          onPressMark={() => setIsSuggestionOpen((open) => !open)}
+          isMarkActive={isPanelOpen}
+          isDisabled={isThinking}
+          onCollapse={isPanelOpen ? () => setIsSuggestionOpen(false) : undefined}
+          onFocus={isPanelOpen ? () => setIsSuggestionOpen(false) : undefined}
+        />
+      </View>
+      {isPanelOpen && (
+        <AiSuggestionPanel
+          items={suggestions.map((item) => ({
+            id: item.id,
+            label: item.question,
+            onPress: () => handleAskAbout(item.id),
+          }))}
+        />
       )}
     </>
   );

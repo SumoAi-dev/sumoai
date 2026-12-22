@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AiRoomPanel from '@/components/ai/AiRoomPanel';
 import ChatHeader from '@/components/chat-room/ChatHeader';
 import MessageComposer from '@/components/chat-room/MessageComposer';
 import { AddPersonIcon, AiIcon, LinkIcon } from '@/components/icons/Icons';
@@ -23,8 +24,12 @@ const handleBackPress = () => goBackOrReplace('/rooms');
 export default function NewRoomScreen() {
   const router = useRouter();
   const [title, setTitle] = useState('');
+  const [isAiOpen, setIsAiOpen] = useState(false);
   const hasTitle = title.trim().length > 0;
-  const handleAiPress = () => router.push('/ai-preview');
+  const handleAiPress = () => setIsAiOpen(true);
+  const handleAiClose = () => setIsAiOpen(false);
+  // 아직 방 ID 가 없어서 기존 샘플 방으로는 보내지 않는다.
+  const handleAskVote = () => router.push('/vote/create');
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
@@ -75,6 +80,18 @@ export default function NewRoomScreen() {
 
         <MessageComposer suggestions={[]} isDisabled={!hasTitle} onAiPress={handleAiPress} />
       </KeyboardAvoidingView>
+
+      <View
+        style={isAiOpen ? styles.aiLayer : styles.aiLayerHidden}
+        pointerEvents={isAiOpen ? 'auto' : 'none'}
+      >
+        <AiRoomPanel
+          roomName={title.trim()}
+          memberCount={1}
+          onClose={handleAiClose}
+          onAskVote={handleAskVote}
+        />
+      </View>
     </SafeAreaView>
   );
 }
@@ -83,6 +100,12 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: theme.color.bg.surface,
+  },
+  aiLayer: {
+    ...StyleSheet.absoluteFill,
+  },
+  aiLayerHidden: {
+    display: 'none',
   },
   // 입력칸에 lineHeight 를 주면 글자가 밑줄보다 위로 쏠리므로(특히 iOS) 글꼴 · 크기만 쓴다.
   titleInput: {
