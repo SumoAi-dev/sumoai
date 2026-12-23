@@ -13,6 +13,7 @@ import {
   AiController,
   AuthController,
   Controller,
+  DevAuthController,
   HealthController,
   UserController,
 } from '#controllers';
@@ -57,6 +58,7 @@ export interface Cradle {
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
+  devAuthController: DevAuthController;
   controller: Controller;
 }
 
@@ -131,6 +133,10 @@ export const createContainer = () => {
     }),
 
     userController: asClass(UserController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    devAuthController: asClass(DevAuthController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

@@ -37,6 +37,15 @@ export class MemoryUserRepository {
     return user;
   }
 
+  async findActiveSeedUsers(prefix: string, limit: number): Promise<User[]> {
+    return [...this.users.values()]
+      .filter(
+        (user) => user.deletedAt === null && (user.providerUserId?.startsWith(prefix) ?? false),
+      )
+      .toSorted((a, b) => a.id - b.id)
+      .slice(0, limit);
+  }
+
   // 메모리에서는 잠글 것이 없다. 탈퇴하지 않은 사용자만 돌려준다.
   async lockActive(id: number): Promise<User | null> {
     const user = this.users.get(id);

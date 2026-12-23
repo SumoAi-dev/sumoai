@@ -6,6 +6,8 @@ interface GoogleSignInButtonProps {
   onPress: () => void;
   // 웹 버튼(GoogleSignInButton.web.tsx)과 props 를 맞춘다. 폰 구글 로그인은 개발 빌드 작업 때 붙인다.
   onIdToken: (idToken: string) => void;
+  // 웹 버튼과 props 를 맞춘다. 폰은 onPress 로 시작을 알 수 있어서 쓰지 않는다.
+  onSignInStart?: () => void;
 }
 
 // 흰 바탕 + 테두리 + 가운데 구글 로고와 글자 (폰용. 웹은 GoogleSignInButton.web.tsx)

@@ -1,5 +1,6 @@
 import { loadEnv } from '@sumo-ai/config/env';
 import { z } from 'zod';
+import { resolveDevLoginEnabled } from './dev-login.util.ts';
 
 // 루트 env/ 폴더의 파일을 읽는다. 도커처럼 환경변수가 이미 들어와 있으면 덮어쓰지 않는다.
 loadEnv();
@@ -17,6 +18,8 @@ const schema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  // 개발용 로그인. 로컬 개발에서만 true 로 둔다 (common/config/dev-login.util.ts 참고). 비우면 꺼짐
+  DEV_LOGIN_ENABLED: z.enum(['true', 'false', '']).default('false'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -36,6 +39,10 @@ export const env = {
   jwtAccessSecret: parsed.data.JWT_ACCESS_SECRET,
   accessTokenTtlSeconds: parsed.data.ACCESS_TOKEN_TTL_SECONDS,
   refreshTokenTtlDays: parsed.data.REFRESH_TOKEN_TTL_DAYS,
+  devLoginEnabled: resolveDevLoginEnabled(
+    parsed.data.DEV_LOGIN_ENABLED === 'true',
+    process.env.NODE_ENV,
+  ),
 };
 
 export type Env = typeof env;
