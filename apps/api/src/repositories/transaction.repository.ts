@@ -2,12 +2,14 @@ import type { Db } from '#providers';
 import { RefreshTokenRepository } from './refresh-token.repository.ts';
 import { UserConsentRepository } from './user-consent.repository.ts';
 import { UserRepository } from './user.repository.ts';
+import { VoteRepository } from './vote.repository.ts';
 
 // 트랜잭션 안에서 쓰는 저장소 묶음. 모두 같은 tx 로 쿼리를 보낸다.
 export type TransactionRepositories = {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  voteRepository: VoteRepository;
 };
 
 // 서비스가 받는 트랜잭션 실행기 모양. 서비스는 필요한 저장소 메서드만 골라 R 로 적는다.
@@ -33,6 +35,7 @@ export class TransactionRepository {
         userRepository: new UserRepository({ db: tx }),
         refreshTokenRepository: new RefreshTokenRepository({ db: tx }),
         userConsentRepository: new UserConsentRepository({ db: tx }),
+        voteRepository: new VoteRepository({ db: tx }),
       }),
     );
   }

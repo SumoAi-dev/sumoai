@@ -1,0 +1,229 @@
+import type {
+  CreateVoteInput,
+  CreateVoteOptionInput,
+  RoomMemberName,
+  UpdateVoteInput,
+  VoteOptionRecord,
+  VoteRecord,
+  VoteResponseRecord,
+  VoteRoom,
+} from '#repositories';
+import type { MemoryUserRepository } from './memory-auth-repositories.util.ts';
+
+// 테스트 전용: 진짜 VoteRepository 와 같은 메서드를 메모리로 흉내 낸다. CI 에는 DB 가 없어서 이걸 쓴다.
+
+type MemoryRoom = VoteRoom & {
+  deletedAt: Date | null;
+  lastMessageId: number | null;
+};
+
+type MemoryMember = {
+  id: number;
+  roomId: number;
+  userId: number;
+  leftAt: Date | null;
+};
+
+type MemoryMessage = {
+  id: number;
+  roomId: number;
+  senderId: number;
+  type: string;
+  content: string;
+  createdAt: Date;
+};
+
+type MemoryResponse = VoteResponseRecord & { voteId: number };
+
+export class MemoryVoteRepository {
+  private nextId = 1;
+  readonly rooms = new Map<number, MemoryRoom>();
+  readonly members: MemoryMember[] = [];
+  readonly messages = new Map<number, MemoryMessage>();
+  readonly votes = new Map<number, VoteRecord>();
+  readonly options = new Map<number, VoteOptionRecord>();
+  responses: MemoryResponse[] = [];
+
+  constructor(private readonly userRepository: MemoryUserRepository) {}
+
+  private takeId(): number {
+    const id = this.nextId;
+    this.nextId += 1;
+    return id;
+  }
+
+  // --- 테스트 준비용 ---
+
+  addRoom(title: string, memberIds: readonly number[]): VoteRoom {
+    const room: MemoryRoom = { id: this.takeId(), title, deletedAt: null, lastMessageId: null };
+    this.rooms.set(room.id, room);
+    for (const userId of memberIds) {
+      this.members.push({ id: this.takeId(), roomId: room.id, userId, leftAt: null });
+    }
+    return { id: room.id, title };
+  }
+
+  leaveRoom(roomId: number, userId: number) {
+    for (const member of this.members) {
+      if (member.roomId === roomId && member.userId === userId) {
+        member.leftAt = new Date();
+      }
+    }
+  }
+
+  // --- 방 ---
+
+  async findRoom(roomId: number): Promise<VoteRoom | null> {
+    const room = this.rooms.get(roomId);
+    return room && room.deletedAt === null ? { id: room.id, title: room.title } : null;
+  }
+
+  async isActiveMember(roomId: number, userId: number): Promise<boolean> {
+    return this.members.some(
+      (member) => member.roomId === roomId && member.userId === userId && member.leftAt === null,
+    );
+  }
+
+  async findActiveMembers(roomId: number): Promise<RoomMemberName[]> {
+    return this.members
+      .filter((member) => member.roomId === roomId && member.leftAt === null)
+      .flatMap((member) => {
+        const user = this.userRepository.users.get(member.userId);
+        return user && user.deletedAt === null
+          ? [{ userId: member.userId, nickname: user.nickname }]
+          : [];
+      });
+  }
+
+  // --- 투표 카드 메시지 ---
+
+  async createCardMessage(input: { roomId: number; senderId: number; topic: string }) {
+    const message: MemoryMessage = {
+      id: this.takeId(),
+      roomId: input.roomId,
+      senderId: input.senderId,
+      type: 'vote',
+      content: input.topic,
+      createdAt: new Date(),
+    };
+    this.messages.set(message.id, message);
+    return { id: message.id, createdAt: message.createdAt };
+  }
+
+  async updateCardMessageContent(messageId: number, topic: string): Promise<void> {
+    const message = this.messages.get(messageId);
+    if (message) {
+      message.content = topic;
+    }
+  }
+
+  async touchRoomLastMessage(roomId: number, message: { id: number; createdAt: Date }) {
+    const room = this.rooms.get(roomId);
+    if (room && (room.lastMessageId === null || room.lastMessageId < message.id)) {
+      room.lastMessageId = message.id;
+    }
+  }
+
+  // --- 투표 ---
+
+  async findById(voteId: number): Promise<VoteRecord | null> {
+    const vote = this.votes.get(voteId);
+    return vote ? { ...vote } : null;
+  }
+
+  // 메모리에서는 잠글 것이 없다
+  async lockById(voteId: number): Promise<VoteRecord | null> {
+    return this.findById(voteId);
+  }
+
+  async create(input: CreateVoteInput): Promise<VoteRecord> {
+    const vote: VoteRecord = {
+      ...input,
+      id: this.takeId(),
+      status: 'open',
+      closedAt: null,
+      createdAt: new Date(),
+      deletedAt: null,
+    };
+    this.votes.set(vote.id, vote);
+    return { ...vote };
+  }
+
+  async update(voteId: number, input: UpdateVoteInput): Promise<void> {
+    const vote = this.votes.get(voteId);
+    if (vote) {
+      Object.assign(vote, input);
+    }
+  }
+
+  async softDelete(voteId: number, now = new Date()): Promise<void> {
+    const vote = this.votes.get(voteId);
+    if (vote) {
+      vote.deletedAt = now;
+    }
+  }
+
+  // --- 선택지 ---
+
+  async findOptions(voteId: number): Promise<VoteOptionRecord[]> {
+    return [...this.options.values()]
+      .filter((option) => option.voteId === voteId)
+      .toSorted((a, b) => a.position - b.position)
+      .map((option) => ({ ...option }));
+  }
+
+  async createOptions(voteId: number, options: readonly CreateVoteOptionInput[]): Promise<void> {
+    for (const option of options) {
+      const id = this.takeId();
+      this.options.set(id, { ...option, id, voteId });
+    }
+  }
+
+  async updateOption(optionId: number, input: CreateVoteOptionInput): Promise<void> {
+    const option = this.options.get(optionId);
+    if (option) {
+      Object.assign(option, input);
+    }
+  }
+
+  // 진짜 DB 처럼 선택지를 지우면 그 선택지의 표도 함께 지운다 (onDelete: Cascade)
+  async deleteOptions(optionIds: readonly number[]): Promise<void> {
+    for (const id of optionIds) {
+      this.options.delete(id);
+    }
+    this.responses = this.responses.filter((response) => !optionIds.includes(response.optionId));
+  }
+
+  // --- 표 ---
+
+  async findResponses(voteId: number): Promise<VoteResponseRecord[]> {
+    return this.responses
+      .filter((response) => response.voteId === voteId)
+      .map(({ optionId, userId }) => ({ optionId, userId }));
+  }
+
+  async replaceUserResponses(
+    voteId: number,
+    userId: number,
+    optionIds: readonly number[],
+  ): Promise<void> {
+    this.responses = [
+      ...this.responses.filter(
+        (response) => !(response.voteId === voteId && response.userId === userId),
+      ),
+      ...optionIds.map((optionId) => ({ voteId, optionId, userId })),
+    ];
+  }
+
+  async deleteOpenResponsesByUser(userId: number, now = new Date()): Promise<void> {
+    this.responses = this.responses.filter((response) => {
+      if (response.userId !== userId) {
+        return true;
+      }
+      const vote = this.votes.get(response.voteId);
+      const isOpen =
+        vote !== undefined && vote.status === 'open' && vote.deadlineAt.getTime() > now.getTime();
+      return !isOpen;
+    });
+  }
+}

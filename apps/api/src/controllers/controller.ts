@@ -4,6 +4,7 @@ import type { AuthController } from './auth.controller.ts';
 import type { DevAuthController } from './dev-auth.controller.ts';
 import type { HealthController } from './health.controller.ts';
 import type { UserController } from './user.controller.ts';
+import type { VoteController } from './vote.controller.ts';
 
 type Deps = {
   env: Pick<Env, 'devLoginEnabled'>;
@@ -11,13 +12,21 @@ type Deps = {
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
+  voteController: VoteController;
 };
 
 // 각 컨트롤러의 router 를 경로에 붙여 하나로 모은다. app.ts 는 이 router 하나만 연결한다.
 export class Controller {
   readonly router = Router();
 
-  constructor({ env, healthController, authController, userController, devAuthController }: Deps) {
+  constructor({
+    env,
+    healthController,
+    authController,
+    userController,
+    devAuthController,
+    voteController,
+  }: Deps) {
     this.router.use('/health', healthController.router);
     this.router.use('/auth', authController.router);
     // 개발용 로그인은 DEV_LOGIN_ENABLED=true 일 때만 붙인다. 꺼져 있으면 경로가 없어서 404.
@@ -25,5 +34,7 @@ export class Controller {
       this.router.use('/auth', devAuthController.router);
     }
     this.router.use('/users', userController.router);
+    // /rooms/:roomId/votes 와 /votes/:voteId 를 모두 가져서 맨 앞(/)에 붙인다.
+    this.router.use(voteController.router);
   }
 }

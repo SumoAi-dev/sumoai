@@ -15,6 +15,7 @@ import {
   DevAuthController,
   HealthController,
   UserController,
+  VoteController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
@@ -23,8 +24,9 @@ import {
   TransactionRepository,
   UserConsentRepository,
   UserRepository,
+  VoteRepository,
 } from '#repositories';
-import { AuthService, UserService } from '#services';
+import { AuthService, UserService, VoteService } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { Db } from '#providers';
 
@@ -41,11 +43,13 @@ export interface Cradle {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  voteRepository: VoteRepository;
   transactionRepository: TransactionRepository;
 
   // services
   authService: AuthService;
   userService: UserService;
+  voteService: VoteService;
 
   // middlewares
   requireAuth: RequestHandler;
@@ -55,6 +59,7 @@ export interface Cradle {
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
+  voteController: VoteController;
   controller: Controller;
 }
 
@@ -92,6 +97,9 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    voteRepository: asClass(VoteRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
     transactionRepository: asClass(TransactionRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -104,6 +112,9 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    voteService: asClass(VoteService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
     requireAuth: asFunction(createRequireAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -124,6 +135,9 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    voteController: asClass(VoteController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
     controller: asClass(Controller, {
       lifetime: Lifetime.SINGLETON,
     }),

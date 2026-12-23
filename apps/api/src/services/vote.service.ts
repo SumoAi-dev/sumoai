@@ -1,0 +1,440 @@
+import type {
+  CreateVoteRequest,
+  UpdateVoteRequest,
+  VoteDetailResponse,
+  VoteOptionInput,
+} from '@sumo-ai/shared';
+import { HttpError } from '#common/errors/http-error.util.ts';
+import { parseUserId } from '#common/utils/user-id.util.ts';
+import type {
+  TransactionRunner,
+  UserRepository,
+  VoteOptionRecord,
+  VoteRecord,
+  VoteRepository,
+  VoteRoom,
+} from '#repositories';
+
+// 경로의 id (방 · 투표). DB 의 숫자 id 를 문자열로 받는다.
+const RESOURCE_ID_PATTERN = /^\d+$/;
+
+// 트랜잭션 안에서 쓰는 저장소 메서드
+type VoteTransactionRepositories = {
+  voteRepository: Pick<
+    VoteRepository,
+    | 'findRoom'
+    | 'isActiveMember'
+    | 'createCardMessage'
+    | 'updateCardMessageContent'
+    | 'touchRoomLastMessage'
+    | 'lockById'
+    | 'create'
+    | 'update'
+    | 'softDelete'
+    | 'findOptions'
+    | 'createOptions'
+    | 'updateOption'
+    | 'deleteOptions'
+    | 'findResponses'
+    | 'replaceUserResponses'
+  >;
+};
+
+// 테스트에서 메모리 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
+type Deps = {
+  voteRepository: Pick<
+    VoteRepository,
+    | 'findById'
+    | 'findRoom'
+    | 'isActiveMember'
+    | 'findActiveMembers'
+    | 'findOptions'
+    | 'findResponses'
+  >;
+  userRepository: Pick<UserRepository, 'findById'>;
+  transactionRepository: TransactionRunner<VoteTransactionRepositories>;
+};
+
+// 수정할 때 받는 선택지 한 칸. id 가 있으면 기존 선택지다.
+type UpdateOptionInput = VoteOptionInput & { id?: string };
+
+function notFound() {
+  return new HttpError(404, 'NOT_FOUND', '찾을 수 없습니다.');
+}
+
+function notRoomMember() {
+  return new HttpError(403, 'NOT_ROOM_MEMBER', '이 방의 멤버가 아닙니다.');
+}
+
+function voteDeleted() {
+  return new HttpError(410, 'VOTE_DELETED', '삭제된 투표예요.');
+}
+
+function voteClosed() {
+  return new HttpError(409, 'VOTE_CLOSED', '마감된 투표예요.');
+}
+
+function notVoteCreator() {
+  return new HttpError(403, 'NOT_VOTE_CREATOR', '투표를 만든 사람만 할 수 있어요.');
+}
+
+function deadlineInPast() {
+  return new HttpError(400, 'DEADLINE_IN_PAST', '마감 시간은 지금보다 뒤여야 해요.');
+}
+
+function invalidOption() {
+  return new HttpError(400, 'INVALID_OPTION', '이 투표에 없는 선택지예요.');
+}
+
+function parseResourceId(id: string): number {
+  const value = Number(id);
+  if (!RESOURCE_ID_PATTERN.test(id) || !Number.isSafeInteger(value)) {
+    throw notFound();
+  }
+  return value;
+}
+
+// 선택지 id 는 요청 body 에서 온다. 숫자가 아니면 이 투표에 없는 선택지로 본다.
+function parseOptionId(id: string): number {
+  const value = Number(id);
+  if (!RESOURCE_ID_PATTERN.test(id) || !Number.isSafeInteger(value)) {
+    throw invalidOption();
+  }
+  return value;
+}
+
+// 마감 시각이 지났거나 마감으로 저장된 투표. 상태는 저장값이 아니라 지금 시각으로 계산한다 (명세 29).
+function isClosed(vote: VoteRecord, now: Date): boolean {
+  return vote.status === 'closed' || vote.deadlineAt.getTime() <= now.getTime();
+}
+
+function toOptionInput(option: VoteOptionInput, position: number) {
+  return { label: option.title, description: option.description ?? '', position };
+}
+
+function isSameOption(saved: VoteOptionRecord, input: UpdateOptionInput): boolean {
+  return saved.label === input.title && (saved.description ?? '') === (input.description ?? '');
+}
+
+// 투표: 만들기 · 보기 · 투표하기 · 수정 · 삭제 (명세 28~32)
+export class VoteService {
+  private readonly voteRepository: Deps['voteRepository'];
+  private readonly userRepository: Deps['userRepository'];
+  private readonly transactionRepository: Deps['transactionRepository'];
+
+  constructor({ voteRepository, userRepository, transactionRepository }: Deps) {
+    this.voteRepository = voteRepository;
+    this.userRepository = userRepository;
+    this.transactionRepository = transactionRepository;
+  }
+
+  // 28. 투표 만들기. 투표 저장과 방의 투표 카드 메시지를 한 트랜잭션에서 만든다.
+  async createVote(
+    userId: string,
+    roomId: string,
+    input: CreateVoteRequest,
+  ): Promise<VoteDetailResponse> {
+    const viewerId = parseUserId(userId);
+    const roomNumber = parseResourceId(roomId);
+    const deadlineAt = new Date(input.deadline);
+    if (deadlineAt.getTime() <= Date.now()) {
+      throw deadlineInPast();
+    }
+    const isAiGenerated = input.isAiGenerated ?? false;
+
+    const voteId = await this.transactionRepository.run(async ({ voteRepository }) => {
+      const room = await voteRepository.findRoom(roomNumber);
+      if (!room) {
+        throw notFound();
+      }
+      if (!(await voteRepository.isActiveMember(room.id, viewerId))) {
+        throw notRoomMember();
+      }
+
+      const message = await voteRepository.createCardMessage({
+        roomId: room.id,
+        senderId: viewerId,
+        topic: input.topic,
+      });
+      const vote = await voteRepository.create({
+        roomId: room.id,
+        messageId: message.id,
+        createdBy: viewerId,
+        source: isAiGenerated ? 'ai' : 'manual',
+        // 직접 만든 투표는 이유가 없다 (명세 28)
+        reason: isAiGenerated ? (input.reason ?? null) : null,
+        title: input.topic,
+        isMultiSelect: input.isMultipleChoice,
+        deadlineAt,
+      });
+      await voteRepository.createOptions(
+        vote.id,
+        input.options.map((option, position) => toOptionInput(option, position)),
+      );
+      await voteRepository.touchRoomLastMessage(room.id, message);
+      return vote.id;
+    });
+
+    return this.getVote(userId, String(voteId));
+  }
+
+  // 29. 투표 상세 조회. 방 멤버만 볼 수 있다.
+  async getVote(userId: string, voteId: string): Promise<VoteDetailResponse> {
+    const viewerId = parseUserId(userId);
+    const vote = await this.voteRepository.findById(parseResourceId(voteId));
+    if (!vote) {
+      throw notFound();
+    }
+    const room = await this.voteRepository.findRoom(vote.roomId);
+    if (!room) {
+      throw notFound();
+    }
+    if (!(await this.voteRepository.isActiveMember(room.id, viewerId))) {
+      throw notRoomMember();
+    }
+    if (vote.deletedAt !== null) {
+      throw voteDeleted();
+    }
+    return this.toDetail(vote, room, viewerId);
+  }
+
+  // 30. 투표하기 · 선택 바꾸기. 내 표를 요청한 선택지로 덮어쓴다.
+  async castBallot(
+    userId: string,
+    voteId: string,
+    optionIds: readonly string[],
+  ): Promise<VoteDetailResponse> {
+    const viewerId = parseUserId(userId);
+    const voteNumber = parseResourceId(voteId);
+    const chosenIds = [...new Set(optionIds.map(parseOptionId))];
+
+    await this.transactionRepository.run(async ({ voteRepository }) => {
+      const vote = await this.lockVisibleVote(voteRepository, voteNumber, viewerId);
+      if (isClosed(vote, new Date())) {
+        throw voteClosed();
+      }
+      const options = await voteRepository.findOptions(vote.id);
+      const savedIds = new Set(options.map((option) => option.id));
+      if (!chosenIds.every((id) => savedIds.has(id))) {
+        throw invalidOption();
+      }
+      if (!vote.isMultiSelect && chosenIds.length > 1) {
+        throw new HttpError(400, 'TOO_MANY_OPTIONS', '하나만 고를 수 있는 투표예요.');
+      }
+      await voteRepository.replaceUserResponses(vote.id, viewerId, chosenIds);
+    });
+
+    return this.getVote(userId, voteId);
+  }
+
+  // 31. 투표 수정. 만든 사람만, 마감 전에만 할 수 있다.
+  // 아직 아무도 투표하지 않았으면 모두 바꿀 수 있다.
+  // 한 명이라도 투표했으면 선택지 추가와 마감 연장만 된다 (시안 4: 주제 · 기존 선택지 · 투표 방식은 잠금).
+  async updateVote(
+    userId: string,
+    voteId: string,
+    input: UpdateVoteRequest,
+  ): Promise<VoteDetailResponse> {
+    const viewerId = parseUserId(userId);
+    const voteNumber = parseResourceId(voteId);
+
+    await this.transactionRepository.run(async ({ voteRepository }) => {
+      const vote = await this.lockVisibleVote(voteRepository, voteNumber, viewerId);
+      if (vote.createdBy !== viewerId) {
+        throw notVoteCreator();
+      }
+      const now = new Date();
+      if (isClosed(vote, now)) {
+        throw voteClosed();
+      }
+      const hasVotes = (await voteRepository.findResponses(vote.id)).length > 0;
+
+      const isTopicChanged = input.topic !== undefined && input.topic !== vote.title;
+      const isMultiSelectChanged =
+        input.isMultipleChoice !== undefined && input.isMultipleChoice !== vote.isMultiSelect;
+      if (hasVotes && (isTopicChanged || isMultiSelectChanged)) {
+        throw new HttpError(
+          409,
+          'VOTE_ALREADY_STARTED',
+          '투표가 시작돼서 주제와 투표 방식은 바꿀 수 없어요.',
+        );
+      }
+
+      const deadlineAt = input.deadline === undefined ? undefined : new Date(input.deadline);
+      if (deadlineAt && deadlineAt.getTime() <= now.getTime()) {
+        throw deadlineInPast();
+      }
+      if (hasVotes && deadlineAt && deadlineAt.getTime() < vote.deadlineAt.getTime()) {
+        throw new HttpError(
+          409,
+          'VOTE_ALREADY_STARTED',
+          '투표가 시작돼서 마감 시간은 늘리기만 할 수 있어요.',
+        );
+      }
+
+      if (input.options) {
+        await this.applyOptions(voteRepository, vote.id, input.options, hasVotes);
+      }
+
+      await voteRepository.update(vote.id, {
+        ...(isTopicChanged ? { title: input.topic } : {}),
+        ...(isMultiSelectChanged ? { isMultiSelect: input.isMultipleChoice } : {}),
+        ...(deadlineAt ? { deadlineAt } : {}),
+      });
+      if (isTopicChanged && input.topic !== undefined) {
+        await voteRepository.updateCardMessageContent(vote.messageId, input.topic);
+      }
+    });
+
+    return this.getVote(userId, voteId);
+  }
+
+  // 32. 투표 삭제. 만든 사람만 할 수 있고, 마감된 투표도 지울 수 있다. 실제로는 deletedAt 만 찍는다.
+  async deleteVote(userId: string, voteId: string): Promise<void> {
+    const viewerId = parseUserId(userId);
+    const voteNumber = parseResourceId(voteId);
+
+    await this.transactionRepository.run(async ({ voteRepository }) => {
+      const vote = await this.lockVisibleVote(voteRepository, voteNumber, viewerId);
+      if (vote.createdBy !== viewerId) {
+        throw notVoteCreator();
+      }
+      await voteRepository.softDelete(vote.id);
+    });
+  }
+
+  // 투표 줄을 잠그고, 있는 투표인지 · 내가 그 방 멤버인지 · 지워지지 않았는지 확인한다.
+  private async lockVisibleVote(
+    voteRepository: VoteTransactionRepositories['voteRepository'],
+    voteId: number,
+    viewerId: number,
+  ): Promise<VoteRecord> {
+    const vote = await voteRepository.lockById(voteId);
+    if (!vote || !(await voteRepository.findRoom(vote.roomId))) {
+      throw notFound();
+    }
+    if (!(await voteRepository.isActiveMember(vote.roomId, viewerId))) {
+      throw notRoomMember();
+    }
+    if (vote.deletedAt !== null) {
+      throw voteDeleted();
+    }
+    return vote;
+  }
+
+  // 수정 후 전체 선택지 목록을 저장한다.
+  // - 투표 전: 목록 순서대로 위치를 다시 매기고, 목록에 없는 기존 선택지는 지운다.
+  // - 투표 후: 기존 선택지는 그대로 있어야 하고(내용 · 개수), 새 선택지만 뒤에 붙인다.
+  private async applyOptions(
+    voteRepository: VoteTransactionRepositories['voteRepository'],
+    voteId: number,
+    inputs: readonly UpdateOptionInput[],
+    hasVotes: boolean,
+  ): Promise<void> {
+    const saved = await voteRepository.findOptions(voteId);
+    const savedById = new Map(saved.map((option) => [option.id, option]));
+
+    const inputIds = inputs.flatMap((option) =>
+      option.id === undefined ? [] : [parseOptionId(option.id)],
+    );
+    if (new Set(inputIds).size !== inputIds.length || !inputIds.every((id) => savedById.has(id))) {
+      throw invalidOption();
+    }
+
+    if (hasVotes) {
+      const isLockedKept = saved.every((option) => {
+        const input = inputs.find((item) => item.id === String(option.id));
+        return input !== undefined && isSameOption(option, input);
+      });
+      if (!isLockedKept) {
+        throw new HttpError(
+          409,
+          'OPTION_LOCKED',
+          '투표가 시작돼서 기존 선택지는 바꾸거나 뺄 수 없어요.',
+        );
+      }
+      const nextPosition = Math.max(-1, ...saved.map((option) => option.position)) + 1;
+      await voteRepository.createOptions(
+        voteId,
+        inputs
+          .filter((option) => option.id === undefined)
+          .map((option, index) => toOptionInput(option, nextPosition + index)),
+      );
+      return;
+    }
+
+    for (const [position, input] of inputs.entries()) {
+      if (input.id !== undefined) {
+        await voteRepository.updateOption(parseOptionId(input.id), toOptionInput(input, position));
+      }
+    }
+    await voteRepository.createOptions(
+      voteId,
+      inputs.flatMap((input, position) =>
+        input.id === undefined ? [toOptionInput(input, position)] : [],
+      ),
+    );
+    const keptIds = new Set(inputIds);
+    await voteRepository.deleteOptions(
+      saved.filter((option) => !keptIds.has(option.id)).map((option) => option.id),
+    );
+  }
+
+  private async toDetail(
+    vote: VoteRecord,
+    room: VoteRoom,
+    viewerId: number,
+  ): Promise<VoteDetailResponse> {
+    const [options, responses, members, creator] = await Promise.all([
+      this.voteRepository.findOptions(vote.id),
+      this.voteRepository.findResponses(vote.id),
+      this.voteRepository.findActiveMembers(room.id),
+      this.userRepository.findById(vote.createdBy),
+    ]);
+
+    const now = new Date();
+    const status = isClosed(vote, now) ? 'closed' : 'open';
+    const isMine = vote.createdBy === viewerId;
+    const voterIds = new Set(responses.map((response) => response.userId));
+    const countByOptionId = new Map<number, number>();
+    for (const response of responses) {
+      countByOptionId.set(response.optionId, (countByOptionId.get(response.optionId) ?? 0) + 1);
+    }
+
+    return {
+      id: String(vote.id),
+      roomId: String(room.id),
+      roomTitle: room.title,
+      topic: vote.title,
+      isAiGenerated: vote.source === 'ai',
+      reason: vote.reason,
+      isMultipleChoice: vote.isMultiSelect,
+      deadline: vote.deadlineAt.toISOString(),
+      status,
+      createdBy:
+        creator && creator.deletedAt === null
+          ? { userId: String(creator.id), name: creator.nickname ?? '' }
+          : null,
+      createdAt: vote.createdAt.toISOString(),
+      votedCount: voterIds.size,
+      memberCount: members.length,
+      canEdit: isMine && status === 'open',
+      canDelete: isMine,
+      myOptionIds: responses
+        .filter((response) => response.userId === viewerId)
+        .map((response) => String(response.optionId)),
+      options: options.map((option) => ({
+        id: String(option.id),
+        title: option.label,
+        description: option.description ?? '',
+        voteCount: countByOptionId.get(option.id) ?? 0,
+      })),
+      participants: members.map((member) => ({
+        userId: String(member.userId),
+        name: member.nickname ?? '',
+        hasVoted: voterIds.has(member.userId),
+        isMe: member.userId === viewerId,
+      })),
+    };
+  }
+}
