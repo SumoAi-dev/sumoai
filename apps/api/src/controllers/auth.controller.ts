@@ -1,0 +1,58 @@
+import type { GoogleLoginResponse, MeResponse, RefreshTokenResponse } from '@sumo-ai/shared';
+import { Router, type RequestHandler } from 'express';
+import { asyncHandler } from '#common/utils/async-handler.util.ts';
+import { getAuthUserId } from '#middlewares';
+import type { AuthService } from '#services';
+import { googleLoginSchema, logoutSchema, refreshTokenSchema } from './auth.dto.ts';
+
+type Deps = {
+  authService: AuthService;
+  requireAuth: RequestHandler;
+};
+
+// /auth 아래 경로. controller.ts 에서 /auth 에 붙는다.
+export class AuthController {
+  readonly router = Router();
+
+  constructor({ authService, requireAuth }: Deps) {
+    // 로그인 (처음이면 가입까지)
+    this.router.post(
+      '/google',
+      asyncHandler(async (req, res) => {
+        const { idToken } = googleLoginSchema.parse(req.body);
+        const body: GoogleLoginResponse = await authService.loginWithGoogle(idToken);
+        res.json(body);
+      }),
+    );
+
+    // 액세스 토큰이 만료됐을 때 새 토큰 받기
+    this.router.post(
+      '/refresh',
+      asyncHandler(async (req, res) => {
+        const { refreshToken } = refreshTokenSchema.parse(req.body);
+        const body: RefreshTokenResponse = await authService.refresh(refreshToken);
+        res.json(body);
+      }),
+    );
+
+    // 로그아웃. 이미 지워진 토큰이어도 성공으로 응답한다.
+    this.router.post(
+      '/logout',
+      asyncHandler(async (req, res) => {
+        const { refreshToken } = logoutSchema.parse(req.body);
+        await authService.logout(refreshToken);
+        res.status(204).end();
+      }),
+    );
+
+    // 내 정보. 확인 미들웨어(requireAuth)를 통과해야 한다.
+    this.router.get(
+      '/me',
+      requireAuth,
+      asyncHandler(async (_req, res) => {
+        const body: MeResponse = await authService.getMe(getAuthUserId(res));
+        res.json(body);
+      }),
+    );
+  }
+}
