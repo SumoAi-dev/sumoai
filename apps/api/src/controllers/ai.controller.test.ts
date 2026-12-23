@@ -22,7 +22,7 @@ describe('POST /ai/summary', () => {
       .post('/ai/summary')
       .send({ ...body, messages: [] });
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 
   it('정리본을 돌려준다', async () => {

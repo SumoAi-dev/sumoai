@@ -1,18 +1,37 @@
-import type { ApiErrorResponse } from '@sumo-ai/shared';
+import type { ApiErrorDetail, ApiErrorResponse } from '@sumo-ai/shared';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
-// 서버가 { error: { code, message } } 로 실패를 알려 주면 code 를 담아 던진다.
-// 화면에서는 error.code 로 나눠 처리한다 (예: INVALID_REFRESH_TOKEN 이면 로그인 화면으로).
+// 서버가 이 시간 안에 답하지 않으면 요청을 끊고 "인터넷 연결" 오류로 본다.
+// 서버가 멈춰도 로그아웃 같은 버튼이 영영 기다리지 않게 한다.
+const REQUEST_TIMEOUT_MS = 15_000;
+
+// 서버가 { error: { code, message, details } } 로 실패를 알려 주면 그대로 담아 던진다.
+// 화면은 이 에러를 직접 보지 말고 toAppError() 로 바꿔서 종류(network · auth · …)로 처리한다.
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
+  readonly details: ApiErrorDetail[];
 
-  constructor(status: number, code: string | null, message: string) {
+  constructor(
+    status: number,
+    code: string | null,
+    message: string,
+    details: ApiErrorDetail[] = [],
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
+  }
+}
+
+// 서버에 닿지 못했을 때 (인터넷 끊김 · 시간 초과)
+export class NetworkError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'NetworkError';
   }
 }
 
@@ -27,6 +46,19 @@ function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   return typeof value === 'object' && value !== null && 'error' in value;
 }
 
+// fetch 가 응답을 받지 못하면(연결 실패 · 시간 초과로 끊음) NetworkError 로 바꾼다.
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    throw new NetworkError(`${url} 에 연결하지 못했습니다`, { cause: error });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, accessToken } = options;
   const headers: Record<string, string> = {};
@@ -37,7 +69,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers.Authorization = `Bearer ${accessToken}`;
   }
 
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetchWithTimeout(`${API_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -57,6 +89,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       res.status,
       error?.code ?? null,
       error?.message ?? `${path} 요청 실패 (${res.status})`,
+      error?.details ?? [],
     );
   }
   // 응답 모양은 api 와 같은 @sumo-ai/shared 타입으로 맞춘다. 실행 중에 검사하려면 zod 로 parse 한다.

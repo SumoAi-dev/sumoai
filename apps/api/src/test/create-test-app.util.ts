@@ -1,0 +1,69 @@
+import { createApp } from '../app.ts';
+import { env } from '#common/config/env.ts';
+import {
+  AiController,
+  AuthController,
+  Controller,
+  HealthController,
+  UserController,
+} from '#controllers';
+import { createRequireAuth } from '#middlewares';
+import { GoogleAuthProvider, TokenProvider, type AnthropicClient } from '#providers';
+import { AiService, AuthService, UserService } from '#services';
+import {
+  MemoryRefreshTokenRepository,
+  MemoryTransactionRepository,
+  MemoryUserConsentRepository,
+  MemoryUserRepository,
+} from './memory-auth-repositories.util.ts';
+
+// 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
+// 진짜 구글 검증기는 인터넷(구글 공개키)이 필요해서 /auth/google 의 성공 흐름은 auth.service.test.ts 에서 본다.
+export function createTestApp() {
+  const tokenProvider = new TokenProvider({ env });
+  const userRepository = new MemoryUserRepository();
+  const refreshTokenRepository = new MemoryRefreshTokenRepository();
+  const userConsentRepository = new MemoryUserConsentRepository();
+  const transactionRepository = new MemoryTransactionRepository({
+    userRepository,
+    refreshTokenRepository,
+    userConsentRepository,
+  });
+  const requireAuth = createRequireAuth({ tokenProvider });
+
+  const authService = new AuthService({
+    googleAuthProvider: new GoogleAuthProvider({ env }),
+    tokenProvider,
+    userRepository,
+    refreshTokenRepository,
+    userConsentRepository,
+    transactionRepository,
+  });
+  const userService = new UserService({ userRepository, transactionRepository });
+
+  const controller = new Controller({
+    healthController: new HealthController(),
+    // 로그인 테스트는 /ai 를 부르지 않는다. AI 흐름은 ai.controller.test.ts 에서 본다.
+    aiController: new AiController({
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      aiService: new AiService({ anthropic: {} as unknown as AnthropicClient }),
+    }),
+    authController: new AuthController({ authService, requireAuth }),
+    userController: new UserController({ userService, requireAuth }),
+  });
+
+  // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다
+  async function createLoggedInUser() {
+    const user = await userRepository.create({
+      provider: 'google',
+      providerUserId: 'google-sub-1',
+      nickname: '재영',
+      email: 'jaeyoung@example.com',
+      profileImageUrl: null,
+    });
+    const accessToken = await tokenProvider.signAccessToken(user.id.toString());
+    return { user, accessToken };
+  }
+
+  return { app: createApp({ env, controller }), createLoggedInUser };
+}

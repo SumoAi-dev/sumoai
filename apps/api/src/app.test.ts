@@ -18,6 +18,6 @@ describe('GET /health', () => {
       .send('{');
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 });

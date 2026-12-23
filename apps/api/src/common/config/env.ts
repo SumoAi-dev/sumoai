@@ -10,6 +10,13 @@ const schema = z.object({
   WEB_ORIGIN: z.url().default('http://localhost:8081'),
   DATABASE_URL: z.string().min(1),
   NODE_ENV: z.string().default('development'),
+  // 구글 ID 토큰의 aud(어느 앱용인지)로 허용할 OAuth 클라이언트 ID. 쉼표로 여러 개 (웹 · Android · iOS).
+  // 비어 있으면 서버는 뜨지만 구글 로그인 요청은 실패한다.
+  GOOGLE_CLIENT_IDS: z.string().default(''),
+  // 액세스 토큰(JWT) 서명 키. 노출되면 누구나 토큰을 만들 수 있으므로 32자 이상 무작위 값으로 둔다.
+  JWT_ACCESS_SECRET: z.string().min(32),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -23,6 +30,12 @@ export const env = {
   webOrigin: parsed.data.WEB_ORIGIN,
   databaseUrl: parsed.data.DATABASE_URL,
   isProduction: parsed.data.NODE_ENV === 'production',
+  googleClientIds: parsed.data.GOOGLE_CLIENT_IDS.split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== ''),
+  jwtAccessSecret: parsed.data.JWT_ACCESS_SECRET,
+  accessTokenTtlSeconds: parsed.data.ACCESS_TOKEN_TTL_SECONDS,
+  refreshTokenTtlDays: parsed.data.REFRESH_TOKEN_TTL_DAYS,
 };
 
 export type Env = typeof env;

@@ -1,2 +1,13 @@
 // repositories 를 여기서 모아 내보낸다. container.ts 는 '#repositories' 로 가져간다.
-// 예: export { RoomRepository } from './room.repository.ts';
+export {
+  RefreshTokenRepository,
+  type CreateRefreshTokenInput,
+  type RefreshTokenRecord,
+} from './refresh-token.repository.ts';
+export {
+  TransactionRepository,
+  type TransactionRepositories,
+  type TransactionRunner,
+} from './transaction.repository.ts';
+export { UserConsentRepository, type AgreedConsent } from './user-consent.repository.ts';
+export { UserRepository, type CreateUserInput, type User } from './user.repository.ts';

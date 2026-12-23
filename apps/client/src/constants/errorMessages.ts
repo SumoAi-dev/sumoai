@@ -1,0 +1,26 @@
+// 화면에 보이는 오류 문구 모음. 문구를 바꿀 때는 여기만 고친다.
+// 기준: 「오류 처리 작업 지시서」 표 (시안 4 · ⑥ 오류 줄)
+
+export const ERROR_MESSAGES = {
+  // 공통
+  network: '인터넷 연결을 확인하고 다시 시도해 주세요.',
+  server: '잠시 후 다시 시도해 주세요.',
+
+  // 로그인 · 약관
+  loginFailed: '로그인하지 못했어요. 다시 시도해 주세요.',
+  googleButtonLoadFailed: '구글 로그인 버튼을 불러오지 못했어요.',
+  termsSaveFailed: '동의를 저장하지 못했어요. 다시 시도해 주세요.',
+  // [제안] 시안 없음: 앱이 보여 준 약관이 서버의 현재 버전과 다를 때 (409 OUTDATED_TERMS)
+  termsOutdated: '약관이 바뀌었어요. 앱을 다시 열어 새 약관을 확인해 주세요.',
+  sessionExpired: '다시 로그인해 주세요.',
+
+  // 로그아웃
+  logoutFailedTitle: '로그아웃하지 못했어요',
+  logoutFailedDescription: '인터넷 연결을 확인하고 다시 시도해 주세요.',
+
+  // 회원 탈퇴
+  withdrawFailed: '탈퇴하지 못했어요. 다시 시도해 주세요.',
+
+  // 프로필 수정
+  profileSaveFailed: '저장하지 못했어요 · 입력한 내용은 그대로예요',
+} as const;
