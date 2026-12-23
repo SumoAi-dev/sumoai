@@ -9,7 +9,13 @@ import {
 } from 'awilix';
 import type { RequestHandler } from 'express';
 import { env } from '#common/config/env.ts';
-import { AuthController, Controller, HealthController, UserController } from '#controllers';
+import {
+  AuthController,
+  Controller,
+  DevAuthController,
+  HealthController,
+  UserController,
+} from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
 import {
@@ -48,6 +54,7 @@ export interface Cradle {
   healthController: HealthController;
   authController: AuthController;
   userController: UserController;
+  devAuthController: DevAuthController;
   controller: Controller;
 }
 
@@ -110,6 +117,10 @@ export const createContainer = () => {
     }),
 
     userController: asClass(UserController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    devAuthController: asClass(DevAuthController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

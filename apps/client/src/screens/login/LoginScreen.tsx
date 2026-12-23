@@ -1,5 +1,7 @@
+import type { DevUser } from '@sumo-ai/shared';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import DevLoginPanel from '@/screens/login/components/DevLoginPanel';
 import GoogleSignInButton from '@/screens/login/components/GoogleSignInButton';
 import { FONT_FAMILY, theme } from '@/styles/theme';
 
@@ -13,13 +15,21 @@ interface LoginScreenProps {
   onGoogleSignInPress: () => void;
   // 웹에서 구글 로그인을 마치면 받는 ID 토큰
   onGoogleIdToken: (idToken: string) => void;
+  // 웹에서 구글 버튼을 누른 순간 (로그인을 마치기 전)
+  onGoogleSignInStart?: () => void;
   withdrawNotice?: string | null;
+  // 개발용 로그인 사용자 목록. 비어 있으면 (운영 · 서버에서 꺼 둠) 버튼 묶음을 그리지 않는다.
+  devUsers?: readonly DevUser[];
+  onDevUserPress?: (user: DevUser) => void;
 }
 
 function LoginScreen({
   onGoogleSignInPress,
   onGoogleIdToken,
+  onGoogleSignInStart,
   withdrawNotice = null,
+  devUsers = [],
+  onDevUserPress,
 }: LoginScreenProps) {
   const insets = useSafeAreaInsets();
 
@@ -62,7 +72,14 @@ function LoginScreen({
               <Text style={styles.noticeText}>{withdrawNotice}</Text>
             </View>
           ) : null}
-          <GoogleSignInButton onPress={onGoogleSignInPress} onIdToken={onGoogleIdToken} />
+          <GoogleSignInButton
+            onPress={onGoogleSignInPress}
+            onIdToken={onGoogleIdToken}
+            onSignInStart={onGoogleSignInStart}
+          />
+          {devUsers.length > 0 && onDevUserPress ? (
+            <DevLoginPanel users={devUsers} onUserPress={onDevUserPress} />
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -56,6 +56,17 @@ export class UserRepository {
     return row ? toUser(row) : null;
   }
 
+  // 개발용 로그인 목록: 탈퇴하지 않은 시드 사용자(providerUserId 가 prefix 로 시작)를 id 순으로 limit 명.
+  // DB 에서 먼저 거른 뒤 자르므로, 앞쪽에 진짜 계정이 아무리 많아도 시드 사용자를 놓치지 않는다.
+  async findActiveSeedUsers(prefix: string, limit: number): Promise<User[]> {
+    const rows = await this.db.orm.public.User.where((user) => user.deletedAt.isNull())
+      .where((user) => user.providerUserId.like(`${prefix}%`))
+      .orderBy((user) => user.id.asc())
+      .limit(limit)
+      .all();
+    return rows.map(toUser);
+  }
+
   // 탈퇴하지 않은 사용자만 찾는다
   async findByProvider(provider: string, providerUserId: string): Promise<User | null> {
     const row = await this.db.orm.public.User.where({ provider, providerUserId })
