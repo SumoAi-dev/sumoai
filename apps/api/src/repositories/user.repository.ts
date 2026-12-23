@@ -55,4 +55,22 @@ export class UserRepository {
     const row = await this.db.orm.public.User.create(input);
     return toUser(row);
   }
+
+  async updateNickname(id: bigint, nickname: string): Promise<User | null> {
+    const row = await this.db.orm.public.User.where({ id }).update({ nickname });
+    return row ? toUser(row) : null;
+  }
+
+  // 탈퇴: 줄은 남기고(메시지 · 투표가 이 사용자를 가리키므로) 개인정보만 비운다.
+  // providerUserId 도 비워야 같은 구글 계정으로 다시 가입할 수 있다.
+  // (provider, providerUserId) 가 중복 불가라서, 빈 값 대신 id 로 만든 표시를 넣는다.
+  async anonymize(id: bigint, now = new Date()): Promise<void> {
+    await this.db.orm.public.User.where({ id }).update({
+      providerUserId: `deleted-${id}`,
+      nickname: '탈퇴한 사용자',
+      email: null,
+      profileImageUrl: null,
+      deletedAt: now,
+    });
+  }
 }

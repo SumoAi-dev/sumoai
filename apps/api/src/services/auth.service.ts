@@ -1,17 +1,12 @@
-import type { AuthTokens, AuthUser, GoogleLoginResponse, MeResponse } from '@sumo-ai/shared';
-import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
+import type { AuthTokens, GoogleLoginResponse, MeResponse } from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
+import { toAuthUser } from '#common/utils/auth-user.util.ts';
+import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
+import { parseUserId } from '#common/utils/user-id.util.ts';
 import type { GoogleAuthProvider, TokenProvider } from '#providers';
-import type {
-  RefreshTokenRepository,
-  User,
-  UserConsentRepository,
-  UserRepository,
-} from '#repositories';
+import type { RefreshTokenRepository, UserConsentRepository, UserRepository } from '#repositories';
 
 const GOOGLE_PROVIDER = 'google';
-// 사용자 id 는 DB 에서 bigint 다. 토큰 · 응답에는 숫자만 있는 문자열로 담는다.
-const USER_ID_PATTERN = /^\d+$/;
 
 // 테스트에서 메모리 저장소 · 가짜 검증기를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
@@ -24,16 +19,6 @@ type Deps = {
   >;
   userConsentRepository: Pick<UserConsentRepository, 'findAgreedByUserId'>;
 };
-
-// bigint 는 JSON 으로 보낼 수 없어서 id 를 문자열로 바꾼다.
-function toAuthUser(user: User): AuthUser {
-  return {
-    id: user.id.toString(),
-    email: user.email,
-    nickname: user.nickname,
-    photoUrl: user.profileImageUrl,
-  };
-}
 
 // 구글 이름이 없으면 이메일 @ 앞부분을 닉네임으로 쓴다.
 function defaultNickname(name: string | null, email: string): string {
@@ -124,11 +109,7 @@ export class AuthService {
   }
 
   async getMe(userId: string): Promise<MeResponse> {
-    if (!USER_ID_PATTERN.test(userId)) {
-      throw new HttpError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
-    }
-
-    const user = await this.userRepository.findById(BigInt(userId));
+    const user = await this.userRepository.findById(parseUserId(userId));
     if (!user || user.deletedAt !== null) {
       throw new HttpError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
     }
@@ -138,11 +119,7 @@ export class AuthService {
   // 필수 약관의 현재 버전에 모두 동의했는지
   private async hasAgreedTerms(userId: bigint): Promise<boolean> {
     const agreed = await this.userConsentRepository.findAgreedByUserId(userId);
-    return REQUIRED_CONSENTS.every((required) =>
-      agreed.some(
-        (consent) => consent.type === required.type && consent.version === required.version,
-      ),
-    );
+    return hasAgreedRequiredConsents(agreed);
   }
 
   private async revokeAllBecauseOfReuse(userId: bigint): Promise<void> {

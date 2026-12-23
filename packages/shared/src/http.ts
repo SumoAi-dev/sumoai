@@ -14,6 +14,7 @@ export type ApiErrorCode =
   | 'UNAUTHORIZED'
   | 'INVALID_REFRESH_TOKEN'
   | 'USER_NOT_FOUND'
+  | 'OUTDATED_TERMS'
   | 'INTERNAL_ERROR';
 
 // 실패 응답 모양 (4xx · 5xx)

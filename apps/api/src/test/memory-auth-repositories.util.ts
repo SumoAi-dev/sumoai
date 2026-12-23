@@ -36,6 +36,27 @@ export class MemoryUserRepository {
     this.users.set(user.id, user);
     return user;
   }
+
+  async updateNickname(id: bigint, nickname: string): Promise<User | null> {
+    const user = this.users.get(id);
+    if (!user) {
+      return null;
+    }
+    user.nickname = nickname;
+    return user;
+  }
+
+  async anonymize(id: bigint, now = new Date()): Promise<void> {
+    const user = this.users.get(id);
+    if (!user) {
+      return;
+    }
+    user.providerUserId = `deleted-${id}`;
+    user.nickname = '탈퇴한 사용자';
+    user.email = null;
+    user.profileImageUrl = null;
+    user.deletedAt = now;
+  }
 }
 
 export class MemoryRefreshTokenRepository {
@@ -79,5 +100,10 @@ export class MemoryUserConsentRepository {
 
   async findAgreedByUserId(userId: bigint): Promise<AgreedConsent[]> {
     return this.consentsByUserId.get(userId) ?? [];
+  }
+
+  async createAgreed(userId: bigint, consents: readonly AgreedConsent[]): Promise<void> {
+    const saved = this.consentsByUserId.get(userId) ?? [];
+    this.consentsByUserId.set(userId, [...saved, ...consents]);
   }
 }
