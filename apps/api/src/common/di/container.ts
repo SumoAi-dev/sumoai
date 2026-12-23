@@ -8,10 +8,11 @@ import {
   type Resolver,
 } from 'awilix';
 import { env } from '#common/config/env.ts';
-import { Controller, HealthController } from '#controllers';
-import { createDb } from '#providers';
+import { AiController, Controller, HealthController } from '#controllers';
+import { createAnthropic, createDb } from '#providers';
+import { AiService } from '#services';
 import type { Env } from '#common/config/env.ts';
-import type { Db } from '#providers';
+import type { AnthropicClient, Db } from '#providers';
 
 export interface Cradle {
   // config
@@ -19,13 +20,16 @@ export interface Cradle {
 
   // providers
   db: Db;
+  anthropic: AnthropicClient;
 
   // repositories
 
   // services
+  aiService: AiService;
 
   // controllers
   healthController: HealthController;
+  aiController: AiController;
   controller: Controller;
 }
 
@@ -43,7 +47,19 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    anthropic: asFunction(createAnthropic, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    aiService: asClass(AiService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     healthController: asClass(HealthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    aiController: asClass(AiController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

@@ -9,6 +9,7 @@ const schema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
   WEB_ORIGIN: z.url().default('http://localhost:8081'),
   DATABASE_URL: z.string().min(1),
+  NODE_ENV: z.string().default('development'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -21,6 +22,7 @@ export const env = {
   port: parsed.data.API_PORT,
   webOrigin: parsed.data.WEB_ORIGIN,
   databaseUrl: parsed.data.DATABASE_URL,
+  isProduction: parsed.data.NODE_ENV === 'production',
 };
 
 export type Env = typeof env;

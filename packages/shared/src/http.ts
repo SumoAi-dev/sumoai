@@ -5,3 +5,14 @@ export type HealthResponse = {
   service: 'api';
   time: string;
 };
+
+// 실패 응답의 code. 앱은 message 가 아니라 code 로 분기한다.
+export type ApiErrorCode = 'VALIDATION_ERROR' | 'AI_FAILED' | 'INTERNAL_ERROR';
+
+// 실패 응답 모양 (4xx · 5xx)
+export type ApiErrorResponse = {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+  };
+};
