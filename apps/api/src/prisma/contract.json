@@ -844,10 +844,12 @@
                 "nullable": true,
                 "on": {
                   "localFields": [
-                    "id"
+                    "id",
+                    "roomId"
                   ],
                   "targetFields": [
-                    "messageId"
+                    "messageId",
+                    "roomId"
                   ]
                 },
                 "to": {
@@ -2262,10 +2264,12 @@
                 "nullable": false,
                 "on": {
                   "localFields": [
-                    "messageId"
+                    "messageId",
+                    "roomId"
                   ],
                   "targetFields": [
-                    "id"
+                    "id",
+                    "roomId"
                   ]
                 },
                 "to": {
@@ -2409,10 +2413,12 @@
                 "cardinality": "1:N",
                 "on": {
                   "localFields": [
-                    "id"
+                    "id",
+                    "voteId"
                   ],
                   "targetFields": [
-                    "optionId"
+                    "optionId",
+                    "voteId"
                   ]
                 },
                 "to": {
@@ -2506,10 +2512,12 @@
                 "nullable": false,
                 "on": {
                   "localFields": [
-                    "optionId"
+                    "optionId",
+                    "voteId"
                   ],
                   "targetFields": [
-                    "id"
+                    "id",
+                    "voteId"
                   ]
                 },
                 "to": {
@@ -3268,6 +3276,12 @@
                 ]
               },
               "uniques": [
+                {
+                  "columns": [
+                    "id",
+                    "room_id"
+                  ]
+                },
                 {
                   "columns": [
                     "sender_id",
@@ -4207,7 +4221,14 @@
                   "id"
                 ]
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "id",
+                    "vote_id"
+                  ]
+                }
+              ]
             },
             "vote_responses": {
               "columns": {
@@ -4247,19 +4268,21 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "vote_responses_option_id_idx_0c2968fe"
+                    "name": "vote_responses_option_id_vote_id_idx_e00e5cd4"
                   },
                   "onDelete": "cascade",
                   "source": {
                     "columns": [
-                      "option_id"
+                      "option_id",
+                      "vote_id"
                     ],
                     "namespaceId": "public",
                     "tableName": "vote_responses"
                   },
                   "target": {
                     "columns": [
-                      "id"
+                      "id",
+                      "vote_id"
                     ],
                     "namespaceId": "public",
                     "tableName": "vote_options"
@@ -4313,6 +4336,15 @@
                   ],
                   "name": "vote_responses_option_id_idx_0c2968fe",
                   "prefix": "vote_responses_option_id_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "option_id",
+                    "vote_id"
+                  ],
+                  "name": "vote_responses_option_id_vote_id_idx_e00e5cd4",
+                  "prefix": "vote_responses_option_id_vote_id_idx",
                   "unique": false
                 },
                 {
@@ -4507,20 +4539,23 @@
                 {
                   "index": {
                     "unique": [
-                      "message_id"
+                      "message_id",
+                      "room_id"
                     ]
                   },
                   "onDelete": "cascade",
                   "source": {
                     "columns": [
-                      "message_id"
+                      "message_id",
+                      "room_id"
                     ],
                     "namespaceId": "public",
                     "tableName": "votes"
                   },
                   "target": {
                     "columns": [
-                      "id"
+                      "id",
+                      "room_id"
                     ],
                     "namespaceId": "public",
                     "tableName": "messages"
@@ -4560,6 +4595,12 @@
                 ]
               },
               "uniques": [
+                {
+                  "columns": [
+                    "message_id",
+                    "room_id"
+                  ]
+                },
                 {
                   "columns": [
                     "message_id"
@@ -4642,7 +4683,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "89d5962140e6626d173c13d4305e8b386ecca4cd69abf92107e85fca55e08d13"
+    "storageHash": "9077e77893674a4be5a6452561facd8b344d5da69367f26cc4998b7f43223984"
   },
   "execution": {
     "executionHash": "0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c",

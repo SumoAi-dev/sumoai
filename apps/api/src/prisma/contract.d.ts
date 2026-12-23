@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'89d5962140e6626d173c13d4305e8b386ecca4cd69abf92107e85fca55e08d13'>;
+  StorageHashBase<'9077e77893674a4be5a6452561facd8b344d5da69367f26cc4998b7f43223984'>;
 export type ExecutionHash =
   ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
@@ -1159,7 +1159,10 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['sender_id', 'client_message_id'] }];
+              uniques: readonly [
+                { readonly columns: readonly ['id', 'room_id'] },
+                { readonly columns: readonly ['sender_id', 'client_message_id'] },
+              ];
               indexes: readonly [
                 {
                   readonly name: 'messages_room_id_id_idx_214d208b';
@@ -1914,7 +1917,7 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [];
+              uniques: readonly [{ readonly columns: readonly ['id', 'vote_id'] }];
               indexes: readonly [
                 {
                   readonly name: 'vote_options_vote_id_idx_60f1e1ea';
@@ -1994,6 +1997,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'vote_responses_option_id_vote_id_idx_e00e5cd4';
+                  readonly prefix: 'vote_responses_option_id_vote_id_idx';
+                  readonly columns: readonly ['option_id', 'vote_id'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'vote_responses_user_id_idx_6c952402';
                   readonly prefix: 'vote_responses_user_id_idx';
                   readonly columns: readonly ['user_id'];
@@ -2011,12 +2020,12 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'vote_responses';
-                    readonly columns: readonly ['option_id'];
+                    readonly columns: readonly ['option_id', 'vote_id'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'vote_options';
-                    readonly columns: readonly ['id'];
+                    readonly columns: readonly ['id', 'vote_id'];
                   };
                 },
                 {
@@ -2143,7 +2152,10 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['message_id'] }];
+              uniques: readonly [
+                { readonly columns: readonly ['message_id', 'room_id'] },
+                { readonly columns: readonly ['message_id'] },
+              ];
               indexes: readonly [
                 {
                   readonly name: 'votes_created_by_idx_e13bb8bf';
@@ -2193,12 +2205,12 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'votes';
-                    readonly columns: readonly ['message_id'];
+                    readonly columns: readonly ['message_id', 'room_id'];
                   };
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'messages';
-                    readonly columns: readonly ['id'];
+                    readonly columns: readonly ['id', 'room_id'];
                   };
                 },
               ];
@@ -2669,8 +2681,8 @@ type ContractBase = Omit<
                 readonly cardinality: '1:1';
                 readonly nullable: true;
                 readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['messageId'];
+                  readonly localFields: readonly ['id', 'roomId'];
+                  readonly targetFields: readonly ['messageId', 'roomId'];
                 };
               };
             };
@@ -3556,8 +3568,8 @@ type ContractBase = Omit<
                 readonly cardinality: 'N:1';
                 readonly nullable: false;
                 readonly on: {
-                  readonly localFields: readonly ['messageId'];
-                  readonly targetFields: readonly ['id'];
+                  readonly localFields: readonly ['messageId', 'roomId'];
+                  readonly targetFields: readonly ['id', 'roomId'];
                 };
               };
               readonly options: {
@@ -3643,8 +3655,8 @@ type ContractBase = Omit<
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['optionId'];
+                  readonly localFields: readonly ['id', 'voteId'];
+                  readonly targetFields: readonly ['optionId', 'voteId'];
                 };
               };
               readonly vote: {
@@ -3705,8 +3717,8 @@ type ContractBase = Omit<
                 readonly cardinality: 'N:1';
                 readonly nullable: false;
                 readonly on: {
-                  readonly localFields: readonly ['optionId'];
-                  readonly targetFields: readonly ['id'];
+                  readonly localFields: readonly ['optionId', 'voteId'];
+                  readonly targetFields: readonly ['id', 'voteId'];
                 };
               };
               readonly user: {

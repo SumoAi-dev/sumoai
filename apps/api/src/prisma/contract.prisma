@@ -216,6 +216,8 @@ model Message {
   vote            Vote?
 
   @@unique([senderId, clientMessageId])
+  // 투표와 투표 카드가 같은 방인지 확인하는 데 쓴다 (Vote.message)
+  @@unique([id, roomId])
   @@index([roomId, id])
   @@map("messages")
 }
@@ -293,11 +295,12 @@ model Vote {
   deletedAt     DateTime?          @map("deleted_at")
 
   room          Room               @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  message       Message            @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  message       Message            @relation(fields: [messageId, roomId], references: [id, roomId], onDelete: Cascade)
   creator       User               @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   options       VoteOption[]
   responses     VoteResponse[]
 
+  @@unique([messageId, roomId])
   @@index([roomId])
   @@index([createdBy])
   @@index([status, deadlineAt])
@@ -314,6 +317,8 @@ model VoteOption {
   vote        Vote               @relation(fields: [voteId], references: [id], onDelete: Cascade)
   responses   VoteResponse[]
 
+  // 응답이 그 투표의 선택지를 골랐는지 확인하는 데 쓴다 (VoteResponse.option)
+  @@unique([id, voteId])
   @@index([voteId, position])
   @@map("vote_options")
 }
@@ -327,7 +332,7 @@ model VoteResponse {
   createdAt temporal.CreatedAt @map("created_at")
 
   vote      Vote               @relation(fields: [voteId], references: [id], onDelete: Cascade)
-  option    VoteOption         @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  option    VoteOption         @relation(fields: [optionId, voteId], references: [id, voteId], onDelete: Cascade)
   user      User               @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([voteId, optionId, userId])
