@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { AI_SUMMARY_MOCK, type AiChatMessage } from '@/mocks/aiMock';
+import { linesWithDecision } from './decideOpenItem';
+import { messagesAfterNewSummary, reapplyDecisions, shouldAnnounceSummary } from './aiRoomSummary';
+
+const confirm: AiChatMessage = { id: 'confirm', kind: 'confirm', text: '모두 정함' };
+const greeting: AiChatMessage = { id: 'summary-0', kind: 'ai', text: '정리했어요' };
+
+describe('messagesAfterNewSummary', () => {
+  it('새 질문이 있으면 확정 카드를 지운다', () => {
+    expect(messagesAfterNewSummary([greeting, confirm], 2)).toEqual([greeting]);
+  });
+
+  it('새 질문이 없으면 확정 카드를 그대로 둔다', () => {
+    expect(messagesAfterNewSummary([greeting, confirm], 0)).toEqual([greeting, confirm]);
+  });
+
+  it('고른 답은 질문 개수와 상관없이 다시 붙인다', () => {
+    expect(
+      reapplyDecisions(['오사카로 가요'], [{ chip: '예산은 얼마로?', label: '80만 원 안쪽' }]),
+    ).toEqual(['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽']);
+  });
+});
+
+describe('linesWithDecision', () => {
+  it('요약 줄에 답 글자가 들어 있어도 결정 줄을 붙인다', () => {
+    expect(linesWithDecision(['유니버설은 1일차'], '유니버설 날짜', '1일차')).toEqual([
+      '유니버설은 1일차',
+      '유니버설 날짜 · 1일차',
+    ]);
+  });
+
+  it('같은 결정 줄이 있으면 건너뛴다', () => {
+    const lines = ['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽'];
+    expect(linesWithDecision(lines, '예산은 얼마로?', '80만 원 안쪽')).toBe(lines);
+  });
+});
+
+describe('shouldAnnounceSummary', () => {
+  it('같은 questions 배열이면 다시 알리지 않는다', () => {
+    const questions = AI_SUMMARY_MOCK.questions;
+    expect(shouldAnnounceSummary(questions, questions)).toBe(false);
+  });
+
+  it('다른 questions 배열이면 새 정리본으로 알린다', () => {
+    expect(shouldAnnounceSummary(AI_SUMMARY_MOCK.questions, [...AI_SUMMARY_MOCK.questions])).toBe(
+      true,
+    );
+  });
+});

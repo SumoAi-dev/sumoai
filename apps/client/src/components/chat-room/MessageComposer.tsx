@@ -1,4 +1,4 @@
-import type { AiMessageSuggestion } from '@sumo-ai/shared';
+import { MAX_AI_TEXT_LENGTH, type AiMessageSuggestion } from '@sumo-ai/shared';
 import { useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AiIcon, ChevronDownIcon, ChevronUpIcon, SendIcon } from '@/components/icons/Icons';
@@ -28,11 +28,16 @@ function MessageComposer({
   const [draft, setDraft] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const isListOpen = isExpanded && hasSuggestions;
-  const canSend = draft.trim() !== '' && !isDisabled && Boolean(onSend);
+  const trimmedDraft = draft.trim();
+  const canSend =
+    trimmedDraft !== '' &&
+    trimmedDraft.length <= MAX_AI_TEXT_LENGTH &&
+    !isDisabled &&
+    Boolean(onSend);
 
   const handleSend = () => {
     if (!canSend) return;
-    onSend?.(draft.trim());
+    onSend?.(trimmedDraft);
     setDraft('');
   };
 
@@ -112,6 +117,7 @@ function MessageComposer({
               placeholder="메시지 입력"
               placeholderTextColor={theme.color.text.placeholder}
               returnKeyType="send"
+              maxLength={MAX_AI_TEXT_LENGTH}
               style={styles.input}
             />
             <Pressable

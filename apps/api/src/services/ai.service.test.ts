@@ -48,8 +48,33 @@ describe('AiService.summarize', () => {
     const summary = await service.summarize(chat);
 
     expect(summary.lines).toEqual(['1', '2', '3']);
-    expect(summary.questions[0]).toMatchObject({ id: 'q1', chip: 'c' });
+    expect(summary.questions[0]).toMatchObject({ id: 'q1-1', chip: 'c' });
     expect(summary.questions[0]?.options).toHaveLength(3);
+  });
+
+  it('다시 요약하면 질문 번호를 새로 붙인다', async () => {
+    const option = { label: 'A', description: '' };
+    const question = { chip: 'c', question: 'q', evidence: 'e', options: [option, option] };
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: { lines: ['오사카'], questions: [question] },
+      },
+    });
+
+    const first = await service.summarize({
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: chat.messages,
+    });
+    const second = await service.summarize({
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: [...chat.messages, { author: '나', text: '예산은 80만 원' }],
+    });
+
+    expect(first.questions[0]?.id).toBe('q1-1');
+    expect(second.questions[0]?.id).toBe('q2-1');
   });
 
   it('질문은 다섯 개까지만 남긴다', async () => {
@@ -135,6 +160,28 @@ describe('AiService.summarize', () => {
     expect(client.beta.messages.parse).toHaveBeenCalledOnce();
   });
 
+  it('최근 대화 창이 밀려도 새 메시지가 있으면 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const firstWindow = Array.from({ length: 300 }, (_, index) => ({
+      author: '민지',
+      text: `의견 ${index + 1}`,
+    }));
+
+    await service.summarize({
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: firstWindow,
+    });
+    await expect(
+      service.summarize({
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        messages: [...firstWindow.slice(1), { author: '나', text: '예산은 80만 원' }],
+      }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
   it('새 대화가 없으면 이전 정리본을 그대로 돌려준다', async () => {
     const { client, service } = fakeAnthropic({ parse: parsedSummary });
     const request = { roomTitle: '일본 여행 방', roomId: 'japan-trip', messages: chat.messages };
@@ -193,6 +240,39 @@ describe('AiService.summarize', () => {
       }),
     ).resolves.toMatchObject({ status: 'skipped', skipReason: 'cooldown' });
     expect(client.beta.messages.parse).toHaveBeenCalledOnce();
+  });
+
+  it('날짜가 바뀐 뒤 직접 요약해도 어제 자동 분석 횟수를 오늘로 넘기지 않는다', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'));
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    for (let index = 0; index < 20; index += 1) {
+      vi.setSystemTime(new Date(`2026-12-22T00:${String(index).padStart(2, '0')}:00Z`));
+      await service.summarize({
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: tenMessages(index === 0 ? [] : [{ author: '나', text: `추가 ${index}` }]),
+      });
+    }
+
+    vi.setSystemTime(new Date('2026-12-23T00:00:00Z'));
+    await service.summarize({
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      trigger: 'manual',
+      messages: tenMessages([{ author: '나', text: '오늘 직접 요약' }]),
+    });
+    await expect(
+      service.summarize({
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: tenMessages([{ author: '나', text: '오늘 자동 요약' }]),
+      }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(22);
   });
 });
 

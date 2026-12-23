@@ -1,8 +1,10 @@
 import {
+  AUTO_ANALYZE_COOLDOWN_MS,
   AUTO_ANALYZE_IDLE_MS,
   MIN_AUTO_ANALYZE_MESSAGES,
+  aiChatWindowKey,
   countAnalyzableMessages,
-  hasEnoughToAutoAnalyze,
+  toAiRequestMessages,
   type AiChatLogMessage,
   type AiSummaryTrigger,
 } from '@sumo-ai/shared';
@@ -15,22 +17,36 @@ type UseRoomAiParams = {
   roomTitle: string;
   chatLog: AiChatLogMessage[];
   accessToken?: string | null;
+  // 새 정리본이 도착했을 때 (자동 · 직접 요약 모두). questionCount 는 새 질문 개수.
+  onNewSummary?: (questionCount: number) => void;
 };
 
 const EMPTY_SUMMARY: Summary = { status: 'idle', lines: [], questions: [] };
 
 // 방 하나의 정리본. 창을 열 때마다 다시 부르지 않고, 10개가 되거나 직접 요약할 때만 분석한다.
-export function useRoomAi({ roomId, roomTitle, chatLog, accessToken }: UseRoomAiParams) {
-  const analyzableCount = countAnalyzableMessages(chatLog);
+export function useRoomAi({
+  roomId,
+  roomTitle,
+  chatLog,
+  accessToken,
+  onNewSummary,
+}: UseRoomAiParams) {
+  const requestMessages = toAiRequestMessages(chatLog);
+  const analyzableCount = countAnalyzableMessages(requestMessages);
+  const windowKey = aiChatWindowKey(requestMessages);
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [analyzedCount, setAnalyzedCount] = useState(0);
+  const [analyzedKey, setAnalyzedKey] = useState('');
+  const [autoRetryAt, setAutoRetryAt] = useState(0);
+  // ponytail: 하루 한도에 걸리면 방을 다시 열 때까지 자동 요청을 멈춘다. 날이 바뀌면 풀려야 하면 dayKey 를 같이 둔다.
+  const [isAutoPaused, setIsAutoPaused] = useState(false);
   const isAnalyzingRef = useRef(false);
   const summarizeRef = useRef<(trigger: AiSummaryTrigger) => Promise<unknown>>(
     async () => undefined,
   );
 
   const summarize = async (trigger: AiSummaryTrigger) => {
-    if (chatLog.length === 0 || isAnalyzingRef.current) return undefined;
+    if (requestMessages.length === 0 || isAnalyzingRef.current) return undefined;
     isAnalyzingRef.current = true;
     setSummary((current) => ({ ...current, status: 'analyzing' }));
     try {
@@ -38,13 +54,32 @@ export function useRoomAi({ roomId, roomTitle, chatLog, accessToken }: UseRoomAi
         {
           roomId,
           roomTitle,
-          messages: chatLog,
+          messages: requestMessages,
           trigger,
         },
         accessToken,
       );
-      setSummary({ status: 'idle', lines: result.lines, questions: result.questions });
       setAnalyzedCount(result.analyzedCount);
+      // 건너뛴 응답은 서버의 옛 정리본으로 직접 고친 줄을 덮지 않는다.
+      // 화면에 정리본이 없으면(방에 다시 들어온 경우) 서버에 저장된 정리본을 그대로 쓴다.
+      if (result.status === 'ready') {
+        setSummary({ status: 'idle', lines: result.lines, questions: result.questions });
+        onNewSummary?.(result.questions.length);
+      } else {
+        setSummary((current) =>
+          current.lines.length === 0 && result.lines.length > 0
+            ? { status: 'idle', lines: result.lines, questions: result.questions }
+            : { ...current, status: 'idle' },
+        );
+      }
+      // 쿨다운 · 하루 한도는 아직 분석하지 않은 창이다. 쿨다운은 30초 뒤 다시, 하루 한도는 자동 요청만 멈춘다.
+      if (result.skipReason === 'cooldown') {
+        setAutoRetryAt(Date.now() + AUTO_ANALYZE_COOLDOWN_MS);
+      } else if (result.skipReason === 'daily_limit') {
+        setIsAutoPaused(true);
+      } else {
+        setAnalyzedKey(windowKey);
+      }
       return result;
     } catch {
       setSummary((current) => ({ ...current, status: 'failed' }));
@@ -59,22 +94,31 @@ export function useRoomAi({ roomId, roomTitle, chatLog, accessToken }: UseRoomAi
   });
 
   useEffect(() => {
-    if (!hasEnoughToAutoAnalyze(chatLog)) return undefined;
-    if (analyzedCount >= analyzableCount) return undefined;
+    if (isAutoPaused) return undefined;
+    if (analyzableCount < MIN_AUTO_ANALYZE_MESSAGES) return undefined;
+    if (analyzedKey === windowKey) return undefined;
     if (summary.status === 'analyzing' || summary.status === 'failed') return undefined;
 
     const isFirstAuto = analyzedCount < MIN_AUTO_ANALYZE_MESSAGES;
-    const delay = isFirstAuto ? 0 : AUTO_ANALYZE_IDLE_MS;
+    const delay = Math.max(isFirstAuto ? 0 : AUTO_ANALYZE_IDLE_MS, autoRetryAt - Date.now());
     const timer = setTimeout(() => {
       void summarizeRef.current('auto');
     }, delay);
     return () => {
       clearTimeout(timer);
     };
-  }, [analyzedCount, analyzableCount, chatLog, summary.status]);
+  }, [
+    analyzedCount,
+    analyzedKey,
+    analyzableCount,
+    autoRetryAt,
+    isAutoPaused,
+    summary.status,
+    windowKey,
+  ]);
 
   const isAnalyzing = summary.status === 'analyzing';
-  const hasNewChat = analyzableCount > analyzedCount;
+  const hasNewChat = windowKey !== analyzedKey && analyzableCount > 0;
   const canSummarize = analyzableCount > 0 && !isAnalyzing;
 
   return {

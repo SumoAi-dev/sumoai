@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI_SUMMARY_MOCK, type AiChatMessage } from '@/mocks/aiMock';
-import { decideOpenItem } from './decideOpenItem';
+import { decideOpenItem, linesWithDecision } from './decideOpenItem';
 
 const open = AI_SUMMARY_MOCK.questions;
 const ask = (id: string): AiChatMessage => ({ id: `q-${id}`, kind: 'question', openItemId: id });
@@ -34,5 +34,14 @@ describe('decideOpenItem', () => {
     messages = decideOpenItem(messages, open, 'kyoto', 0);
     messages = decideOpenItem(messages, open, 'budget', 0);
     expect(messages.some((message) => message.kind === 'confirm')).toBe(false);
+  });
+});
+
+describe('linesWithDecision', () => {
+  it('고른 답을 확정 줄에 붙인다', () => {
+    expect(linesWithDecision(['오사카로 가요'], '예산은 얼마로?', '80만 원 안쪽')).toEqual([
+      '오사카로 가요',
+      '예산은 얼마로 · 80만 원 안쪽',
+    ]);
   });
 });

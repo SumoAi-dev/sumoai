@@ -1,13 +1,13 @@
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '#middlewares';
 import type { AiService } from '#services';
 import { AiController } from './ai.controller.ts';
 
 function appWith(aiService: Partial<AiService>) {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '4mb' }));
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   app.use('/ai', new AiController({ aiService: aiService as AiService }).router);
   app.use(errorHandler);
@@ -51,6 +51,62 @@ describe('POST /ai/summary', () => {
       .send(body);
     expect(res.status).toBe(502);
     expect(res.body.error.code).toBe('AI_FAILED');
+  });
+});
+
+describe('POST /ai/reply', () => {
+  it('방 제목이 비어 있어도 질문에 답한다', async () => {
+    const reply = vi.fn(async () => '좋아요');
+    const res = await request(appWith({ reply })).post('/ai/reply').send({
+      roomTitle: '   ',
+      messages: [],
+      summaryLines: [],
+      history: [],
+      text: '뭐부터 정하면 돼?',
+    });
+    expect(res.status).toBe(200);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [payload] = reply.mock.calls[0] as unknown as [{ roomTitle: string }];
+    expect(payload.roomTitle).toBe('채팅방');
+  });
+
+  it('단체 대화가 없어도 질문에 답한다', async () => {
+    const res = await request(appWith({ reply: async () => '좋아요' }))
+      .post('/ai/reply')
+      .send({
+        roomTitle: '새 방',
+        messages: [],
+        summaryLines: [],
+        history: [],
+        text: '뭐부터 정하면 돼?',
+      });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ text: '좋아요' });
+  });
+
+  it('2000자를 넘긴 글과 300개를 넘긴 대화도 받는다', async () => {
+    const reply = vi.fn(async () => 'ok');
+    const longText = '가'.repeat(2001);
+    const messages = Array.from({ length: 301 }, (_, index) => ({
+      author: '민지',
+      text: index === 300 ? longText : `의견 ${index + 1}`,
+    }));
+
+    const res = await request(appWith({ reply })).post('/ai/reply').send({
+      roomTitle: '일본 여행 방',
+      messages,
+      summaryLines: [],
+      history: [],
+      text: '요약해줘',
+    });
+
+    expect(res.status).toBe(200);
+    expect(reply).toHaveBeenCalledOnce();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [payload] = reply.mock.calls[0] as unknown as [{ messages: { text: string }[] }];
+    expect(payload.messages).toHaveLength(300);
+    expect(payload.messages[0]?.text).toBe('의견 2');
+    expect(payload.messages.at(-1)?.text).toHaveLength(2000);
   });
 });
 

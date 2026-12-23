@@ -15,6 +15,31 @@ export type AiQuestion = {
 // AI 에게 넘기는 단체방 대화 한 줄
 export type AiChatLogMessage = { author: string; text: string };
 
+// 한 번에 넘기는 대화 양. 너무 길면 비용 · 시간이 커진다.
+export const MAX_AI_CHAT_MESSAGES = 300;
+export const MAX_AI_TEXT_LENGTH = 2000;
+
+export function clipAiText(text: string): string {
+  return text.trim().slice(0, MAX_AI_TEXT_LENGTH);
+}
+
+// 입력 제한을 넘긴 기존 로그와 300개를 넘긴 대화도 AI 요청에 맞게 자른다.
+export function toAiRequestMessages(messages: AiChatLogMessage[]): AiChatLogMessage[] {
+  return messages
+    .map((message) => ({
+      author: clipAiText(message.author),
+      text: clipAiText(message.text),
+    }))
+    .filter((message) => message.author.length > 0 && message.text.length > 0)
+    .slice(-MAX_AI_CHAT_MESSAGES);
+}
+
+export function aiChatWindowKey(messages: AiChatLogMessage[]): string {
+  return toAiRequestMessages(messages)
+    .map((message) => `${message.author}\0${message.text}`)
+    .join('\n');
+}
+
 export type AiSummaryTrigger = 'manual' | 'auto';
 
 export type AiSummarySkipReason = 'empty' | 'too_few' | 'unchanged' | 'cooldown' | 'daily_limit';

@@ -41,6 +41,8 @@ describe('isNoiseChatText', () => {
     '👍🏻',
     '✅',
     '👌',
+    '👍 ㅋㅋ',
+    '숙소 정리하고 있어요',
   ])('%s 는 분석에 남긴다', (text) => {
     expect(isNoiseChatText(text)).toBe(false);
   });

@@ -1,14 +1,24 @@
-import { isSummaryRequestText, type AiChatLogMessage, type AiReplyTurn } from '@sumo-ai/shared';
+import {
+  isSummaryRequestText,
+  toAiRequestMessages,
+  type AiChatLogMessage,
+  type AiReplyTurn,
+} from '@sumo-ai/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import AiChat from '@/components/ai/AiChat';
 import AiPanel from '@/components/ai/AiPanel';
 import AiShareDialog from '@/components/ai/AiShareDialog';
-import { decideOpenItem } from '@/components/ai/decideOpenItem';
+import {
+  messagesAfterNewSummary,
+  reapplyDecisions,
+  shouldAnnounceSummary,
+} from '@/components/ai/aiRoomSummary';
+import { decideOpenItem, linesWithDecision } from '@/components/ai/decideOpenItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
 import { useRoomAi } from '@/hooks/useRoomAi';
 import { postAiReply } from '@/lib/api';
-import { SAMPLE_AI_CHAT_LOG, type AiChatMessage } from '@/mocks/aiMock';
+import { SAMPLE_AI_CHAT_LOG, type AiChatMessage, type OpenItem } from '@/mocks/aiMock';
 
 interface AiRoomPanelProps {
   roomId?: string;
@@ -20,13 +30,13 @@ interface AiRoomPanelProps {
   onAskVote: () => void;
 }
 
-const THINKING: AiChatMessage = { id: 'thinking', kind: 'thinking' };
+const SUMMARY_THINKING_ID = 'thinking-summary';
 const REPLY_FAILED_TEXT = '답을 가져오지 못했어요. 잠시 뒤 다시 보내 주세요.';
 // api 가 받는 지난 대화 수 (ai.controller 의 history 최대값)
 const MAX_HISTORY = 50;
 
-const withoutThinking = (messages: AiChatMessage[]) =>
-  messages.filter((message) => message.kind !== 'thinking');
+const withoutSummaryThinking = (messages: AiChatMessage[]) =>
+  messages.filter((message) => message.id !== SUMMARY_THINKING_ID);
 
 function greeting(questionCount: number) {
   return questionCount > 0
@@ -44,38 +54,48 @@ function AiRoomPanel({
   onClose,
   onAskVote,
 }: AiRoomPanelProps) {
-  const roomAi = useRoomAi({
-    roomId: roomId ?? roomName,
-    roomTitle: roomName || '채팅방',
-    chatLog,
-  });
-  const hasChat = chatLog.length > 0;
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [shareText, setShareText] = useState<string | null>(null);
   const [reportText, setReportText] = useState<string | null>(null);
   const nextId = useRef(0);
-  const announcedCount = useRef(0);
+  const announcedQuestions = useRef<OpenItem[] | null>(null);
+  const decisions = useRef<{ chip: string; label: string }[]>([]);
+  const roomAi = useRoomAi({
+    roomId: roomId ?? roomName,
+    roomTitle: roomName || '채팅방',
+    chatLog,
+    // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 붙인다.
+    onNewSummary: (questionCount) => {
+      setMessages((current) => messagesAfterNewSummary(current, questionCount));
+      if (decisions.current.length === 0) return;
+      roomAi.setSummary((current) => ({
+        ...current,
+        lines: reapplyDecisions(current.lines, decisions.current),
+      }));
+    },
+  });
+  const hasChat = chatLog.length > 0;
 
-  const announceSummary = useCallback((questionCount: number, analyzedCount: number) => {
-    if (analyzedCount === 0 || announcedCount.current === analyzedCount) return;
-    announcedCount.current = analyzedCount;
+  const announceSummary = useCallback((questions: OpenItem[]) => {
+    if (!shouldAnnounceSummary(announcedQuestions.current, questions)) return;
+    announcedQuestions.current = questions;
     const id = nextId.current++;
     setMessages((current) => [
-      ...withoutThinking(current),
-      { id: `summary-${id}`, kind: 'ai', text: greeting(questionCount) },
+      ...withoutSummaryThinking(current),
+      { id: `summary-${id}`, kind: 'ai', text: greeting(questions.length) },
     ]);
   }, []);
 
   const runSummary = useCallback(
     async (trigger: 'manual' | 'auto') => {
-      setMessages((current) => [...withoutThinking(current), THINKING]);
+      setMessages((current) => [
+        ...withoutSummaryThinking(current),
+        { id: SUMMARY_THINKING_ID, kind: 'thinking' },
+      ]);
       const result = await roomAi.summarize(trigger);
-      if (!result) {
-        setMessages(withoutThinking);
-        return;
-      }
-      if (result.status === 'ready') announceSummary(result.questions.length, result.analyzedCount);
-      else setMessages(withoutThinking);
+      // 같은 questions 배열이면 announceSummary 가 일찍 끝나므로 말풍선부터 지운다.
+      setMessages(withoutSummaryThinking);
+      if (result?.status === 'ready') announceSummary(result.questions);
     },
     [announceSummary, roomAi],
   );
@@ -83,8 +103,8 @@ function AiRoomPanel({
   useEffect(() => {
     if (roomAi.summary.status !== 'idle') return;
     if (roomAi.summary.lines.length === 0) return;
-    announceSummary(roomAi.summary.questions.length, roomAi.analyzedCount);
-  }, [announceSummary, roomAi.analyzedCount, roomAi.summary]);
+    announceSummary(roomAi.summary.questions);
+  }, [announceSummary, roomAi.summary]);
 
   const handleRetrySummary = () => {
     void runSummary('manual');
@@ -104,14 +124,19 @@ function AiRoomPanel({
           : [],
       )
       .slice(-MAX_HISTORY);
-    setMessages((current) => [...current, { id: `me-${id}`, kind: 'user', text }, THINKING]);
+    const thinkingId = `thinking-${id}`;
+    setMessages((current) => [
+      ...current,
+      { id: `me-${id}`, kind: 'user', text },
+      { id: thinkingId, kind: 'thinking' },
+    ]);
 
     // 실패해도 생각 중 말풍선이 남지 않게 빨간 안내 말풍선으로 바꾼다.
     let answer: AiChatMessage = { id: `ai-${id}`, kind: 'error', text: REPLY_FAILED_TEXT };
     try {
       const reply = await postAiReply({
-        roomTitle: roomName,
-        messages: chatLog,
+        roomTitle: roomName || '채팅방',
+        messages: toAiRequestMessages(chatLog),
         summaryLines: roomAi.summary.lines,
         history,
         text,
@@ -121,7 +146,7 @@ function AiRoomPanel({
       // answer 는 위의 안내 말풍선 그대로
     }
     setMessages((current) =>
-      current.map((message) => (message.kind === 'thinking' ? answer : message)),
+      current.map((message) => (message.id === thinkingId ? answer : message)),
     );
   };
 
@@ -148,11 +173,20 @@ function AiRoomPanel({
               { id: `q-${openItemId}`, kind: 'question', openItemId },
             ])
           }
-          onAnswer={(openItemId, optionIndex) =>
+          onAnswer={(openItemId, optionIndex) => {
+            const item = roomAi.summary.questions.find((question) => question.id === openItemId);
+            const option = item?.options[optionIndex];
+            if (item && option) {
+              decisions.current.push({ chip: item.chip, label: option.label });
+              roomAi.setSummary((current) => ({
+                ...current,
+                lines: linesWithDecision(current.lines, item.chip, option.label),
+              }));
+            }
             setMessages((current) =>
               decideOpenItem(current, roomAi.summary.questions, openItemId, optionIndex),
-            )
-          }
+            );
+          }}
           onAskVote={onAskVote}
           onSkip={(openItemId) =>
             setMessages((current) =>

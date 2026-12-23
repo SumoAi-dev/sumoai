@@ -1,5 +1,8 @@
 import {
+  aiChatWindowKey,
   countAnalyzableMessages,
+  keepAnalyzableMessages,
+  toAiRequestMessages,
   type AiChatLogMessage,
   type AiMessageSuggestion,
 } from '@sumo-ai/shared';
@@ -22,7 +25,8 @@ export function useMessageSuggestions({
   chatLog,
   accessToken,
 }: UseMessageSuggestionsParams) {
-  const analyzableCount = countAnalyzableMessages(chatLog);
+  // 'ㅋㅋ' 같은 잡담만 늘 때는 키가 그대로라 다시 부르지 않는다.
+  const windowKey = aiChatWindowKey(keepAnalyzableMessages(chatLog));
   const [suggestions, setSuggestions] = useState<AiMessageSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   // 대화 배열이 바뀔 때마다가 아니라 의미 있는 메시지 수가 바뀔 때만 다시 부르려고 ref 로 든다.
@@ -33,13 +37,14 @@ export function useMessageSuggestions({
   });
 
   useEffect(() => {
-    if (analyzableCount === 0) return undefined;
+    const requestMessages = toAiRequestMessages(chatLogRef.current);
+    if (windowKey === '' || countAnalyzableMessages(requestMessages) === 0) return undefined;
     let isStale = false;
     const load = async () => {
       setIsLoading(true);
       try {
         const result = await postAiSuggestions(
-          { roomTitle, messages: chatLogRef.current },
+          { roomTitle, messages: requestMessages },
           accessToken,
         );
         if (!isStale) setSuggestions(result.suggestions);
@@ -54,7 +59,7 @@ export function useMessageSuggestions({
       isStale = true;
       clearTimeout(timer);
     };
-  }, [accessToken, analyzableCount, roomTitle]);
+  }, [accessToken, roomTitle, windowKey]);
 
   return { suggestions, isLoading };
 }

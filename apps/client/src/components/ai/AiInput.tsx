@@ -1,3 +1,4 @@
+import { MAX_AI_TEXT_LENGTH } from '@sumo-ai/shared';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import AiMark from '@/components/ai/AiMark';
@@ -24,11 +25,12 @@ function AiInput({
   onFocus,
 }: AiInputProps) {
   const [draft, setDraft] = useState('');
-  const canSend = draft.trim() !== '' && !isDisabled;
+  const trimmedDraft = draft.trim();
+  const canSend = trimmedDraft !== '' && trimmedDraft.length <= MAX_AI_TEXT_LENGTH && !isDisabled;
 
   const handleSend = () => {
     if (!canSend) return;
-    onSend(draft.trim());
+    onSend(trimmedDraft);
     setDraft('');
   };
 
@@ -54,6 +56,7 @@ function AiInput({
           placeholderTextColor={theme.color.text.placeholder}
           accessibilityLabel="AI에게 보낼 메시지"
           returnKeyType="send"
+          maxLength={MAX_AI_TEXT_LENGTH}
           style={styles.input}
         />
         <Pressable

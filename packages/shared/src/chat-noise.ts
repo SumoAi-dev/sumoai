@@ -21,7 +21,7 @@ const NOISE_WORDS = new Set([
 const AGREEMENT_EMOJI =
   /(?:\u{1F44D}|\u{1F44C}|\u{2705}|\u{2714}|\u{2611}|\u{1F646}|\u{1F4AF}|\u{1F197})(?:\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF})?/gu;
 
-const GUIDE_LINE = /기록하고 있어요|정리하고 있어요/;
+const GUIDE_LINE = /^(?:AI가 .+ 기록하고 있어요|방금 대화를 정리하고 있어요)$/;
 
 // 필터를 거친 메시지가 이만큼 쌓이면 자동 분석을 돌린다.
 export const MIN_AUTO_ANALYZE_MESSAGES = 10;
@@ -42,7 +42,9 @@ export const SUMMARY_REQUEST_CHIP = '지금의 대화 요약해줘';
 // 👍 처럼 동의 이모지가 있는 글과, ㅇㅇ · 응 같은 동의 표현은 남긴다.
 export function isNoiseChatText(text: string): boolean {
   if (isGuideChatText(text)) return true;
-  if (isEmojiOnly(text)) return !containsAgreementEmoji(text);
+  // 👍 ㅋㅋ 처럼 동의 이모지가 있으면 ㅋㅋ 만 있어도 남긴다.
+  if (containsAgreementEmoji(text)) return false;
+  if (isEmojiOnly(text)) return true;
 
   const compact = compactChatText(text);
   if (!compact) return true;

@@ -6,6 +6,13 @@ import type { AiChatMessage, OpenItem } from '@/mocks/aiMock';
 export const ALL_SET_TEXT =
   '좋아요! 이제 모두 정해졌어요. 아래 세 줄로 확정해서 채팅방에 공유할까요?';
 
+// 고른 답을 확정 세 줄에 남긴다. 같은 "질문 · 답" 줄이 있으면 그대로 둔다.
+export function linesWithDecision(lines: string[], chip: string, label: string): string[] {
+  const decisionLine = `${chip.replace(/[?？]$/, '')} · ${label}`;
+  if (lines.includes(decisionLine)) return lines;
+  return [...lines, decisionLine];
+}
+
 export function decideOpenItem(
   messages: AiChatMessage[],
   questions: OpenItem[],

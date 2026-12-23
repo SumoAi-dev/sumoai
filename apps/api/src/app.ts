@@ -18,7 +18,8 @@ export function createApp({ env, controller }: Pick<Cradle, 'env' | 'controller'
   const app = express();
 
   app.use(cors({ origin: allowedOrigins(env), credentials: true }));
-  app.use(express.json());
+  // 300개 · 2000자 대화가 기본 100KB 제한에 걸리지 않게 넉넉히 받는다.
+  app.use(express.json({ limit: '4mb' }));
 
   app.use(controller.router);
 

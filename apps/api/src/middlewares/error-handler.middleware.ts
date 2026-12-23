@@ -20,9 +20,29 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
 
+  if (isClientBodyError(err)) {
+    const body: ApiErrorResponse = {
+      error: { code: 'VALIDATION_ERROR', message: '요청 값이 올바르지 않습니다.' },
+    };
+    res.status(err.status).json(body);
+    return;
+  }
+
   console.error('[api] 처리하지 못한 에러', err);
   const body: ApiErrorResponse = {
     error: { code: 'INTERNAL_ERROR', message: '잠시 후 다시 시도해 주세요.' },
   };
   res.status(500).json(body);
 };
+
+function isClientBodyError(err: unknown): err is { status: number } {
+  if (typeof err !== 'object' || err === null || !('status' in err) || !('type' in err)) {
+    return false;
+  }
+  const status = err.status;
+  const type = err.type;
+  return (
+    (status === 400 && type === 'entity.parse.failed') ||
+    (status === 413 && type === 'entity.too.large')
+  );
+}

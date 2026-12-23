@@ -16,6 +16,7 @@ import {
   MAX_SUMMARY_QUESTIONS,
   MIN_AUTO_ANALYZE_MESSAGES,
   keepAnalyzableMessages,
+  toAiRequestMessages,
 } from '@sumo-ai/shared';
 import { z } from 'zod';
 import type { AnthropicClient } from '#providers';
@@ -82,9 +83,11 @@ type RoomSummaryState = {
   lines: string[];
   questions: AiQuestion[];
   analyzedCount: number;
+  lastMessageKey: string;
   lastAutoAt: number;
   dailyCount: number;
   dailyKey: string;
+  questionSeq: number;
 };
 
 type Deps = { anthropic: AnthropicClient };
@@ -102,7 +105,7 @@ export class AiService {
     roomId,
     trigger = 'manual',
   }: AiSummaryRequest): Promise<AiSummaryResponse> {
-    const analyzable = keepAnalyzableMessages(messages);
+    const analyzable = keepAnalyzableMessages(toAiRequestMessages(messages));
     const key = roomId?.trim() || roomTitle;
     const previous = this.rooms.get(key);
     const now = this.now();
@@ -113,7 +116,12 @@ export class AiService {
     if (trigger === 'auto' && analyzable.length < MIN_AUTO_ANALYZE_MESSAGES) {
       return skipSummary(previous, 'too_few');
     }
-    if (previous && previous.analyzedCount >= analyzable.length) {
+    const lastMessageKey = analyzableMessageKey(analyzable.at(-1));
+    if (
+      previous &&
+      previous.analyzedCount >= analyzable.length &&
+      previous.lastMessageKey === lastMessageKey
+    ) {
       return skipSummary(previous, 'unchanged');
     }
     if (trigger === 'auto') {
@@ -125,7 +133,10 @@ export class AiService {
       }
     }
 
-    const isIncremental = Boolean(previous && previous.lines.length > 0);
+    // 최근 300개만 받으면 창이 밀리면서 개수는 그대로일 수 있다. 그때는 새 창 전체를 다시 정리한다.
+    const isIncremental = Boolean(
+      previous && previous.lines.length > 0 && analyzable.length > previous.analyzedCount,
+    );
     const fresh = isIncremental ? analyzable.slice(previous!.analyzedCount) : analyzable;
     const response = await this.deps.anthropic.beta.messages.parse({
       model: MODEL,
@@ -145,10 +156,11 @@ export class AiService {
       throw new AiFailedError(`summary failed: ${response.stop_reason}`);
     }
 
+    const questionSeq = (previous?.questionSeq ?? 0) + 1;
     const summary: AiSummaryResponse = {
       lines: parsed.lines.slice(0, SUMMARY_LINE_COUNT),
       questions: parsed.questions.slice(0, MAX_SUMMARY_QUESTIONS).map((question, index) => ({
-        id: `q${index + 1}`,
+        id: `q${questionSeq}-${index + 1}`,
         ...question,
         options: question.options.slice(0, MAX_OPTIONS),
       })),
@@ -160,10 +172,12 @@ export class AiService {
       lines: summary.lines,
       questions: summary.questions,
       analyzedCount: analyzable.length,
+      lastMessageKey,
       lastAutoAt: trigger === 'auto' ? now : (previous?.lastAutoAt ?? 0),
       dailyCount:
-        trigger === 'auto' ? this.dailyCount(previous, now) + 1 : (previous?.dailyCount ?? 0),
+        trigger === 'auto' ? this.dailyCount(previous, now) + 1 : this.dailyCount(previous, now),
       dailyKey: dayKey(now),
+      questionSeq,
     });
 
     return summary;
@@ -179,7 +193,9 @@ export class AiService {
     // API 는 user 로 시작해야 한다. 앞쪽 AI 인사말은 빼고, 나머지는 순서대로 넘긴다.
     const firstUser = history.findIndex((turn) => turn.role === 'user');
     const turns = firstUser < 0 ? [] : history.slice(firstUser);
-    const recent = keepAnalyzableMessages(messages).slice(-MAX_REPLY_CHAT_MESSAGES);
+    const recent = keepAnalyzableMessages(toAiRequestMessages(messages)).slice(
+      -MAX_REPLY_CHAT_MESSAGES,
+    );
 
     const response = await this.deps.anthropic.beta.messages.create({
       model: MODEL,
@@ -209,7 +225,9 @@ export class AiService {
     roomTitle,
     messages,
   }: AiSuggestionsRequest): Promise<AiMessageSuggestion[]> {
-    const recent = keepAnalyzableMessages(messages).slice(-MAX_REPLY_CHAT_MESSAGES);
+    const recent = keepAnalyzableMessages(toAiRequestMessages(messages)).slice(
+      -MAX_REPLY_CHAT_MESSAGES,
+    );
     if (recent.length === 0) return [];
 
     const response = await this.deps.anthropic.beta.messages.parse({
@@ -292,4 +310,8 @@ function formatChat(roomTitle: string, messages: AiChatLogMessage[]) {
 
 function dayKey(now: number) {
   return new Date(now).toISOString().slice(0, 10);
+}
+
+function analyzableMessageKey(message: AiChatLogMessage | undefined) {
+  return message ? `${message.author}\0${message.text}` : '';
 }
