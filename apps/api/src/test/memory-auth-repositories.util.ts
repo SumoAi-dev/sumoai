@@ -37,9 +37,11 @@ export class MemoryUserRepository {
     return user;
   }
 
-  async findActiveUsers(limit: number): Promise<User[]> {
+  async findActiveSeedUsers(prefix: string, limit: number): Promise<User[]> {
     return [...this.users.values()]
-      .filter((user) => user.deletedAt === null)
+      .filter(
+        (user) => user.deletedAt === null && (user.providerUserId?.startsWith(prefix) ?? false),
+      )
       .toSorted((a, b) => a.id - b.id)
       .slice(0, limit);
   }

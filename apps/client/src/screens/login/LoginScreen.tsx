@@ -15,6 +15,8 @@ interface LoginScreenProps {
   onGoogleSignInPress: () => void;
   // 웹에서 구글 로그인을 마치면 받는 ID 토큰
   onGoogleIdToken: (idToken: string) => void;
+  // 웹에서 구글 버튼을 누른 순간 (로그인을 마치기 전)
+  onGoogleSignInStart?: () => void;
   withdrawNotice?: string | null;
   // 개발용 로그인 사용자 목록. 비어 있으면 (운영 · 서버에서 꺼 둠) 버튼 묶음을 그리지 않는다.
   devUsers?: readonly DevUser[];
@@ -24,6 +26,7 @@ interface LoginScreenProps {
 function LoginScreen({
   onGoogleSignInPress,
   onGoogleIdToken,
+  onGoogleSignInStart,
   withdrawNotice = null,
   devUsers = [],
   onDevUserPress,
@@ -69,7 +72,11 @@ function LoginScreen({
               <Text style={styles.noticeText}>{withdrawNotice}</Text>
             </View>
           ) : null}
-          <GoogleSignInButton onPress={onGoogleSignInPress} onIdToken={onGoogleIdToken} />
+          <GoogleSignInButton
+            onPress={onGoogleSignInPress}
+            onIdToken={onGoogleIdToken}
+            onSignInStart={onGoogleSignInStart}
+          />
           {devUsers.length > 0 && onDevUserPress ? (
             <DevLoginPanel users={devUsers} onUserPress={onDevUserPress} />
           ) : null}

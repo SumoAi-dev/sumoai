@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import useDevUsersQuery from '@/hooks/queries/useDevUsersQuery';
 import { toAppError } from '@/lib/appError';
-import { useAuth } from '@/providers/AuthProvider';
+import { useAuth, type SignInResult } from '@/providers/AuthProvider';
 import { useToast } from '@/providers/ToastProvider';
 import LoginScreen from '@/screens/login/LoginScreen';
 
@@ -28,21 +28,25 @@ export default function LoginRoute() {
     useAuth();
   const { data: devUsersData } = useDevUsersQuery();
   const devUsers = devUsersData?.users ?? [];
-  // 서버 로그인을 기다리는 중이면 다시 들어온 요청을 무시한다 (같은 버튼 두 번 누르기 막기)
-  const isSigningIn = useRef(false);
+  // 지금 기다리는 서버 로그인. 사람이 누른 로그인(manual)을 기다리는 중이면 다시 들어온 요청을 무시한다
+  // (같은 버튼 두 번 누르기 막기). 자동 로그인(auto)을 기다리는 중에 사람이 고른 로그인은 막지 않는다.
+  // 둘 다 서버에 가도 AuthProvider 가 나중에 시작한 쪽(사람이 고른 것)만 적용한다.
+  const pendingSignIn = useRef<'none' | 'auto' | 'manual'>('none');
 
   // 구글 로그인 · 개발용 로그인이 같이 쓰는 순서.
   // 이미 약관에 동의한 사람은 그대로 로그인 상태가 되어 _layout 이 첫 화면으로 보낸다.
   // 처음 온 사람은 약관 동의 화면으로 간다.
-  const runSignIn = async (signIn: () => Promise<{ hasAgreedTerms: boolean }>) => {
-    if (isSigningIn.current) {
+  // 기다리는 사이 다른 로그인으로 바뀐 늦은 응답(isCurrent: false)이면 아무것도 하지 않는다.
+  const runSignIn = async (signIn: () => Promise<SignInResult>, isAuto = false) => {
+    if (pendingSignIn.current === 'manual' || (isAuto && pendingSignIn.current !== 'none')) {
       return;
     }
-    isSigningIn.current = true;
+    const kind = isAuto ? 'auto' : 'manual';
+    pendingSignIn.current = kind;
     clearWithdrawNotice();
     try {
-      const { hasAgreedTerms } = await signIn();
-      if (!hasAgreedTerms) {
+      const { isCurrent, hasAgreedTerms } = await signIn();
+      if (isCurrent && !hasAgreedTerms) {
         router.push('/terms-agree');
       }
     } catch (error) {
@@ -50,7 +54,10 @@ export default function LoginRoute() {
       console.warn('[login] 서버 로그인 실패', toAppError(error), error);
       showToast(ERROR_MESSAGES.loginFailed);
     } finally {
-      isSigningIn.current = false;
+      // 자동 로그인이 끝나도, 그사이 시작된 사람의 로그인 표시는 지우지 않는다
+      if (pendingSignIn.current === kind) {
+        pendingSignIn.current = 'none';
+      }
     }
   };
 
@@ -82,13 +89,16 @@ export default function LoginRoute() {
     if (!autoLoginUser || hasTriedDevAutoLogin) {
       return;
     }
-    handleDevUserPress(autoLoginUser);
+    cancelDevAutoLogin();
+    void runSignIn(() => signInAsDevUser(autoLoginUser.id), true);
   });
 
   return (
     <LoginScreen
       onGoogleSignInPress={handleGoogleSignInPress}
       onGoogleIdToken={handleGoogleIdToken}
+      // 웹: 구글 버튼을 누른 순간. 구글 창을 닫더라도 그 뒤에 자동 로그인이 끼어들지 않게 한다.
+      onGoogleSignInStart={cancelDevAutoLogin}
       withdrawNotice={hasWithdrawn ? '탈퇴했어요. 이용해 주셔서 고마워요' : null}
       devUsers={devUsers}
       onDevUserPress={handleDevUserPress}

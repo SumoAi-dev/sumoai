@@ -12,6 +12,13 @@ interface Session {
   user: AuthUser;
 }
 
+// 서버 로그인 결과. isCurrent 가 false 면 기다리는 사이 다른 로그인 · 로그아웃으로 바뀐 늦은 응답이라
+// 세션에 적용하지 않았다. 부른 쪽은 이때 화면을 옮기거나 실패 안내를 띄우지 않는다.
+export interface SignInResult {
+  isCurrent: boolean;
+  hasAgreedTerms: boolean;
+}
+
 interface AuthContextValue {
   // 약관 동의까지 끝나야 true. 이 값에 따라 _layout 이 로그인 전 · 후 화면 묶음을 바꾼다.
   isLoggedIn: boolean;
@@ -22,9 +29,9 @@ interface AuthContextValue {
   user: AuthUser | null;
   accessToken: string | null;
   // 구글 ID 토큰으로 서버 로그인. 이미 약관에 동의한 사람이면 바로 isLoggedIn 이 true 가 된다.
-  signInWithGoogle: (idToken: string) => Promise<{ hasAgreedTerms: boolean }>;
+  signInWithGoogle: (idToken: string) => Promise<SignInResult>;
   // 개발용 로그인: 구글 없이 고른 사용자(시드의 재영 · 민지 …)로 서버 로그인. 개발 중에만 쓴다.
-  signInAsDevUser: (userId: string) => Promise<{ hasAgreedTerms: boolean }>;
+  signInAsDevUser: (userId: string) => Promise<SignInResult>;
   // 서버 없이 들어가는 가짜 로그인. 폰(Expo Go)에서 구글 로그인을 붙이기 전까지 화면 확인용
   signInWithMock: () => void;
   completeSignUp: () => Promise<void>;
@@ -67,20 +74,30 @@ function AuthProvider({ children }: AuthProviderProps) {
   };
 
   // 서버 로그인 응답을 받는 공통 순서. 구글 로그인과 개발용 로그인이 같이 쓴다.
-  const signInWith = async (login: () => Promise<GoogleLoginResponse>) => {
+  // 기다리는 사이 다른 로그인 · 로그아웃이 시작됐으면 성공이든 실패든 isCurrent: false 로 조용히 끝낸다.
+  const signInWith = async (login: () => Promise<GoogleLoginResponse>): Promise<SignInResult> => {
     const generation = startNewSession();
-    const result = await login();
-    if (isCurrentSession(generation)) {
-      setSession({
-        accessToken: result.accessToken,
-        refreshToken: result.refreshToken,
-        user: result.user,
-      });
-      setIsMockSession(false);
-      setHasAgreedTerms(result.hasAgreedTerms);
-      setHasWithdrawn(false);
+    let result: GoogleLoginResponse;
+    try {
+      result = await login();
+    } catch (error) {
+      if (!isCurrentSession(generation)) {
+        return { isCurrent: false, hasAgreedTerms: false };
+      }
+      throw error;
     }
-    return { hasAgreedTerms: result.hasAgreedTerms };
+    if (!isCurrentSession(generation)) {
+      return { isCurrent: false, hasAgreedTerms: result.hasAgreedTerms };
+    }
+    setSession({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      user: result.user,
+    });
+    setIsMockSession(false);
+    setHasAgreedTerms(result.hasAgreedTerms);
+    setHasWithdrawn(false);
+    return { isCurrent: true, hasAgreedTerms: result.hasAgreedTerms };
   };
 
   const signInWithGoogle = (idToken: string) => signInWith(() => postGoogleLogin(idToken));
