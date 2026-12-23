@@ -2,7 +2,20 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from '../test/create-test-app.util.ts';
 
-// 개발용 로그인: 켜졌을 때만 경로가 있고, 고른 사용자로 토큰을 내준다.
+type TestUserRepository = ReturnType<typeof createTestApp>['userRepository'];
+
+// 시드 사용자처럼 providerUserId 가 seed- 로 시작하는 사용자를 만든다
+function createSeedUser(userRepository: TestUserRepository, index: number, nickname: string) {
+  return userRepository.create({
+    provider: 'google',
+    providerUserId: `seed-${index}`,
+    nickname,
+    email: null,
+    profileImageUrl: null,
+  });
+}
+
+// 개발용 로그인: 켜졌을 때만 경로가 있고, 시드 사용자로만 토큰을 내준다.
 describe('/auth 개발용 로그인', () => {
   it('꺼져 있으면 GET /auth/dev-users 와 POST /auth/dev-login 은 404', async () => {
     const { app } = createTestApp();
@@ -11,39 +24,35 @@ describe('/auth 개발용 로그인', () => {
     expect((await request(app).post('/auth/dev-login').send({ userId: '1' })).status).toBe(404);
   });
 
-  it('켜져 있으면 탈퇴하지 않은 사용자 목록을 돌려준다', async () => {
+  it('켜져 있으면 탈퇴하지 않은 시드 사용자만 목록으로 돌려준다', async () => {
     const { app, createLoggedInUser, userRepository } = createTestApp({ isDevLoginEnabled: true });
-    const { user } = await createLoggedInUser();
-    const withdrawn = await userRepository.create({
-      provider: 'google',
-      providerUserId: 'google-sub-2',
-      nickname: '민지',
-      email: null,
-      profileImageUrl: null,
-    });
+    // 진짜 구글 계정 (providerUserId 가 seed- 로 시작하지 않음)
+    await createLoggedInUser();
+    const jaeyoung = await createSeedUser(userRepository, 1, '재영');
+    const withdrawn = await createSeedUser(userRepository, 2, '민지');
     await userRepository.anonymize(withdrawn.id);
 
     const res = await request(app).get('/auth/dev-users');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      users: [{ id: String(user.id), nickname: '재영', providerUserId: 'google-sub-1' }],
+      users: [{ id: String(jaeyoung.id), nickname: '재영', providerUserId: 'seed-1' }],
     });
   });
 
-  it('켜져 있으면 고른 사용자로 로그인해 토큰을 받는다', async () => {
-    const { app, createLoggedInUser } = createTestApp({ isDevLoginEnabled: true });
-    const { user } = await createLoggedInUser();
+  it('켜져 있으면 고른 시드 사용자로 로그인해 토큰을 받는다', async () => {
+    const { app, userRepository } = createTestApp({ isDevLoginEnabled: true });
+    const jaeyoung = await createSeedUser(userRepository, 1, '재영');
 
     const res = await request(app)
       .post('/auth/dev-login')
-      .send({ userId: String(user.id) });
+      .send({ userId: String(jaeyoung.id) });
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       accessToken: expect.any(String),
       refreshToken: expect.any(String),
-      user: { id: String(user.id), nickname: '재영' },
+      user: { id: String(jaeyoung.id), nickname: '재영' },
       hasAgreedTerms: false,
     });
 
@@ -52,6 +61,18 @@ describe('/auth 개발용 로그인', () => {
       .get('/auth/me')
       .set('Authorization', `Bearer ${res.body.accessToken}`);
     expect(me.status).toBe(200);
+  });
+
+  it('시드 사용자가 아닌 진짜 계정으로는 로그인할 수 없다 (404 USER_NOT_FOUND)', async () => {
+    const { app, createLoggedInUser } = createTestApp({ isDevLoginEnabled: true });
+    const { user } = await createLoggedInUser();
+
+    const res = await request(app)
+      .post('/auth/dev-login')
+      .send({ userId: String(user.id) });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('USER_NOT_FOUND');
   });
 
   it('없는 사용자면 404 USER_NOT_FOUND', async () => {

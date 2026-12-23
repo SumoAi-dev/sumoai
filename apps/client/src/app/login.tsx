@@ -16,6 +16,11 @@ const DEV_AUTO_LOGIN_PROVIDER_USER_ID = process.env.EXPO_PUBLIC_DEV_AUTO_LOGIN ?
 // 컴포넌트 밖(앱이 켜져 있는 동안 유지되는 곳)에 기록한다.
 let hasTriedDevAutoLogin = false;
 
+// 사용자가 직접 로그인 방법을 고르면, 목록이 늦게 도착해도 자동 로그인이 끼어들지 않게 한다.
+function cancelDevAutoLogin() {
+  hasTriedDevAutoLogin = true;
+}
+
 export default function LoginRoute() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -52,15 +57,18 @@ export default function LoginRoute() {
   // 웹: 구글 로그인으로 받은 ID 토큰을 서버에 보낸다.
   // 구글 창을 사용자가 닫으면 이 함수가 불리지 않으므로 아무 문구도 뜨지 않는다.
   const handleGoogleIdToken = (idToken: string) => {
+    cancelDevAutoLogin();
     void runSignIn(() => signInWithGoogle(idToken));
   };
 
   const handleDevUserPress = (user: DevUser) => {
+    cancelDevAutoLogin();
     void runSignIn(() => signInAsDevUser(user.id));
   };
 
   // 폰(Expo Go): 구글 로그인을 붙이기 전까지 가짜 로그인으로 화면을 확인한다.
   const handleGoogleSignInPress = () => {
+    cancelDevAutoLogin();
     clearWithdrawNotice();
     signInWithMock();
     router.push('/terms-agree');
@@ -74,7 +82,6 @@ export default function LoginRoute() {
     if (!autoLoginUser || hasTriedDevAutoLogin) {
       return;
     }
-    hasTriedDevAutoLogin = true;
     handleDevUserPress(autoLoginUser);
   });
 

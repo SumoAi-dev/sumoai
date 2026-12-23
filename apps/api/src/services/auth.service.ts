@@ -23,6 +23,15 @@ import type {
 const GOOGLE_PROVIDER = 'google';
 // 개발용 로그인 목록에 보여 줄 최대 사용자 수
 const DEV_USER_LIST_LIMIT = 10;
+// 진짜 계정이 섞여 있어도 시드 사용자를 충분히 찾도록 목록은 넉넉히 읽은 뒤 거른다.
+const DEV_USER_SCAN_LIMIT = 100;
+// 개발용 로그인은 시드 사용자만 대상으로 한다. 시드의 providerUserId 는 seed-1, seed-2 … 이고,
+// 진짜 구글 계정은 숫자라서 이 접두사로 시작할 수 없다.
+const DEV_USER_PROVIDER_ID_PREFIX = 'seed-';
+
+function isDevUser(user: User): boolean {
+  return user.providerUserId?.startsWith(DEV_USER_PROVIDER_ID_PREFIX) ?? false;
+}
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type AuthTransactionRepositories = {
@@ -109,20 +118,24 @@ export class AuthService {
 
   // 개발용 로그인 목록. 서버에 DEV_LOGIN_ENABLED=true 일 때만 경로가 있다 (dev-auth.controller.ts).
   async listDevUsers(): Promise<DevUsersResponse> {
-    const users = await this.userRepository.findActiveUsers(DEV_USER_LIST_LIMIT);
+    const users = await this.userRepository.findActiveUsers(DEV_USER_SCAN_LIMIT);
     return {
-      users: users.map((user) => ({
-        id: String(user.id),
-        nickname: user.nickname ?? '',
-        providerUserId: user.providerUserId ?? '',
-      })),
+      users: users
+        .filter(isDevUser)
+        .slice(0, DEV_USER_LIST_LIMIT)
+        .map((user) => ({
+          id: String(user.id),
+          nickname: user.nickname ?? '',
+          providerUserId: user.providerUserId ?? '',
+        })),
     };
   }
 
   // 개발용 로그인: 구글 확인 없이 그 사용자로 토큰을 준다. 그 뒤(토큰 확인 · 리프레시 · 로그아웃)는 진짜와 같다.
+  // 시드 사용자가 아니면 없는 사용자와 똑같이 거절한다. 그래서 진짜 계정이 있는지조차 알 수 없다.
   async loginAsDevUser(userId: string): Promise<GoogleLoginResponse> {
     const user = await this.userRepository.findById(parseUserId(userId));
-    if (!user || user.deletedAt !== null) {
+    if (!user || user.deletedAt !== null || !isDevUser(user)) {
       throw userNotFound();
     }
     return this.issueLogin(user);
