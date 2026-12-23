@@ -4,9 +4,11 @@ import { theme } from '@/styles/theme';
 
 interface GoogleSignInButtonProps {
   onPress: () => void;
+  // 웹 버튼(GoogleSignInButton.web.tsx)과 props 를 맞춘다. 폰 구글 로그인은 개발 빌드 작업 때 붙인다.
+  onIdToken: (idToken: string) => void;
 }
 
-// 흰 바탕 + 테두리 + 가운데 구글 로고와 글자
+// 흰 바탕 + 테두리 + 가운데 구글 로고와 글자 (폰용. 웹은 GoogleSignInButton.web.tsx)
 function GoogleSignInButton({ onPress }: GoogleSignInButtonProps) {
   return (
     <Pressable

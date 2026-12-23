@@ -16,8 +16,12 @@ export default function MyInfoRoute() {
       myInfo={MY_INFO_MOCK}
       onEditProfilePress={() => router.push('/profile-edit')}
       onTermsPress={() => router.push('/terms')}
-      onLogout={signOut}
-      onWithdraw={withdraw}
+      onLogout={() => void signOut()}
+      onWithdraw={() => {
+        withdraw().catch((error: unknown) => {
+          console.warn('[my-info] 회원 탈퇴 실패', error);
+        });
+      }}
       onTabPress={(tab) => {
         if (tab === 'chat') {
           router.dismissTo('/rooms');
