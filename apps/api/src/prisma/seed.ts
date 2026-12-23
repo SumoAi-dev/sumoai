@@ -49,7 +49,7 @@ class Seeder {
   readonly #now = Date.now();
   // 사람이 보낸 메시지와 그 방의 다른 멤버. 신고를 만들 때 쓴다.
   readonly #reportables: {
-    message: { id: number; roomId: number; content: string | null };
+    message: { id: number; roomId: number; content: string | null; createdAt: Date };
     sender: User;
     others: User[];
   }[] = [];
@@ -109,6 +109,11 @@ class Seeder {
 
   #later(ms: number) {
     return new Date(this.#now + ms);
+  }
+
+  // from 부터 지금 사이의 무작위 시각
+  #between(from: Date) {
+    return faker.date.between({ from, to: this.#now });
   }
 
   // 한국 날짜로 며칠 뒤인지 (YYYY-MM-DD)
@@ -685,6 +690,7 @@ class Seeder {
           targetType: 'message' as const,
           targetId: message.id,
           content: message.content,
+          writtenAt: message.createdAt,
         })),
       // 같은 사람을 두 번 신고하지 않게 신고당하는 사람을 겹치지 않게 고른다
       ...faker.helpers
@@ -698,6 +704,7 @@ class Seeder {
           targetType: 'user' as const,
           targetId: sender.id,
           content: message.content,
+          writtenAt: message.createdAt,
         })),
       // AI 답변은 본인만 볼 수 있어서 본인이 신고한다
       ...faker.helpers.arrayElements(aiMessages, countPerType).map((message) => ({
@@ -706,18 +713,20 @@ class Seeder {
         targetType: 'ai_message' as const,
         targetId: message.id,
         content: message.content,
+        writtenAt: message.createdAt,
       })),
     ];
     await this.#orm.Report.createAll(
-      reports.map(({ content, ...report }) => {
-        const createdAt = this.#ago(faker.number.int({ min: 1, max: 72 }) * HOUR_MS);
+      reports.map(({ content, writtenAt, ...report }) => {
+        // 메시지가 쓰인 뒤에 신고하고, 신고한 뒤에 확인한다
+        const createdAt = this.#between(writtenAt);
         const isReviewed = faker.datatype.boolean({ probability: 1 / 3 });
         return {
           ...report,
           snapshot: { target: { id: report.targetId, content }, before: [], after: [] },
           status: isReviewed ? ('reviewed' as const) : ('open' as const),
           createdAt,
-          reviewedAt: isReviewed ? new Date(createdAt.getTime() + 30 * MINUTE_MS) : null,
+          reviewedAt: isReviewed ? this.#between(createdAt) : null,
         };
       }),
     );
