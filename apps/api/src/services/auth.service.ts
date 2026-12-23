@@ -3,6 +3,7 @@ import {
   getNicknameProblem,
   NICKNAME_MAX_LENGTH,
   type AuthTokens,
+  type DevUsersResponse,
   type GoogleLoginResponse,
   type MeResponse,
 } from '@sumo-ai/shared';
@@ -20,6 +21,15 @@ import type {
 } from '#repositories';
 
 const GOOGLE_PROVIDER = 'google';
+// 개발용 로그인 목록에 보여 줄 최대 사용자 수
+const DEV_USER_LIST_LIMIT = 10;
+// 개발용 로그인은 시드 사용자만 대상으로 한다. 시드의 providerUserId 는 seed-1, seed-2 … 이고,
+// 진짜 구글 계정은 숫자라서 이 접두사로 시작할 수 없다.
+const DEV_USER_PROVIDER_ID_PREFIX = 'seed-';
+
+function isDevUser(user: User): boolean {
+  return user.providerUserId?.startsWith(DEV_USER_PROVIDER_ID_PREFIX) ?? false;
+}
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type AuthTransactionRepositories = {
@@ -34,7 +44,10 @@ type AuthTransactionRepositories = {
 type Deps = {
   googleAuthProvider: Pick<GoogleAuthProvider, 'verifyIdToken'>;
   tokenProvider: TokenProvider;
-  userRepository: Pick<UserRepository, 'findById' | 'findByProvider' | 'create'>;
+  userRepository: Pick<
+    UserRepository,
+    'findById' | 'findByProvider' | 'create' | 'findActiveSeedUsers'
+  >;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revoke'>;
   userConsentRepository: Pick<UserConsentRepository, 'findAgreedByUserId'>;
   transactionRepository: TransactionRunner<AuthTransactionRepositories>;
@@ -98,23 +111,32 @@ export class AuthService {
   async loginWithGoogle(idToken: string): Promise<GoogleLoginResponse> {
     const identity = await this.googleAuthProvider.verifyIdToken(idToken);
     const user = await this.findOrCreateGoogleUser(identity);
+    return this.issueLogin(user);
+  }
 
-    // 사용자 줄을 잠그고, 그 사이 탈퇴하지 않았을 때만 토큰을 저장한다.
-    const tokens = await this.transactionRepository.run(
-      async ({ userRepository, refreshTokenRepository }) => {
-        const activeUser = await userRepository.lockActive(user.id);
-        return activeUser ? this.createTokens(refreshTokenRepository, activeUser.id) : null;
-      },
+  // 개발용 로그인 목록. 서버에 DEV_LOGIN_ENABLED=true 일 때만 경로가 있다 (dev-auth.controller.ts).
+  async listDevUsers(): Promise<DevUsersResponse> {
+    const users = await this.userRepository.findActiveSeedUsers(
+      DEV_USER_PROVIDER_ID_PREFIX,
+      DEV_USER_LIST_LIMIT,
     );
-    if (!tokens) {
+    return {
+      users: users.map((user) => ({
+        id: String(user.id),
+        nickname: user.nickname ?? '',
+        providerUserId: user.providerUserId ?? '',
+      })),
+    };
+  }
+
+  // 개발용 로그인: 구글 확인 없이 그 사용자로 토큰을 준다. 그 뒤(토큰 확인 · 리프레시 · 로그아웃)는 진짜와 같다.
+  // 시드 사용자가 아니면 없는 사용자와 똑같이 거절한다. 그래서 진짜 계정이 있는지조차 알 수 없다.
+  async loginAsDevUser(userId: string): Promise<GoogleLoginResponse> {
+    const user = await this.userRepository.findById(parseUserId(userId));
+    if (!user || user.deletedAt !== null || !isDevUser(user)) {
       throw userNotFound();
     }
-
-    return {
-      ...tokens,
-      user: toAuthUser(user),
-      hasAgreedTerms: await this.hasAgreedTerms(user.id),
-    };
+    return this.issueLogin(user);
   }
 
   // 리프레시 토큰으로 새 토큰을 받는다. 쓴 토큰은 폐기하고 새것을 준다(회전).
@@ -205,6 +227,25 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  // 사용자 줄을 잠그고, 그 사이 탈퇴하지 않았을 때만 토큰을 저장한다.
+  private async issueLogin(user: User): Promise<GoogleLoginResponse> {
+    const tokens = await this.transactionRepository.run(
+      async ({ userRepository, refreshTokenRepository }) => {
+        const activeUser = await userRepository.lockActive(user.id);
+        return activeUser ? this.createTokens(refreshTokenRepository, activeUser.id) : null;
+      },
+    );
+    if (!tokens) {
+      throw userNotFound();
+    }
+
+    return {
+      ...tokens,
+      user: toAuthUser(user),
+      hasAgreedTerms: await this.hasAgreedTerms(user.id),
+    };
   }
 
   // 필수 약관의 현재 버전에 모두 동의했는지

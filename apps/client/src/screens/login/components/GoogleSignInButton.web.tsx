@@ -14,12 +14,23 @@ const BUTTON_WIDTH = 320;
 
 type CredentialResponse = { credential?: string };
 
+// 구글 공식 버튼 모양 옵션. click_listener 는 사용자가 버튼을 누른 순간 (구글 창이 열리기 전) 불린다.
+type GoogleButtonOptions = {
+  theme: string;
+  size: string;
+  text: string;
+  shape: string;
+  width: number;
+  locale: string;
+  click_listener?: () => void;
+};
+
 type GoogleAccountsId = {
   initialize: (options: {
     client_id: string;
     callback: (response: CredentialResponse) => void;
   }) => void;
-  renderButton: (parent: HTMLElement, options: Record<string, string | number>) => void;
+  renderButton: (parent: HTMLElement, options: GoogleButtonOptions) => void;
 };
 
 declare global {
@@ -29,9 +40,11 @@ declare global {
 }
 
 interface GoogleSignInButtonProps {
-  // 폰 버튼(GoogleSignInButton.tsx)과 같은 props 를 받는다. 웹에서는 onIdToken 만 쓴다.
+  // 폰 버튼(GoogleSignInButton.tsx)과 같은 props 를 받는다. 웹에서는 onIdToken · onSignInStart 를 쓴다.
   onPress: () => void;
   onIdToken: (idToken: string) => void;
+  // 버튼을 누른 순간. 로그인을 마치기 전이라도 개발용 자동 로그인을 멈출 수 있게 알린다.
+  onSignInStart?: () => void;
 }
 
 // 스크립트는 화면이 여러 번 그려져도 한 번만 넣는다. 받기에 실패하면 비워서 다음에 다시 받게 한다.
@@ -59,21 +72,24 @@ function loadGoogleScript(): Promise<void> {
 
 interface GoogleButtonSlotProps {
   onIdToken: (idToken: string) => void;
+  onSignInStart?: () => void;
   onLoadFailed: () => void;
 }
 
 // 구글 공식 버튼을 그리는 자리. 한 번 그려질 때(마운트) 스크립트를 받아 버튼을 만든다.
 // 다시 시도할 때는 부모가 key 를 바꿔 이 자리를 새로 만들어서, 처음부터 다시 받게 한다.
-function GoogleButtonSlot({ onIdToken, onLoadFailed }: GoogleButtonSlotProps) {
+function GoogleButtonSlot({ onIdToken, onSignInStart, onLoadFailed }: GoogleButtonSlotProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 구글 콜백 · 실패 알림은 처음 한 번만 등록하므로, 바뀐 함수를 ref 로 따라간다.
   const onIdTokenRef = useRef(onIdToken);
+  const onSignInStartRef = useRef(onSignInStart);
   const onLoadFailedRef = useRef(onLoadFailed);
 
   useEffect(() => {
     onIdTokenRef.current = onIdToken;
+    onSignInStartRef.current = onSignInStart;
     onLoadFailedRef.current = onLoadFailed;
-  }, [onIdToken, onLoadFailed]);
+  }, [onIdToken, onSignInStart, onLoadFailed]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -108,6 +124,7 @@ function GoogleButtonSlot({ onIdToken, onLoadFailed }: GoogleButtonSlotProps) {
         shape: 'rectangular',
         width: BUTTON_WIDTH,
         locale: 'ko',
+        click_listener: () => onSignInStartRef.current?.(),
       });
     };
 
@@ -120,7 +137,7 @@ function GoogleButtonSlot({ onIdToken, onLoadFailed }: GoogleButtonSlotProps) {
   return <div ref={containerRef} />;
 }
 
-function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
+function GoogleSignInButton({ onIdToken, onSignInStart }: GoogleSignInButtonProps) {
   // 스크립트 받기에 실패했는지. 실패하면 안내와 「다시 시도」를 보여 준다.
   const [hasLoadFailed, setHasLoadFailed] = useState(false);
   // 「다시 시도」를 누를 때마다 1씩 올려 버튼 자리(key)를 새로 만든다.
@@ -152,6 +169,7 @@ function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
       <GoogleButtonSlot
         key={loadAttempt}
         onIdToken={onIdToken}
+        onSignInStart={onSignInStart}
         onLoadFailed={() => setHasLoadFailed(true)}
       />
     </View>

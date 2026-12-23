@@ -1,10 +1,11 @@
 import {
   REQUIRED_CONSENTS,
   type AgreeConsentsResponse,
+  type DevUsersResponse,
   type GoogleLoginResponse,
   type UpdateProfileResponse,
 } from '@sumo-ai/shared';
-import { apiRequest } from './client';
+import { apiGet, apiRequest } from './client';
 
 // 로그인 · 내 정보 API. 요청 함수는 React 없이 쓸 수 있게 둔다.
 
@@ -32,3 +33,9 @@ export const patchNickname = (accessToken: string, nickname: string) =>
 
 export const deleteMe = (accessToken: string) =>
   apiRequest<void>('/users/me', { method: 'DELETE', accessToken });
+
+// 개발용 로그인 (서버가 DEV_LOGIN_ENABLED=true 일 때만 있다. 꺼져 있으면 404)
+export const getDevUsers = () => apiGet<DevUsersResponse>('/auth/dev-users');
+
+export const postDevLogin = (userId: string) =>
+  apiRequest<GoogleLoginResponse>('/auth/dev-login', { method: 'POST', body: { userId } });

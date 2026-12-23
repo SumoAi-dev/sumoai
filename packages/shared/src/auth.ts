@@ -48,3 +48,22 @@ export type MeResponse = {
   user: AuthUser;
   hasAgreedTerms: boolean;
 };
+
+// 개발용 로그인. 서버에 DEV_LOGIN_ENABLED=true 일 때만 있다 (없으면 404).
+// GET /auth/dev-users: 개발용 로그인으로 고를 수 있는 사용자 (시드 데이터의 재영 · 민지 · 수환 · 지우 …)
+// 시드를 다시 넣으면 id 가 바뀌므로, 앱은 이 목록을 받아 id 를 쓴다.
+export type DevUser = {
+  id: string;
+  nickname: string;
+  // 시드 사용자를 이름 대신 고정된 값으로 고를 때 쓴다 (예: 'seed-1' = 재영)
+  providerUserId: string;
+};
+
+export type DevUsersResponse = {
+  users: DevUser[];
+};
+
+// POST /auth/dev-login → 응답은 구글 로그인(GoogleLoginResponse)과 같다
+export type DevLoginRequest = {
+  userId: string;
+};
