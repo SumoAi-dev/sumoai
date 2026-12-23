@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'95df4de94413e58bd14c9afaeb43342e38066478fe61c38f11bd87cf4b755179'>;
+  StorageHashBase<'89d5962140e6626d173c13d4305e8b386ecca4cd69abf92107e85fca55e08d13'>;
 export type ExecutionHash =
-  ExecutionHashBase<'300f1d656afd64c2089f8a3a84614d5e115ac2e569127a0900c94ae26f354461'>;
+  ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
 
@@ -274,10 +274,7 @@ type FieldTypeOverrides = {
   readonly public: {
     readonly models: {
       readonly AiMessage: {
-        readonly role: {
-          readonly output: 'user' | 'assistant';
-          readonly input: 'user' | 'assistant';
-        };
+        readonly role: { readonly output: 'user' | 'ai'; readonly input: 'user' | 'ai' };
       };
       readonly AiUsageLog: {
         readonly status: {
@@ -339,10 +336,7 @@ export type FieldInputTypes = FieldTypesFromDomain<
 type ColumnTypeOverrides = {
   readonly public: {
     readonly ai_messages: {
-      readonly role: {
-        readonly output: 'user' | 'assistant';
-        readonly input: 'user' | 'assistant';
-      };
+      readonly role: { readonly output: 'user' | 'ai'; readonly input: 'user' | 'ai' };
     };
     readonly ai_usage_logs: {
       readonly status: {
@@ -441,6 +435,16 @@ export namespace Models {
     confirmer: public_User;
     room: public_Room | null;
     readonly [RelationKeys]?: 'confirmer' | 'room';
+  };
+  export type public_DeviceToken = {
+    createdAt: FieldOutputTypes['public']['DeviceToken']['createdAt'];
+    id: FieldOutputTypes['public']['DeviceToken']['id'];
+    platform: FieldOutputTypes['public']['DeviceToken']['platform'];
+    token: FieldOutputTypes['public']['DeviceToken']['token'];
+    updatedAt: FieldOutputTypes['public']['DeviceToken']['updatedAt'];
+    userId: FieldOutputTypes['public']['DeviceToken']['userId'];
+    user: public_User;
+    readonly [RelationKeys]?: 'user';
   };
   export type public_Message = {
     clientMessageId: FieldOutputTypes['public']['Message']['clientMessageId'];
@@ -550,7 +554,9 @@ export namespace Models {
     aiUsageLogs: public_AiUsageLog[];
     confirmations: public_Confirmation[];
     consents: public_UserConsent[];
+    deviceTokens: public_DeviceToken[];
     messages: public_Message[];
+    notificationSetting: public_UserNotificationSetting | null;
     ownedRooms: public_Room[];
     refreshTokens: public_RefreshToken[];
     reports: public_Report[];
@@ -562,7 +568,9 @@ export namespace Models {
       | 'aiUsageLogs'
       | 'confirmations'
       | 'consents'
+      | 'deviceTokens'
       | 'messages'
+      | 'notificationSetting'
       | 'ownedRooms'
       | 'refreshTokens'
       | 'reports'
@@ -577,6 +585,15 @@ export namespace Models {
     type: FieldOutputTypes['public']['UserConsent']['type'];
     userId: FieldOutputTypes['public']['UserConsent']['userId'];
     version: FieldOutputTypes['public']['UserConsent']['version'];
+    user: public_User;
+    readonly [RelationKeys]?: 'user';
+  };
+  export type public_UserNotificationSetting = {
+    isAiEnabled: FieldOutputTypes['public']['UserNotificationSetting']['isAiEnabled'];
+    isMessageEnabled: FieldOutputTypes['public']['UserNotificationSetting']['isMessageEnabled'];
+    isVoteDeadlineEnabled: FieldOutputTypes['public']['UserNotificationSetting']['isVoteDeadlineEnabled'];
+    updatedAt: FieldOutputTypes['public']['UserNotificationSetting']['updatedAt'];
+    userId: FieldOutputTypes['public']['UserNotificationSetting']['userId'];
     user: public_User;
     readonly [RelationKeys]?: 'user';
   };
@@ -629,6 +646,7 @@ export declare const models: {
     AiMessage: Models.public_AiMessage;
     AiUsageLog: Models.public_AiUsageLog;
     Confirmation: Models.public_Confirmation;
+    DeviceToken: Models.public_DeviceToken;
     Message: Models.public_Message;
     RefreshToken: Models.public_RefreshToken;
     Report: Models.public_Report;
@@ -637,6 +655,7 @@ export declare const models: {
     RoomSummary: Models.public_RoomSummary;
     User: Models.public_User;
     UserConsent: Models.public_UserConsent;
+    UserNotificationSetting: Models.public_UserNotificationSetting;
     Vote: Models.public_Vote;
     VoteOption: Models.public_VoteOption;
     VoteResponse: Models.public_VoteResponse;
@@ -679,7 +698,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -783,7 +801,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1009,6 +1026,76 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly device_tokens: {
+              columns: {
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8number@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly platform: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly token: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8number@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['token'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'device_tokens_user_id_idx_6c952402';
+                  readonly prefix: 'device_tokens_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'device_tokens';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly messages: {
               columns: {
                 readonly client_message_id: {
@@ -1027,7 +1114,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1127,7 +1213,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1195,7 +1280,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1454,7 +1538,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1493,7 +1576,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1556,7 +1638,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1662,13 +1743,76 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly user_notification_settings: {
+              columns: {
+                readonly is_ai_enabled: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly is_message_enabled: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly is_vote_deadline_enabled: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8number@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['user_id'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'user_notification_settings';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly users: {
               columns: {
                 readonly created_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1723,7 +1867,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1807,7 +1950,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1916,7 +2058,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -2066,7 +2207,7 @@ type ContractBase = Omit<
           readonly valueSet: {
             readonly AiMessageRole: {
               readonly kind: 'valueSet';
-              readonly values: readonly ['user', 'assistant'];
+              readonly values: readonly ['user', 'ai'];
             };
             readonly AiUsageStatus: {
               readonly kind: 'valueSet';
@@ -2123,6 +2264,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'Confirmation';
     };
+    readonly device_tokens: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'DeviceToken';
+    };
     readonly messages: { readonly namespace: 'public' & NamespaceId; readonly model: 'Message' };
     readonly refresh_tokens: {
       readonly namespace: 'public' & NamespaceId;
@@ -2141,6 +2286,10 @@ type ContractBase = Omit<
     readonly user_consents: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'UserConsent';
+    };
+    readonly user_notification_settings: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'UserNotificationSetting';
     };
     readonly users: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
     readonly vote_options: {
@@ -2391,6 +2540,65 @@ type ContractBase = Omit<
                 readonly roomId: { readonly column: 'room_id' };
                 readonly startDate: { readonly column: 'start_date' };
                 readonly summaryVersion: { readonly column: 'summary_version' };
+              };
+            };
+          };
+          readonly DeviceToken: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
+              };
+              readonly platform: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly token: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'device_tokens';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly id: { readonly column: 'id' };
+                readonly platform: { readonly column: 'platform' };
+                readonly token: { readonly column: 'token' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly userId: { readonly column: 'user_id' };
               };
             };
           };
@@ -3043,6 +3251,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
+              readonly deviceTokens: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'DeviceToken';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly messages: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3052,6 +3271,18 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['senderId'];
+                };
+              };
+              readonly notificationSetting: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'UserNotificationSetting';
+                };
+                readonly cardinality: '1:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
                 };
               };
               readonly ownedRooms: {
@@ -3183,6 +3414,56 @@ type ContractBase = Omit<
                 readonly type: { readonly column: 'type' };
                 readonly userId: { readonly column: 'user_id' };
                 readonly version: { readonly column: 'version' };
+              };
+            };
+          };
+          readonly UserNotificationSetting: {
+            readonly fields: {
+              readonly isAiEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly isMessageEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly isVoteDeadlineEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'user_notification_settings';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly isAiEnabled: { readonly column: 'is_ai_enabled' };
+                readonly isMessageEnabled: { readonly column: 'is_message_enabled' };
+                readonly isVoteDeadlineEnabled: { readonly column: 'is_vote_deadline_enabled' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly userId: { readonly column: 'user_id' };
               };
             };
           };
@@ -3465,7 +3746,7 @@ type ContractBase = Omit<
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
               { readonly name: 'user'; readonly value: 'user' },
-              { readonly name: 'assistant'; readonly value: 'assistant' },
+              { readonly name: 'ai'; readonly value: 'ai' },
             ];
           };
           readonly AiUsageStatus: {
@@ -3532,7 +3813,7 @@ type ContractBase = Omit<
         readonly enumMemberTypes?: {
           readonly AiMessageRole: readonly [
             { readonly name: 'user'; readonly value: 'user' },
-            { readonly name: 'assistant'; readonly value: 'assistant' },
+            { readonly name: 'ai'; readonly value: 'ai' },
           ];
           readonly AiUsageStatus: readonly [
             { readonly name: 'success'; readonly value: 'success' },
@@ -3602,6 +3883,83 @@ type ContractBase = Omit<
     readonly mutations: {
       readonly defaults: readonly [
         {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'ai_messages';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'ai_usage_logs';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'device_tokens';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'device_tokens';
+            readonly field: 'updated_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'messages';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'refresh_tokens';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
           readonly onCreate: { readonly id: 'uuidv4'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'refresh_tokens';
@@ -3610,6 +3968,23 @@ type ContractBase = Omit<
           };
         },
         {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'reports';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -3622,6 +3997,23 @@ type ContractBase = Omit<
           };
         },
         {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'rooms';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -3634,6 +4026,40 @@ type ContractBase = Omit<
           };
         },
         {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'user_notification_settings';
+            readonly field: 'updated_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'users';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -3642,6 +4068,30 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'users';
             readonly field: 'updated_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'vote_responses';
+            readonly field: 'created_at';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'votes';
+            readonly field: 'created_at';
             readonly namespace: 'public';
           };
         },
