@@ -10,10 +10,14 @@ export function messagesAfterNewSummary(
   return messages.filter((message) => message.kind !== 'confirm');
 }
 
-export function reapplyDecisions(
-  lines: string[],
-  decisions: { chip: string; label: string }[],
-): string[] {
+export type Decision = { chip: string; label: string };
+
+// 같은 질문에 다시 답하면 예전 답을 새 답으로 바꾼다.
+export function withDecision(decisions: Decision[], decision: Decision): Decision[] {
+  return [...decisions.filter((current) => current.chip !== decision.chip), decision];
+}
+
+export function reapplyDecisions(lines: string[], decisions: Decision[]): string[] {
   return decisions.reduce(
     (next, decision) => linesWithDecision(next, decision.chip, decision.label),
     lines,

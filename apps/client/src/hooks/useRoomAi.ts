@@ -4,6 +4,7 @@ import {
   MIN_AUTO_ANALYZE_MESSAGES,
   aiChatWindowKey,
   countAnalyzableMessages,
+  keepAnalyzableMessages,
   toAiRequestMessages,
   type AiChatLogMessage,
   type AiSummaryTrigger,
@@ -21,6 +22,11 @@ type UseRoomAiParams = {
   onNewSummary?: (questionCount: number) => void;
 };
 
+// 'ㅋㅋ' 같은 잡담만 늘 때는 키가 그대로라 새 대화로 보지 않는다.
+export function analyzableWindowKey(messages: AiChatLogMessage[]): string {
+  return aiChatWindowKey(keepAnalyzableMessages(messages));
+}
+
 const EMPTY_SUMMARY: Summary = { status: 'idle', lines: [], questions: [] };
 
 // 방 하나의 정리본. 창을 열 때마다 다시 부르지 않고, 10개가 되거나 직접 요약할 때만 분석한다.
@@ -33,7 +39,7 @@ export function useRoomAi({
 }: UseRoomAiParams) {
   const requestMessages = toAiRequestMessages(chatLog);
   const analyzableCount = countAnalyzableMessages(requestMessages);
-  const windowKey = aiChatWindowKey(requestMessages);
+  const windowKey = analyzableWindowKey(requestMessages);
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [analyzedCount, setAnalyzedCount] = useState(0);
   const [analyzedKey, setAnalyzedKey] = useState('');

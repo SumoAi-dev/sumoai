@@ -12,6 +12,8 @@ import AiShareDialog from '@/components/ai/AiShareDialog';
 import {
   messagesAfterNewSummary,
   reapplyDecisions,
+  withDecision,
+  type Decision,
   shouldAnnounceSummary,
 } from '@/components/ai/aiRoomSummary';
 import { decideOpenItem, linesWithDecision } from '@/components/ai/decideOpenItem';
@@ -59,7 +61,7 @@ function AiRoomPanel({
   const [reportText, setReportText] = useState<string | null>(null);
   const nextId = useRef(0);
   const announcedQuestions = useRef<OpenItem[] | null>(null);
-  const decisions = useRef<{ chip: string; label: string }[]>([]);
+  const decisions = useRef<Decision[]>([]);
   const roomAi = useRoomAi({
     roomId: roomId ?? roomName,
     roomTitle: roomName || '채팅방',
@@ -177,7 +179,10 @@ function AiRoomPanel({
             const item = roomAi.summary.questions.find((question) => question.id === openItemId);
             const option = item?.options[optionIndex];
             if (item && option) {
-              decisions.current.push({ chip: item.chip, label: option.label });
+              decisions.current = withDecision(decisions.current, {
+                chip: item.chip,
+                label: option.label,
+              });
               roomAi.setSummary((current) => ({
                 ...current,
                 lines: linesWithDecision(current.lines, item.chip, option.label),
