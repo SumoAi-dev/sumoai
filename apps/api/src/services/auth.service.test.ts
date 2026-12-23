@@ -83,7 +83,7 @@ describe('AuthService 로그인', () => {
 
   it('필수 약관의 현재 버전에 모두 동의했으면 hasAgreedTerms 가 true', async () => {
     const { authService, userConsentRepository } = setup();
-    userConsentRepository.consentsByUserId.set(1n, [...REQUIRED_CONSENTS]);
+    userConsentRepository.consentsByUserId.set(1, [...REQUIRED_CONSENTS]);
 
     const result = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
@@ -93,7 +93,7 @@ describe('AuthService 로그인', () => {
   it('약관 버전이 예전 것이면 hasAgreedTerms 가 false', async () => {
     const { authService, userConsentRepository } = setup();
     userConsentRepository.consentsByUserId.set(
-      1n,
+      1,
       REQUIRED_CONSENTS.map((consent) => ({ ...consent, version: '2000-01-01' })),
     );
 
@@ -129,7 +129,7 @@ describe('AuthService 리프레시 · 로그아웃', () => {
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
     const expired = tokenProvider.issueRefreshToken(new Date(2000, 0, 1));
     await refreshTokenRepository.create({
-      userId: BigInt(login.user.id),
+      userId: Number(login.user.id),
       tokenHash: expired.tokenHash,
       expiresAt: expired.expiresAt,
     });
@@ -168,7 +168,7 @@ describe('AuthService 도난 감지', () => {
     const { authService, refreshTokenRepository } = setup();
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
     const otherUserToken = await refreshTokenRepository.create({
-      userId: 999n,
+      userId: 999,
       tokenHash: 'other-user-hash',
       expiresAt: new Date(Date.now() + 60_000),
     });

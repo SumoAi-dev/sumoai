@@ -41,6 +41,15 @@ describe('UserService 약관 동의', () => {
     expect(result).toEqual({ hasAgreedTerms: true });
   });
 
+  it('같은 약관에 다시 동의해도 에러 없이 true (중복 저장하지 않음)', async () => {
+    const { userService, userId } = await setup();
+
+    await userService.agreeConsents(userId, [...REQUIRED_CONSENTS]);
+    const again = await userService.agreeConsents(userId, [...REQUIRED_CONSENTS]);
+
+    expect(again).toEqual({ hasAgreedTerms: true });
+  });
+
   it('예전 버전의 약관이면 409 OUTDATED_TERMS', async () => {
     const { userService, userId } = await setup();
     const outdated = REQUIRED_CONSENTS.map((consent) => ({ ...consent, version: '2000-01-01' }));
@@ -70,18 +79,18 @@ describe('UserService 회원 탈퇴', () => {
   it('개인정보를 비우고 모든 리프레시 토큰을 폐기한다', async () => {
     const { userService, userRepository, refreshTokenRepository, userId } = await setup();
     const token = await refreshTokenRepository.create({
-      userId: BigInt(userId),
+      userId: Number(userId),
       tokenHash: 'hash-1',
       expiresAt: new Date(Date.now() + 60_000),
     });
 
     await userService.withdraw(userId);
 
-    const user = await userRepository.findById(BigInt(userId));
+    const user = await userRepository.findById(Number(userId));
     expect(user).toMatchObject({
-      nickname: '탈퇴한 사용자',
+      nickname: null,
       email: null,
-      providerUserId: `deleted-${userId}`,
+      providerUserId: null,
     });
     expect(user?.deletedAt).toBeInstanceOf(Date);
     expect(token.revokedAt).toBeInstanceOf(Date);

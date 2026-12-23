@@ -3,7 +3,7 @@ import type { Db } from '#providers';
 // refresh_tokens 테이블의 한 줄. 원본 토큰은 저장하지 않고 sha256 해시만 저장한다.
 export type RefreshTokenRecord = {
   id: string;
-  userId: bigint;
+  userId: number;
   tokenHash: string;
   expiresAt: Date;
   // 폐기(사용 · 로그아웃 · 도난 감지)된 시각. 지우지 않고 남겨 두어야 다시 쓰인 것을 알아챌 수 있다.
@@ -56,7 +56,7 @@ export class RefreshTokenRepository {
   }
 
   // 도난이 의심될 때 이 사용자의 살아 있는 토큰을 모두 폐기한다 (모든 기기 로그아웃)
-  async revokeAllForUser(userId: bigint, now = new Date()): Promise<void> {
+  async revokeAllForUser(userId: number, now = new Date()): Promise<void> {
     await this.db.orm.public.RefreshToken.where({ userId })
       .where((token) => token.revokedAt.isNull())
       .updateAll({ revokedAt: now });

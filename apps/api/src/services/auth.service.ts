@@ -117,19 +117,19 @@ export class AuthService {
   }
 
   // 필수 약관의 현재 버전에 모두 동의했는지
-  private async hasAgreedTerms(userId: bigint): Promise<boolean> {
+  private async hasAgreedTerms(userId: number): Promise<boolean> {
     const agreed = await this.userConsentRepository.findAgreedByUserId(userId);
     return hasAgreedRequiredConsents(agreed);
   }
 
-  private async revokeAllBecauseOfReuse(userId: bigint): Promise<void> {
+  private async revokeAllBecauseOfReuse(userId: number): Promise<void> {
     console.warn(
       `[auth] 폐기된 리프레시 토큰이 다시 쓰였다. user=${userId} 의 토큰을 모두 폐기한다.`,
     );
     await this.refreshTokenRepository.revokeAllForUser(userId);
   }
 
-  private async issueTokens(userId: bigint): Promise<AuthTokens> {
+  private async issueTokens(userId: number): Promise<AuthTokens> {
     const accessToken = await this.tokenProvider.signAccessToken(userId.toString());
     const refreshToken = this.tokenProvider.issueRefreshToken();
 
