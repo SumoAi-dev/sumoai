@@ -3,6 +3,7 @@ import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import {
   MemoryRefreshTokenRepository,
+  MemoryTransactionRepository,
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from '../test/memory-auth-repositories.util.ts';
@@ -14,8 +15,11 @@ async function setup() {
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userService = new UserService({
     userRepository,
-    userConsentRepository,
-    refreshTokenRepository,
+    transactionRepository: new MemoryTransactionRepository({
+      userRepository,
+      refreshTokenRepository,
+      userConsentRepository,
+    }),
   });
   const user = await userRepository.create({
     provider: 'google',

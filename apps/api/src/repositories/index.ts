@@ -4,5 +4,10 @@ export {
   type CreateRefreshTokenInput,
   type RefreshTokenRecord,
 } from './refresh-token.repository.ts';
+export {
+  TransactionRepository,
+  type TransactionRepositories,
+  type TransactionRunner,
+} from './transaction.repository.ts';
 export { UserConsentRepository, type AgreedConsent } from './user-consent.repository.ts';
 export { UserRepository, type CreateUserInput, type User } from './user.repository.ts';

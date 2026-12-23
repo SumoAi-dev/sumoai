@@ -1,4 +1,4 @@
-import type { Db } from '#providers';
+import type { DbQuery } from '#providers';
 
 // refresh_tokens 테이블의 한 줄. 원본 토큰은 저장하지 않고 sha256 해시만 저장한다.
 export type RefreshTokenRecord = {
@@ -16,7 +16,7 @@ export type CreateRefreshTokenInput = Pick<
   'userId' | 'tokenHash' | 'expiresAt'
 >;
 
-type Deps = { db: Db };
+type Deps = { db: DbQuery };
 
 function toRecord(row: RefreshTokenRecord): RefreshTokenRecord {
   return {
@@ -30,7 +30,7 @@ function toRecord(row: RefreshTokenRecord): RefreshTokenRecord {
 }
 
 export class RefreshTokenRepository {
-  private readonly db: Db;
+  private readonly db: DbQuery;
 
   constructor({ db }: Deps) {
     this.db = db;

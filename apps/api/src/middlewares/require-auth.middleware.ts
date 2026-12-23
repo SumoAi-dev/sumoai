@@ -2,7 +2,8 @@ import type { RequestHandler, Response } from 'express';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import type { TokenProvider } from '#providers';
 
-const BEARER_PREFIX = 'Bearer ';
+// "Bearer <토큰>". 인증 방식 이름(Bearer)은 대소문자를 가리지 않는다 (RFC 9110). 토큰은 그대로 쓴다.
+const BEARER_HEADER_PATTERN = /^bearer\s+(\S+)$/i;
 
 type Deps = { tokenProvider: TokenProvider };
 
@@ -10,12 +11,12 @@ type Deps = { tokenProvider: TokenProvider };
 // Authorization: Bearer <액세스 토큰> 을 확인하고, 통과하면 res.locals.userId 에 사용자 id 를 넣는다.
 export function createRequireAuth({ tokenProvider }: Deps): RequestHandler {
   return async (req, res, next) => {
-    const header = req.headers.authorization;
-    if (!header?.startsWith(BEARER_PREFIX)) {
+    const token = BEARER_HEADER_PATTERN.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) {
       throw new HttpError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
     }
 
-    res.locals.userId = await tokenProvider.verifyAccessToken(header.slice(BEARER_PREFIX.length));
+    res.locals.userId = await tokenProvider.verifyAccessToken(token);
     next();
   };
 }

@@ -37,9 +37,15 @@ export class MemoryUserRepository {
     return user;
   }
 
+  // 메모리에서는 잠글 것이 없다. 탈퇴하지 않은 사용자만 돌려준다.
+  async lockActive(id: number): Promise<User | null> {
+    const user = this.users.get(id);
+    return user && user.deletedAt === null ? user : null;
+  }
+
   async updateNickname(id: number, nickname: string): Promise<User | null> {
     const user = this.users.get(id);
-    if (!user) {
+    if (!user || user.deletedAt !== null) {
       return null;
     }
     user.nickname = nickname;
@@ -110,5 +116,22 @@ export class MemoryUserConsentRepository {
         !saved.some((item) => item.type === consent.type && item.version === consent.version),
     );
     this.consentsByUserId.set(userId, [...saved, ...added]);
+  }
+}
+
+// 진짜 TransactionRepository 처럼 work 에 저장소 묶음을 넘긴다. 메모리라 되돌리기(롤백)는 하지 않는다.
+export class MemoryTransactionRepository {
+  constructor(
+    private readonly repositories: {
+      userRepository: MemoryUserRepository;
+      refreshTokenRepository: MemoryRefreshTokenRepository;
+      userConsentRepository: MemoryUserConsentRepository;
+    },
+  ) {}
+
+  run<T>(
+    work: (repositories: MemoryTransactionRepository['repositories']) => Promise<T>,
+  ): Promise<T> {
+    return work(this.repositories);
   }
 }

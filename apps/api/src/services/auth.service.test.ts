@@ -5,6 +5,7 @@ import { HttpError } from '#common/errors/http-error.util.ts';
 import { TokenProvider, type GoogleIdentity } from '#providers';
 import {
   MemoryRefreshTokenRepository,
+  MemoryTransactionRepository,
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from '../test/memory-auth-repositories.util.ts';
@@ -40,8 +41,19 @@ function setup() {
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    transactionRepository: new MemoryTransactionRepository({
+      userRepository,
+      refreshTokenRepository,
+      userConsentRepository,
+    }),
   });
-  return { authService, tokenProvider, refreshTokenRepository, userConsentRepository };
+  return {
+    authService,
+    tokenProvider,
+    userRepository,
+    refreshTokenRepository,
+    userConsentRepository,
+  };
 }
 
 async function expectHttpError(promise: Promise<unknown>, code: string) {
@@ -142,6 +154,31 @@ describe('AuthService 리프레시 · 로그아웃', () => {
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
     await authService.logout(login.refreshToken);
+
+    await expectHttpError(authService.refresh(login.refreshToken), 'INVALID_REFRESH_TOKEN');
+  });
+});
+
+describe('AuthService 동시 요청', () => {
+  it('첫 로그인 가입이 동시에 겹쳐 중복 오류가 나도, 먼저 가입된 사용자로 로그인한다', async () => {
+    const { authService, userRepository } = setup();
+    // 다른 요청이 먼저 가입시킨 뒤 내 가입은 중복 오류로 실패하는 상황을 흉내 낸다
+    const originalCreate = userRepository.create.bind(userRepository);
+    userRepository.create = async (input) => {
+      await originalCreate(input);
+      throw new Error('duplicate key value violates unique constraint');
+    };
+
+    const result = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+
+    expect(result.user.id).toBe('1');
+    expect(userRepository.users.size).toBe(1);
+  });
+
+  it('탈퇴한 사용자의 리프레시 토큰으로는 새 토큰을 받을 수 없다', async () => {
+    const { authService, userRepository } = setup();
+    const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+    await userRepository.anonymize(Number(login.user.id));
 
     await expectHttpError(authService.refresh(login.refreshToken), 'INVALID_REFRESH_TOKEN');
   });

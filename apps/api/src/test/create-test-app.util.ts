@@ -6,6 +6,7 @@ import { GoogleAuthProvider, TokenProvider } from '#providers';
 import { AuthService, UserService } from '#services';
 import {
   MemoryRefreshTokenRepository,
+  MemoryTransactionRepository,
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from './memory-auth-repositories.util.ts';
@@ -17,6 +18,11 @@ export function createTestApp() {
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
+  const transactionRepository = new MemoryTransactionRepository({
+    userRepository,
+    refreshTokenRepository,
+    userConsentRepository,
+  });
   const requireAuth = createRequireAuth({ tokenProvider });
 
   const authService = new AuthService({
@@ -25,12 +31,9 @@ export function createTestApp() {
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    transactionRepository,
   });
-  const userService = new UserService({
-    userRepository,
-    userConsentRepository,
-    refreshTokenRepository,
-  });
+  const userService = new UserService({ userRepository, transactionRepository });
 
   const controller = new Controller({
     healthController: new HealthController(),

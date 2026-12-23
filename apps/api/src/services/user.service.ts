@@ -10,16 +10,22 @@ import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
 import type {
   RefreshTokenRepository,
-  User,
+  TransactionRunner,
   UserConsentRepository,
   UserRepository,
 } from '#repositories';
 
+// 트랜잭션 안에서 쓰는 저장소 메서드
+type UserTransactionRepositories = {
+  userRepository: Pick<UserRepository, 'lockActive' | 'anonymize'>;
+  refreshTokenRepository: Pick<RefreshTokenRepository, 'revokeAllForUser'>;
+  userConsentRepository: Pick<UserConsentRepository, 'createAgreed' | 'findAgreedByUserId'>;
+};
+
 // 테스트에서 메모리 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  userRepository: Pick<UserRepository, 'findById' | 'updateNickname' | 'anonymize'>;
-  userConsentRepository: Pick<UserConsentRepository, 'findAgreedByUserId' | 'createAgreed'>;
-  refreshTokenRepository: Pick<RefreshTokenRepository, 'revokeAllForUser'>;
+  userRepository: Pick<UserRepository, 'updateNickname'>;
+  transactionRepository: TransactionRunner<UserTransactionRepositories>;
 };
 
 function userNotFound() {
@@ -29,21 +35,20 @@ function userNotFound() {
 // 내 정보: 약관 동의 저장 · 닉네임 수정 · 회원 탈퇴
 export class UserService {
   private readonly userRepository: Deps['userRepository'];
-  private readonly userConsentRepository: Deps['userConsentRepository'];
-  private readonly refreshTokenRepository: Deps['refreshTokenRepository'];
+  private readonly transactionRepository: Deps['transactionRepository'];
 
-  constructor({ userRepository, userConsentRepository, refreshTokenRepository }: Deps) {
+  constructor({ userRepository, transactionRepository }: Deps) {
     this.userRepository = userRepository;
-    this.userConsentRepository = userConsentRepository;
-    this.refreshTokenRepository = refreshTokenRepository;
+    this.transactionRepository = transactionRepository;
   }
 
   // 약관 동의 저장. 앱이 보여 준 약관이 지금 버전과 같아야 하고, 필수 약관이 모두 있어야 한다.
+  // 사용자 줄을 잠근 트랜잭션에서 저장해서, 같은 사용자의 동의가 동시에 와도 하나씩 처리된다.
   async agreeConsents(
     userId: string,
     consents: AgreeConsentsRequest['consents'],
   ): Promise<AgreeConsentsResponse> {
-    const user = await this.findActiveUser(userId);
+    const id = parseUserId(userId);
 
     const isOutdated = consents.some(
       (consent) =>
@@ -61,15 +66,26 @@ export class UserService {
       throw new HttpError(400, 'VALIDATION_ERROR', '필수 약관에 모두 동의해야 합니다.');
     }
 
-    await this.userConsentRepository.createAgreed(user.id, consents);
-
-    const agreed = await this.userConsentRepository.findAgreedByUserId(user.id);
-    return { hasAgreedTerms: hasAgreedRequiredConsents(agreed) };
+    const result = await this.transactionRepository.run(
+      async ({ userRepository, userConsentRepository }) => {
+        const user = await userRepository.lockActive(id);
+        if (!user) {
+          return null;
+        }
+        await userConsentRepository.createAgreed(user.id, consents);
+        const agreed = await userConsentRepository.findAgreedByUserId(user.id);
+        return { hasAgreedTerms: hasAgreedRequiredConsents(agreed) };
+      },
+    );
+    if (!result) {
+      throw userNotFound();
+    }
+    return result;
   }
 
+  // 탈퇴하지 않은 사용자만 바꾼다 (탈퇴와 겹쳐도 지운 닉네임이 되살아나지 않는다).
   async updateNickname(userId: string, nickname: string): Promise<UpdateProfileResponse> {
-    const user = await this.findActiveUser(userId);
-    const updated = await this.userRepository.updateNickname(user.id, nickname);
+    const updated = await this.userRepository.updateNickname(parseUserId(userId), nickname);
     if (!updated) {
       throw userNotFound();
     }
@@ -77,18 +93,24 @@ export class UserService {
   }
 
   // 회원 탈퇴: 개인정보를 비우고, 모든 기기의 리프레시 토큰을 폐기한다.
+  // 둘을 한 트랜잭션으로 묶어서, 하나라도 실패하면 둘 다 되돌린다 (다시 시도하면 처음부터 다시 탈퇴한다).
+  // 사용자 줄을 잠그므로, 탈퇴 도중 로그인 · 리프레시가 와도 탈퇴가 끝난 뒤 처리되어 새 토큰이 생기지 않는다.
   // 이미 받은 액세스 토큰은 1시간 안에 만료되고, 그동안의 /auth/me 는 404 가 된다.
   async withdraw(userId: string): Promise<void> {
-    const user = await this.findActiveUser(userId);
-    await this.userRepository.anonymize(user.id);
-    await this.refreshTokenRepository.revokeAllForUser(user.id);
-  }
-
-  private async findActiveUser(userId: string): Promise<User> {
-    const user = await this.userRepository.findById(parseUserId(userId));
-    if (!user || user.deletedAt !== null) {
+    const id = parseUserId(userId);
+    const isWithdrawn = await this.transactionRepository.run(
+      async ({ userRepository, refreshTokenRepository }) => {
+        const user = await userRepository.lockActive(id);
+        if (!user) {
+          return false;
+        }
+        await userRepository.anonymize(user.id);
+        await refreshTokenRepository.revokeAllForUser(user.id);
+        return true;
+      },
+    );
+    if (!isWithdrawn) {
       throw userNotFound();
     }
-    return user;
   }
 }

@@ -20,6 +20,25 @@ describe('/auth', () => {
     expect(res.body.error.code).toBe('UNAUTHORIZED');
   });
 
+  it('망가진 JSON 을 보내면 500 이 아니라 400 VALIDATION_ERROR', async () => {
+    const res = await request(createTestApp().app)
+      .post('/auth/google')
+      .set('Content-Type', 'application/json')
+      .send('{');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('Authorization 의 bearer 는 대소문자를 가리지 않는다', async () => {
+    const { app, createLoggedInUser } = createTestApp();
+    const { accessToken } = await createLoggedInUser();
+
+    const res = await request(app).get('/auth/me').set('Authorization', `bearer ${accessToken}`);
+
+    expect(res.status).toBe(200);
+  });
+
   it('GET /auth/me 에 위조한 토큰을 보내면 401', async () => {
     const res = await request(createTestApp().app)
       .get('/auth/me')

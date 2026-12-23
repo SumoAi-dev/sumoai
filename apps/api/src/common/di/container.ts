@@ -12,7 +12,12 @@ import { env } from '#common/config/env.ts';
 import { AuthController, Controller, HealthController, UserController } from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
-import { RefreshTokenRepository, UserConsentRepository, UserRepository } from '#repositories';
+import {
+  RefreshTokenRepository,
+  TransactionRepository,
+  UserConsentRepository,
+  UserRepository,
+} from '#repositories';
 import { AuthService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { Db } from '#providers';
@@ -30,6 +35,7 @@ export interface Cradle {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  transactionRepository: TransactionRepository;
 
   // services
   authService: AuthService;
@@ -76,6 +82,10 @@ export const createContainer = () => {
     }),
 
     userConsentRepository: asClass(UserConsentRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    transactionRepository: asClass(TransactionRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
 
