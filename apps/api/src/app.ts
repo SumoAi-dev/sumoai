@@ -3,7 +3,8 @@ import express from 'express';
 import type { Cradle } from '#common/di/container.ts';
 import { errorHandler } from '#middlewares';
 
-export function createApp({ env, controller }: Cradle) {
+// 테스트에서 필요한 것만 넘길 수 있게 env · controller 만 받는다.
+export function createApp({ env, controller }: Pick<Cradle, 'env' | 'controller'>) {
   const app = express();
 
   app.use(cors({ origin: env.webOrigin, credentials: true }));

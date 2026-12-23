@@ -1,11 +1,13 @@
-// 임시: ERD 가 정해지기 전까지 메모리에 저장한다. 서버를 다시 켜면 사라진다 (모두 다시 로그인).
-// ERD 가 나오면 이 파일만 Prisma(db) 를 쓰도록 바꾼다. 메서드 이름 · 모양은 그대로 둔다.
-// DB 에 꼭 필요한 것: tokenHash 는 중복 불가(unique), userId 는 User 를 가리킴
+import type { Db } from '#providers';
+
+// refresh_tokens 테이블의 한 줄. 원본 토큰은 저장하지 않고 sha256 해시만 저장한다.
 export type RefreshTokenRecord = {
-  userId: string;
-  // 원본 토큰은 저장하지 않는다. sha256 해시만 저장한다.
+  id: string;
+  userId: bigint;
   tokenHash: string;
   expiresAt: Date;
+  // 폐기(사용 · 로그아웃 · 도난 감지)된 시각. 지우지 않고 남겨 두어야 다시 쓰인 것을 알아챌 수 있다.
+  revokedAt: Date | null;
   createdAt: Date;
 };
 
@@ -14,21 +16,49 @@ export type CreateRefreshTokenInput = Pick<
   'userId' | 'tokenHash' | 'expiresAt'
 >;
 
+type Deps = { db: Db };
+
+function toRecord(row: RefreshTokenRecord): RefreshTokenRecord {
+  return {
+    id: row.id,
+    userId: row.userId,
+    tokenHash: row.tokenHash,
+    expiresAt: row.expiresAt,
+    revokedAt: row.revokedAt,
+    createdAt: row.createdAt,
+  };
+}
+
 export class RefreshTokenRepository {
-  private readonly recordsByHash = new Map<string, RefreshTokenRecord>();
+  private readonly db: Db;
+
+  constructor({ db }: Deps) {
+    this.db = db;
+  }
 
   async create(input: CreateRefreshTokenInput): Promise<RefreshTokenRecord> {
-    const record: RefreshTokenRecord = { ...input, createdAt: new Date() };
-    this.recordsByHash.set(record.tokenHash, record);
-    return record;
+    const row = await this.db.orm.public.RefreshToken.create(input);
+    return toRecord(row);
   }
 
   async findByTokenHash(tokenHash: string): Promise<RefreshTokenRecord | null> {
-    return this.recordsByHash.get(tokenHash) ?? null;
+    const row = await this.db.orm.public.RefreshToken.where({ tokenHash }).first();
+    return row ? toRecord(row) : null;
   }
 
-  // 없는 값을 지워도 에러를 내지 않는다 (로그아웃을 두 번 눌러도 괜찮게).
-  async deleteByTokenHash(tokenHash: string): Promise<void> {
-    this.recordsByHash.delete(tokenHash);
+  // 아직 폐기되지 않은 토큰이면 폐기하고 true. 이미 폐기됐거나 없으면 false.
+  // 조건(revoked_at IS NULL)과 변경을 한 번에 하므로, 같은 토큰으로 동시에 두 번 와도 한쪽만 true 다.
+  async revoke(tokenHash: string, now = new Date()): Promise<boolean> {
+    const count = await this.db.orm.public.RefreshToken.where({ tokenHash })
+      .where((token) => token.revokedAt.isNull())
+      .updateAndCount({ revokedAt: now });
+    return count > 0;
+  }
+
+  // 도난이 의심될 때 이 사용자의 살아 있는 토큰을 모두 폐기한다 (모든 기기 로그아웃)
+  async revokeAllForUser(userId: bigint, now = new Date()): Promise<void> {
+    await this.db.orm.public.RefreshToken.where({ userId })
+      .where((token) => token.revokedAt.isNull())
+      .updateAll({ revokedAt: now });
   }
 }

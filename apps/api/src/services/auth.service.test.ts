@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { env } from '#common/config/env.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { TokenProvider, type GoogleIdentity } from '#providers';
-import { RefreshTokenRepository, UserRepository } from '#repositories';
+import {
+  MemoryRefreshTokenRepository,
+  MemoryUserConsentRepository,
+  MemoryUserRepository,
+} from '../test/memory-auth-repositories.util.ts';
 import { AuthService } from './auth.service.ts';
 
 const GOOD_ID_TOKEN = 'good-google-id-token';
@@ -26,14 +31,17 @@ const fakeGoogleAuthProvider = {
 
 function setup() {
   const tokenProvider = new TokenProvider({ env });
-  const refreshTokenRepository = new RefreshTokenRepository();
+  const userRepository = new MemoryUserRepository();
+  const refreshTokenRepository = new MemoryRefreshTokenRepository();
+  const userConsentRepository = new MemoryUserConsentRepository();
   const authService = new AuthService({
     googleAuthProvider: fakeGoogleAuthProvider,
     tokenProvider,
-    userRepository: new UserRepository(),
+    userRepository,
     refreshTokenRepository,
+    userConsentRepository,
   });
-  return { authService, tokenProvider, refreshTokenRepository };
+  return { authService, tokenProvider, refreshTokenRepository, userConsentRepository };
 }
 
 async function expectHttpError(promise: Promise<unknown>, code: string) {
@@ -41,16 +49,21 @@ async function expectHttpError(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
 }
 
-describe('AuthService', () => {
+describe('AuthService 로그인', () => {
   it('처음 로그인하면 가입하고, 액세스 토큰으로 사용자 id 를 확인할 수 있다', async () => {
     const { authService, tokenProvider } = setup();
 
     const result = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
-    expect(result.user).toMatchObject({ email: identity.email, nickname: '재영' });
+    expect(result.user).toEqual({
+      id: '1',
+      email: identity.email,
+      nickname: '재영',
+      photoUrl: null,
+    });
     expect(result.hasAgreedTerms).toBe(false);
     expect(result.accessTokenExpiresIn).toBe(env.accessTokenTtlSeconds);
-    await expect(tokenProvider.verifyAccessToken(result.accessToken)).resolves.toBe(result.user.id);
+    await expect(tokenProvider.verifyAccessToken(result.accessToken)).resolves.toBe('1');
   });
 
   it('같은 구글 계정으로 다시 로그인하면 같은 사용자다', async () => {
@@ -68,15 +81,47 @@ describe('AuthService', () => {
     await expectHttpError(authService.loginWithGoogle('bad-token'), 'INVALID_GOOGLE_TOKEN');
   });
 
-  it('리프레시 토큰으로 새 토큰을 받으면, 쓴 리프레시 토큰은 다시 쓸 수 없다', async () => {
-    const { authService } = setup();
+  it('필수 약관의 현재 버전에 모두 동의했으면 hasAgreedTerms 가 true', async () => {
+    const { authService, userConsentRepository } = setup();
+    userConsentRepository.consentsByUserId.set(1n, [...REQUIRED_CONSENTS]);
+
+    const result = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+
+    expect(result.hasAgreedTerms).toBe(true);
+  });
+
+  it('약관 버전이 예전 것이면 hasAgreedTerms 가 false', async () => {
+    const { authService, userConsentRepository } = setup();
+    userConsentRepository.consentsByUserId.set(
+      1n,
+      REQUIRED_CONSENTS.map((consent) => ({ ...consent, version: '2000-01-01' })),
+    );
+
+    const result = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+
+    expect(result.hasAgreedTerms).toBe(false);
+  });
+});
+
+describe('AuthService 리프레시 · 로그아웃', () => {
+  it('리프레시하면 새 토큰을 주고, 쓴 토큰은 폐기한다', async () => {
+    const { authService, tokenProvider, refreshTokenRepository } = setup();
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
     const refreshed = await authService.refresh(login.refreshToken);
 
     expect(refreshed.refreshToken).not.toBe(login.refreshToken);
-    await expectHttpError(authService.refresh(login.refreshToken), 'INVALID_REFRESH_TOKEN');
+    const used = await refreshTokenRepository.findByTokenHash(
+      tokenProvider.hashRefreshToken(login.refreshToken),
+    );
+    expect(used?.revokedAt).toBeInstanceOf(Date);
     await expect(authService.refresh(refreshed.refreshToken)).resolves.toBeDefined();
+  });
+
+  it('없는 리프레시 토큰은 쓸 수 없다', async () => {
+    const { authService } = setup();
+
+    await expectHttpError(authService.refresh('unknown'), 'INVALID_REFRESH_TOKEN');
   });
 
   it('만료된 리프레시 토큰은 쓸 수 없다', async () => {
@@ -84,7 +129,7 @@ describe('AuthService', () => {
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
     const expired = tokenProvider.issueRefreshToken(new Date(2000, 0, 1));
     await refreshTokenRepository.create({
-      userId: login.user.id,
+      userId: BigInt(login.user.id),
       tokenHash: expired.tokenHash,
       expiresAt: expired.expiresAt,
     });
@@ -92,7 +137,7 @@ describe('AuthService', () => {
     await expectHttpError(authService.refresh(expired.token), 'INVALID_REFRESH_TOKEN');
   });
 
-  it('로그아웃하면 리프레시 토큰을 쓸 수 없다', async () => {
+  it('로그아웃하면 그 리프레시 토큰은 쓸 수 없다', async () => {
     const { authService } = setup();
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
@@ -100,8 +145,43 @@ describe('AuthService', () => {
 
     await expectHttpError(authService.refresh(login.refreshToken), 'INVALID_REFRESH_TOKEN');
   });
+});
 
-  it('getMe 는 로그인한 사용자 정보를 돌려준다', async () => {
+describe('AuthService 도난 감지', () => {
+  it('폐기된 리프레시 토큰이 다시 오면, 그 사용자의 토큰을 모두 폐기한다', async () => {
+    const { authService } = setup();
+    // 재영의 폰에서 토큰 A 를 복사해 간 상황
+    const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+    const stolenToken = login.refreshToken;
+
+    // 해커가 먼저 A 로 새 토큰 B 를 받는다
+    const attacker = await authService.refresh(stolenToken);
+
+    // 재영의 앱이 A 로 리프레시 → 이미 폐기된 A 가 다시 왔으니 도난으로 본다
+    await expectHttpError(authService.refresh(stolenToken), 'INVALID_REFRESH_TOKEN');
+
+    // 해커의 B 도 함께 폐기되어 쓸 수 없다
+    await expectHttpError(authService.refresh(attacker.refreshToken), 'INVALID_REFRESH_TOKEN');
+  });
+
+  it('도난 감지는 그 사용자의 토큰만 폐기한다', async () => {
+    const { authService, refreshTokenRepository } = setup();
+    const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+    const otherUserToken = await refreshTokenRepository.create({
+      userId: 999n,
+      tokenHash: 'other-user-hash',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    await authService.refresh(login.refreshToken);
+    await expectHttpError(authService.refresh(login.refreshToken), 'INVALID_REFRESH_TOKEN');
+
+    expect(otherUserToken.revokedAt).toBeNull();
+  });
+});
+
+describe('AuthService getMe', () => {
+  it('로그인한 사용자 정보를 돌려준다', async () => {
     const { authService } = setup();
     const login = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
@@ -109,5 +189,11 @@ describe('AuthService', () => {
       user: { id: login.user.id },
       hasAgreedTerms: false,
     });
+  });
+
+  it('숫자가 아닌 id 는 401', async () => {
+    const { authService } = setup();
+
+    await expectHttpError(authService.getMe('not-a-number'), 'UNAUTHORIZED');
   });
 });

@@ -1,8 +1,10 @@
 // 로그인 · 토큰 API 의 요청 · 응답 타입. client 와 api 가 같이 쓴다.
 
 export type AuthUser = {
+  // DB 의 bigint id 를 문자열로 보낸다 (예: "12")
   id: string;
-  email: string;
+  // 구글은 항상 있지만, 나중에 다른 로그인을 붙이면 없을 수 있다
+  email: string | null;
   nickname: string;
   photoUrl: string | null;
 };
