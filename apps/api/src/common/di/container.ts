@@ -7,9 +7,18 @@ import {
   Lifetime,
   type Resolver,
 } from 'awilix';
+import type { RequestHandler } from 'express';
 import { env } from '#common/config/env.ts';
-import { Controller, HealthController } from '#controllers';
-import { createDb } from '#providers';
+import { AuthController, Controller, HealthController, UserController } from '#controllers';
+import { createRequireAuth } from '#middlewares';
+import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
+import {
+  RefreshTokenRepository,
+  TransactionRepository,
+  UserConsentRepository,
+  UserRepository,
+} from '#repositories';
+import { AuthService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { Db } from '#providers';
 
@@ -19,13 +28,26 @@ export interface Cradle {
 
   // providers
   db: Db;
+  googleAuthProvider: GoogleAuthProvider;
+  tokenProvider: TokenProvider;
 
   // repositories
+  userRepository: UserRepository;
+  refreshTokenRepository: RefreshTokenRepository;
+  userConsentRepository: UserConsentRepository;
+  transactionRepository: TransactionRepository;
 
   // services
+  authService: AuthService;
+  userService: UserService;
+
+  // middlewares
+  requireAuth: RequestHandler;
 
   // controllers
   healthController: HealthController;
+  authController: AuthController;
+  userController: UserController;
   controller: Controller;
 }
 
@@ -43,7 +65,51 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    googleAuthProvider: asClass(GoogleAuthProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    tokenProvider: asClass(TokenProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    userRepository: asClass(UserRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    refreshTokenRepository: asClass(RefreshTokenRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    userConsentRepository: asClass(UserConsentRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    transactionRepository: asClass(TransactionRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    authService: asClass(AuthService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    userService: asClass(UserService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    requireAuth: asFunction(createRequireAuth, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     healthController: asClass(HealthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    authController: asClass(AuthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    userController: asClass(UserController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

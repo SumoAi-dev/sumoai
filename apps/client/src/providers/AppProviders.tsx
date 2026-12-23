@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import AuthProvider from '@/providers/AuthProvider';
 import ProfileProvider from '@/providers/ProfileProvider';
+import ToastProvider from '@/providers/ToastProvider';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -22,7 +23,9 @@ function AppProviders({ children }: AppProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ProfileProvider>{children}</ProfileProvider>
+        <ProfileProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ProfileProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -5,3 +5,32 @@ export type HealthResponse = {
   service: 'api';
   time: string;
 };
+
+// 실패 응답의 code. 앱은 message 가 아니라 code 로 분기한다. 이름은 「SumoAi API 명세서 초안」을 따른다.
+// 명세에 아직 없는 것: GOOGLE_AUTH_NOT_CONFIGURED · USER_NOT_FOUND · OUTDATED_TERMS · INTERNAL_ERROR
+export type ApiErrorCode =
+  | 'VALIDATION_FAILED' // 400 입력 규칙 위반. details 에 칸별 이유
+  | 'REQUIRED_TERMS_MISSING' // 400 필수 약관이 빠짐
+  | 'GOOGLE_TOKEN_INVALID' // 401 구글 ID 토큰 확인 실패
+  | 'AUTH_REQUIRED' // 401 액세스 토큰 없음 · 만료 · 위조
+  | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
+  | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
+  | 'OUTDATED_TERMS' // 409 앱이 보여 준 약관 버전이 지금과 다름
+  | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
+  | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류
+
+// 입력 오류(VALIDATION_FAILED)일 때 어느 칸이 왜 틀렸는지.
+// 예) { field: 'nickname', reason: '닉네임은 2~10자로 입력해 주세요' }
+export type ApiErrorDetail = {
+  field: string;
+  reason: string;
+};
+
+// 실패 응답 모양 (4xx · 5xx)
+export type ApiErrorResponse = {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    details?: ApiErrorDetail[];
+  };
+};

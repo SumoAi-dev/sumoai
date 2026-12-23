@@ -11,10 +11,16 @@ const FEATURES = [
 
 interface LoginScreenProps {
   onGoogleSignInPress: () => void;
+  // 웹에서 구글 로그인을 마치면 받는 ID 토큰
+  onGoogleIdToken: (idToken: string) => void;
   withdrawNotice?: string | null;
 }
 
-function LoginScreen({ onGoogleSignInPress, withdrawNotice = null }: LoginScreenProps) {
+function LoginScreen({
+  onGoogleSignInPress,
+  onGoogleIdToken,
+  withdrawNotice = null,
+}: LoginScreenProps) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -56,7 +62,7 @@ function LoginScreen({ onGoogleSignInPress, withdrawNotice = null }: LoginScreen
               <Text style={styles.noticeText}>{withdrawNotice}</Text>
             </View>
           ) : null}
-          <GoogleSignInButton onPress={onGoogleSignInPress} />
+          <GoogleSignInButton onPress={onGoogleSignInPress} onIdToken={onGoogleIdToken} />
         </View>
       </ScrollView>
     </SafeAreaView>
