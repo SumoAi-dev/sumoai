@@ -1,4 +1,379 @@
 // use prisma-8
 //
-// 데이터 모델은 아직 정하지 않았다. 여기에 모델을 추가한다.
 // 모델을 바꾼 뒤에는 루트에서 `pnpm db:emit` 으로 contract.json / contract.d.ts 를 다시 만든다.
+//
+// - 코드에서는 camelCase, DB 에서는 snake_case 이름을 쓴다 (@map, @@map).
+// - 값이 정해진 칸은 enum, 카드 종류처럼 값이 계속 늘어날 칸은 String 으로 둔다.
+// - id 는 DB 에서 bigint 이고, 코드에서는 JSON 으로 바로 내보낼 수 있게 number 로 읽는다.
+enum SenderType {
+  @@type("pg/text@1")
+  user = "user"
+  ai = "ai"
+  system = "system"
+}
+
+enum SummaryStatus {
+  @@type("pg/text@1")
+  idle = "idle"
+  analyzing = "analyzing"
+  failed = "failed"
+}
+
+enum AiMessageRole {
+  @@type("pg/text@1")
+  user = "user"
+  ai = "ai"
+}
+
+enum AiUsageStatus {
+  @@type("pg/text@1")
+  success = "success"
+  failed = "failed"
+}
+
+enum VoteSource {
+  @@type("pg/text@1")
+  manual = "manual"
+  ai = "ai"
+}
+
+enum VoteStatus {
+  @@type("pg/text@1")
+  open = "open"
+  closed = "closed"
+}
+
+// 2차에 있을 캘린더 및 개인 일정을 위해 존재
+enum DateStatus {
+  @@type("pg/text@1")
+  fixed = "fixed"
+  undecided = "undecided"
+  none = "none"
+}
+
+enum ReportTargetType {
+  @@type("pg/text@1")
+  aiMessage = "ai_message"
+  message = "message"
+  user = "user"
+}
+
+enum ReportStatus {
+  @@type("pg/text@1")
+  open = "open"
+  reviewed = "reviewed"
+}
+
+// 가입한 사람. 탈퇴하면 줄은 남기고 providerUserId · nickname · profileImageUrl · email 을 비운다.
+model User {
+  id                  BigInt(as: number)       @id @default(autoincrement())
+  provider            String // google / kakao
+  providerUserId      String?                  @map("provider_user_id")
+  nickname            String?
+  profileImageUrl     String?                  @map("profile_image_url")
+  email               String?
+  createdAt           temporal.CreatedAt       @map("created_at")
+  updatedAt           temporal.UpdatedAt       @map("updated_at")
+  deletedAt           DateTime?                @map("deleted_at")
+
+  refreshTokens       RefreshToken[]
+  consents            UserConsent[]
+  deviceTokens        DeviceToken[]
+  notificationSetting UserNotificationSetting?
+  ownedRooms          Room[]
+  roomMembers         RoomMember[]
+  messages            Message[]
+  aiMessages          AiMessage[]
+  aiUsageLogs         AiUsageLog[]
+  votes               Vote[]
+  voteResponses       VoteResponse[]
+  confirmations       Confirmation[]
+  reports             Report[]
+
+  @@unique([provider, providerUserId])
+  @@map("users")
+}
+
+// 로그인 하나에 한 줄. 토큰을 갱신하면 tokenHash 를 덮어쓴다. 
+// id 는 토큰에 들어가므로 추측할 수 없는 UUID v4 를 쓴다.
+model RefreshToken {
+  id        Uuid               @id @onCreate(uuid(4))
+  userId    BigInt(as: number) @map("user_id")
+  tokenHash String             @unique @map("token_hash")
+  expiresAt DateTime           @map("expires_at")
+  revokedAt DateTime?          @map("revoked_at")
+  createdAt temporal.CreatedAt @map("created_at")
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// 약관 동의 기록. 약관이 늘어도 칸이 아니라 줄이 늘어난다.
+model UserConsent {
+  id       BigInt(as: number) @id @default(autoincrement())
+  userId   BigInt(as: number) @map("user_id")
+  type     String // terms, privacy, ai_processing, push
+  version  String // 약관 시행일. 예: 2026-12-01
+  agreed   Boolean
+  agreedAt DateTime           @default(now()) @map("agreed_at")
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, version])
+  @@map("user_consents")
+}
+
+// 푸시 알림을 받을 기기. 한 사람이 여러 대를 쓸 수 있다. 로그아웃하면 그 기기의 줄을 지운다.
+model DeviceToken {
+  id        BigInt(as: number) @id @default(autoincrement())
+  userId    BigInt(as: number) @map("user_id")
+  token     String             @unique
+  platform  String
+  createdAt temporal.CreatedAt @map("created_at")
+  updatedAt temporal.UpdatedAt @map("updated_at")
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+// 종류별 알림 켜기 · 끄기. 사람마다 한 줄. 방별로 끄는 것은 RoomMember 의 isMuted 를 쓴다.
+model UserNotificationSetting {
+  userId                BigInt(as: number) @id @map("user_id")
+  isMessageEnabled      Boolean            @default(true) @map("is_message_enabled") // 새 메시지
+  isAiEnabled           Boolean            @default(true) @map("is_ai_enabled") // AI
+  isVoteDeadlineEnabled Boolean            @default(true) @map("is_vote_deadline_enabled") // 투표 마감 1시간 전
+  updatedAt             temporal.UpdatedAt @map("updated_at")
+
+  user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_settings")
+}
+
+// 채팅방. 지울 때는 deletedAt 만 채운다 (소프트 딜리트).
+model Room {
+  id              BigInt(as: number)  @id @default(autoincrement())
+  title           String
+  inviteCode      String              @unique @map("invite_code")
+  inviteExpiresAt DateTime            @map("invite_expires_at") // 만든 뒤 7일
+  ownerId         BigInt(as: number)  @map("owner_id")
+  lastMessageId   BigInt(as: number)? @map("last_message_id")
+  lastMessageAt   DateTime?           @map("last_message_at")
+  createdAt       temporal.CreatedAt  @map("created_at")
+  updatedAt       temporal.UpdatedAt  @map("updated_at")
+  deletedAt       DateTime?           @map("deleted_at")
+
+  owner           User                @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  members         RoomMember[]
+  messages        Message[]
+  summary         RoomSummary?
+  aiMessages      AiMessage[]
+  aiUsageLogs     AiUsageLog[]
+  votes           Vote[]
+  confirmations   Confirmation[]
+  reports         Report[]
+
+  @@index([ownerId])
+  @@index([lastMessageAt])
+  @@map("rooms")
+}
+
+// 누가 어느 방에 있는지. 나가면 줄을 지우지 않고 leftAt 을 채운다.
+model RoomMember {
+  id                BigInt(as: number)  @id @default(autoincrement())
+  roomId            BigInt(as: number)  @map("room_id")
+  userId            BigInt(as: number)  @map("user_id")
+  lastReadMessageId BigInt(as: number)? @map("last_read_message_id")
+  isMuted           Boolean             @default(false) @map("is_muted")
+  joinedAt          DateTime            @default(now()) @map("joined_at")
+  leftAt            DateTime?           @map("left_at")
+
+  room              Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user              User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+  @@map("room_members")
+}
+
+// 단체방 메시지. senderId 는 보낸 쪽이 ai · system 이면 비운다.
+model Message {
+  id              BigInt(as: number)    @id @default(autoincrement())
+  roomId          BigInt(as: number)    @map("room_id")
+  senderType      SenderType            @map("sender_type")
+  senderId        BigInt(as: number)?   @map("sender_id")
+  type            String // text, vote, confirm, system 등 카드 종류
+  content         String?
+  payload         Json(storage: jsonb)? // 카드 내용. 확정 카드는 confirmations 의 id 를 넣는다
+  clientMessageId String?               @map("client_message_id") // 다시 보낼 때 두 번 저장되는 것을 막는다
+  createdAt       temporal.CreatedAt    @map("created_at")
+
+  room            Room                  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender          User?                 @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  vote            Vote?
+
+  @@unique([senderId, clientMessageId])
+  @@index([roomId, id])
+  @@map("messages")
+}
+
+// 방마다 한 장인 AI 정리본
+model RoomSummary {
+  roomId        BigInt(as: number)   @id @map("room_id")
+  version       Int                  @default(0) // 정리본이 실제로 바뀔 때만 1 올린다
+  lastMessageId BigInt(as: number)?  @map("last_message_id") // 여기까지 분석했다
+  status        SummaryStatus        @default(idle)
+  failedCode    String?              @map("failed_code")
+  data          Json(storage: jsonb) // lines(세 줄 요약), questions(안 정해진 질문), suggestions(추천 버튼)
+  analyzedAt    DateTime?            @map("analyzed_at")
+  updatedAt     temporal.UpdatedAt   @map("updated_at")
+
+  room          Room                 @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@map("room_summaries")
+}
+
+// 나만 보는 AI 대화
+model AiMessage {
+  id              BigInt(as: number)    @id @default(autoincrement())
+  roomId          BigInt(as: number)    @map("room_id")
+  userId          BigInt(as: number)    @map("user_id")
+  role            AiMessageRole
+  type            String                @default("text") // text, question, confirm
+  content         String?
+  payload         Json(storage: jsonb)? // 카드 내용과 고른 답
+  clientMessageId String?               @map("client_message_id") // 다시 보낼 때 AI 를 두 번 부르는 것을 막는다
+  createdAt       temporal.CreatedAt    @map("created_at")
+
+  room            Room                  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientMessageId])
+  @@index([roomId, userId, id])
+  @@map("ai_messages")
+}
+
+// AI 호출 기록. 하루 한도와 비용 확인에 쓴다. 방이 지워져도 남긴다.
+model AiUsageLog {
+  id           BigInt(as: number)  @id @default(autoincrement())
+  roomId       BigInt(as: number)? @map("room_id")
+  userId       BigInt(as: number)? @map("user_id") // 자동 분석이면 비운다
+  kind         String // analyze, chat 등
+  model        String
+  inputTokens  Int                 @default(0) @map("input_tokens")
+  outputTokens Int                 @default(0) @map("output_tokens")
+  status       AiUsageStatus
+  createdAt    temporal.CreatedAt  @map("created_at")
+
+  room         Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  user         User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([roomId, createdAt])
+  @@index([userId, createdAt])
+  @@map("ai_usage_logs")
+}
+
+// 투표. messageId 는 채팅방에 보이는 투표 카드다. 삭제해도 카드에 제목이 남도록 deletedAt 만 채운다.
+model Vote {
+  id            BigInt(as: number) @id @default(autoincrement())
+  roomId        BigInt(as: number) @map("room_id")
+  messageId     BigInt(as: number) @unique @map("message_id")
+  createdBy     BigInt(as: number) @map("created_by")
+  source        VoteSource
+  reason        String? // AI 가 투표를 추천한 이유
+  title         String
+  isMultiSelect Boolean            @default(false) @map("is_multi_select")
+  deadlineAt    DateTime           @map("deadline_at")
+  status        VoteStatus         @default(open)
+  closedAt      DateTime?          @map("closed_at")
+  createdAt     temporal.CreatedAt @map("created_at")
+  deletedAt     DateTime?          @map("deleted_at")
+
+  room          Room               @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  message       Message            @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  creator       User               @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  options       VoteOption[]
+  responses     VoteResponse[]
+
+  @@index([roomId])
+  @@index([createdBy])
+  @@index([status, deadlineAt])
+  @@map("votes")
+}
+
+model VoteOption {
+  id          BigInt(as: number) @id @default(autoincrement())
+  voteId      BigInt(as: number) @map("vote_id")
+  label       String
+  description String?
+  position    Int
+
+  vote        Vote               @relation(fields: [voteId], references: [id], onDelete: Cascade)
+  responses   VoteResponse[]
+
+  @@index([voteId, position])
+  @@map("vote_options")
+}
+
+// 누가 뭘 골랐는지. 여러 개를 고르면 고른 개수만큼 줄이 생긴다. 나가거나 탈퇴한 사람의 표도 남긴다.
+model VoteResponse {
+  id        BigInt(as: number) @id @default(autoincrement())
+  voteId    BigInt(as: number) @map("vote_id")
+  optionId  BigInt(as: number) @map("option_id")
+  userId    BigInt(as: number) @map("user_id")
+  createdAt temporal.CreatedAt @map("created_at")
+
+  vote      Vote               @relation(fields: [voteId], references: [id], onDelete: Cascade)
+  option    VoteOption         @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([voteId, optionId, userId])
+  @@index([optionId])
+  @@index([userId])
+  @@map("vote_responses")
+}
+
+// 확정한 내용. 방이 지워져도 남긴다. 날짜는 확실하지 않으면 비운다.
+model Confirmation {
+  id             BigInt(as: number)   @id @default(autoincrement())
+  roomId         BigInt(as: number)?  @map("room_id")
+  confirmedBy    BigInt(as: number)   @map("confirmed_by")
+  lines          Json(storage: jsonb) // 확정한 세 줄
+  dateStatus     DateStatus           @map("date_status")
+  startDate      Date?                @map("start_date")
+  endDate        Date?                @map("end_date")
+  summaryVersion Int                  @map("summary_version") // 어느 버전의 정리본을 확정했는지
+  confirmedAt    DateTime             @default(now()) @map("confirmed_at")
+
+  room           Room?                @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  confirmer      User                 @relation(fields: [confirmedBy], references: [id], onDelete: Restrict)
+
+  @@index([roomId])
+  @@index([confirmedBy])
+  @@map("confirmations")
+}
+
+// 신고. targetId 는 targetType 에 따라 가리키는 테이블이 달라서 FK 를 걸지 않는다.
+model Report {
+  id         BigInt(as: number)   @id @default(autoincrement())
+  reporterId BigInt(as: number)   @map("reporter_id")
+  roomId     BigInt(as: number)?  @map("room_id")
+  targetType ReportTargetType     @map("target_type")
+  targetId   BigInt(as: number)   @map("target_id")
+  snapshot   Json(storage: jsonb) // 신고한 내용과 앞뒤 대화
+  status     ReportStatus         @default(open)
+  createdAt  temporal.CreatedAt   @map("created_at")
+  reviewedAt DateTime?            @map("reviewed_at")
+
+  reporter   User                 @relation(fields: [reporterId], references: [id], onDelete: Restrict)
+  room       Room?                @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  // 한 사람이 같은 대상을 한 번만 신고한다
+  @@unique([reporterId, targetType, targetId])
+  @@index([roomId])
+  @@index([status, createdAt])
+  @@map("reports")
+}
