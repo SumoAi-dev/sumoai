@@ -1,6 +1,7 @@
 // 개발용 시드. 루트에서 `pnpm db:seed` 로 실행한다.
 // 로컬 DB 의 데이터를 전부 지우고 다시 넣는다. 중간에 실패하면 지우기 전 상태로 돌아간다.
 import { faker } from '@faker-js/faker';
+import { Client } from 'pg';
 import { env } from '#common/config/env.ts';
 import { createDb, type Db } from '#providers';
 import {
@@ -723,9 +724,11 @@ class Seeder {
   }
 }
 
-const { hostname } = new URL(env.databaseUrl);
-if (!LOCAL_HOSTS.includes(hostname)) {
-  throw new Error(`시드는 로컬 DB 에만 넣을 수 있습니다. (지금 DB 주소: ${hostname})`);
+// 주소의 ?host= 나 환경변수 PGHOST 로 다른 DB 에 연결될 수 있다.
+// 그래서 주소를 직접 읽지 않고, 실제 연결에 쓰는 pg 가 해석한 값을 확인한다. (여기서는 연결하지 않는다)
+const { host } = new Client({ connectionString: env.databaseUrl });
+if (!LOCAL_HOSTS.includes(host)) {
+  throw new Error(`시드는 로컬 DB 에만 넣을 수 있습니다. (지금 DB 주소: ${host})`);
 }
 
 faker.seed(FAKER_SEED);
