@@ -65,7 +65,7 @@ describe('UserService 약관 동의', () => {
     const { userService, userId } = await setup();
     const onlyTerms = REQUIRED_CONSENTS.filter((consent) => consent.type === 'terms');
 
-    await expectHttpError(userService.agreeConsents(userId, onlyTerms), 'VALIDATION_ERROR');
+    await expectHttpError(userService.agreeConsents(userId, onlyTerms), 'REQUIRED_TERMS_MISSING');
   });
 });
 

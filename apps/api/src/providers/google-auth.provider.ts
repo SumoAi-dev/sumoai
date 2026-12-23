@@ -37,12 +37,12 @@ export class GoogleAuthProvider {
       const ticket = await this.client.verifyIdToken({ idToken, audience: this.clientIds });
       payload = ticket.getPayload();
     } catch {
-      throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', '구글 로그인 정보를 확인하지 못했습니다.');
+      throw new HttpError(401, 'GOOGLE_TOKEN_INVALID', '구글 로그인 정보를 확인하지 못했습니다.');
     }
 
     // 이메일 확인을 마친 구글 계정만 받는다.
     if (!payload?.sub || !payload.email || payload.email_verified !== true) {
-      throw new HttpError(401, 'INVALID_GOOGLE_TOKEN', '구글 계정의 이메일을 확인할 수 없습니다.');
+      throw new HttpError(401, 'GOOGLE_TOKEN_INVALID', '구글 계정의 이메일을 확인할 수 없습니다.');
     }
 
     return {

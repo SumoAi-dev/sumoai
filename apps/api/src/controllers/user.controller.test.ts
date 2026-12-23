@@ -1,4 +1,4 @@
-import { NICKNAME_MAX_LENGTH } from '@sumo-ai/shared';
+import { NICKNAME_MAX_LENGTH, NICKNAME_PROBLEM_MESSAGES } from '@sumo-ai/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
@@ -64,6 +64,32 @@ describe('/users', () => {
 
     expect(blank.status).toBe(400);
     expect(tooLong.status).toBe(400);
+  });
+
+  it('PATCH /users/me 닉네임 규칙 위반은 VALIDATION_FAILED 와 칸별 이유(details)를 준다', async () => {
+    const { app, createLoggedInUser } = createTestApp();
+    const { accessToken } = await createLoggedInUser();
+    const send = (nickname: string) =>
+      request(app)
+        .patch('/users/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ nickname });
+
+    const [oneChar, withSpace, withSymbol] = await Promise.all([
+      send('홍'),
+      send('홍 길동'),
+      send('길동!'),
+    ]);
+
+    expect(oneChar.body.error).toEqual({
+      code: 'VALIDATION_FAILED',
+      message: expect.any(String),
+      details: [{ field: 'nickname', reason: NICKNAME_PROBLEM_MESSAGES.length }],
+    });
+    expect(withSpace.body.error.details).toEqual([
+      { field: 'nickname', reason: NICKNAME_PROBLEM_MESSAGES.characters },
+    ]);
+    expect(withSymbol.status).toBe(400);
   });
 
   it('DELETE /users/me 로 탈퇴하면 204, 그 뒤 /auth/me 는 404', async () => {

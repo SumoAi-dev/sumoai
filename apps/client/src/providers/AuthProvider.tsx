@@ -1,6 +1,7 @@
 import type { AuthUser } from '@sumo-ai/shared';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { deleteMe, postConsents, postGoogleLogin, postLogout } from '@/lib/api';
+import { toAppError } from '@/lib/appError';
 
 // 서버 로그인으로 받은 토큰과 사용자. 메모리에만 두므로 새로고침하거나 앱을 다시 켜면 사라진다.
 // TODO: 폰에서는 SecureStore 에 저장하기 (개발 빌드 작업 때)
@@ -42,29 +43,44 @@ function AuthProvider({ children }: AuthProviderProps) {
   const [isMockSession, setIsMockSession] = useState(false);
   const [hasAgreedTerms, setHasAgreedTerms] = useState(false);
   const [hasWithdrawn, setHasWithdrawn] = useState(false);
+  // 로그인 · 로그아웃할 때마다 1씩 올리는 번호. 서버 응답을 기다리는 동안 다른 사람으로 바뀌었으면
+  // (번호가 달라졌으면) 늦게 온 응답을 버려서, 지금 세션을 엉뚱하게 바꾸지 않는다.
+  const sessionGeneration = useRef(0);
 
   const isLoggedIn = (session !== null || isMockSession) && hasAgreedTerms;
 
+  const startNewSession = () => {
+    sessionGeneration.current += 1;
+    return sessionGeneration.current;
+  };
+
+  const isCurrentSession = (generation: number) => sessionGeneration.current === generation;
+
   const clearSession = () => {
+    startNewSession();
     setSession(null);
     setIsMockSession(false);
     setHasAgreedTerms(false);
   };
 
   const signInWithGoogle = async (idToken: string) => {
+    const generation = startNewSession();
     const result = await postGoogleLogin(idToken);
-    setSession({
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-      user: result.user,
-    });
-    setIsMockSession(false);
-    setHasAgreedTerms(result.hasAgreedTerms);
-    setHasWithdrawn(false);
+    if (isCurrentSession(generation)) {
+      setSession({
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        user: result.user,
+      });
+      setIsMockSession(false);
+      setHasAgreedTerms(result.hasAgreedTerms);
+      setHasWithdrawn(false);
+    }
     return { hasAgreedTerms: result.hasAgreedTerms };
   };
 
   const signInWithMock = () => {
+    startNewSession();
     setSession(null);
     setIsMockSession(true);
     setHasAgreedTerms(false);
@@ -72,21 +88,36 @@ function AuthProvider({ children }: AuthProviderProps) {
   };
 
   // 약관 동의 화면의 "동의하고 시작하기". 서버 로그인이면 동의를 저장한다.
+  // 저장을 기다리는 동안 다른 사람으로 바뀌었으면 결과를 적용하지 않는다.
   const completeSignUp = async () => {
     if (session) {
+      const generation = sessionGeneration.current;
       const result = await postConsents(session.accessToken);
-      setHasAgreedTerms(result.hasAgreedTerms);
+      if (isCurrentSession(generation)) {
+        setHasAgreedTerms(result.hasAgreedTerms);
+      }
       return;
     }
     setHasAgreedTerms(true);
   };
 
-  // 서버 요청이 실패해도 이 기기에서는 로그아웃한다. 리프레시 토큰은 서버에서 만료되면 끝난다.
+  // 로그아웃. 인터넷이 끊겨 서버에 닿지 못하면 에러를 던진다 → 화면이 "로그아웃하지 못했어요" 팝업으로 다시 시도를 묻는다.
+  // 서버가 오류로 답하면(5xx 등) 이 기기에서는 그대로 로그아웃한다. 서버에 남은 리프레시 토큰은 만료되면 못 쓴다.
+  // 요청은 15초 안에 답이 없으면 끊기므로(lib/api/client.ts), 버튼이 영영 기다리지 않는다.
   const signOut = async () => {
     if (session) {
-      await postLogout(session.refreshToken).catch((error: unknown) => {
-        console.warn('[auth] 로그아웃 요청 실패', error);
-      });
+      const generation = sessionGeneration.current;
+      try {
+        await postLogout(session.refreshToken);
+      } catch (error) {
+        if (toAppError(error).kind === 'network') {
+          throw error;
+        }
+        console.warn('[auth] 로그아웃 요청 실패. 이 기기에서는 로그아웃한다.', error);
+      }
+      if (!isCurrentSession(generation)) {
+        return;
+      }
     }
     clearSession();
   };
@@ -94,7 +125,11 @@ function AuthProvider({ children }: AuthProviderProps) {
   // 탈퇴는 서버에서 성공해야 로그아웃한다. 실패하면 에러를 그대로 던진다.
   const withdraw = async () => {
     if (session) {
+      const generation = sessionGeneration.current;
       await deleteMe(session.accessToken);
+      if (!isCurrentSession(generation)) {
+        return;
+      }
     }
     clearSession();
     setHasWithdrawn(true);
@@ -104,8 +139,9 @@ function AuthProvider({ children }: AuthProviderProps) {
     setHasWithdrawn(false);
   };
 
+  // 닉네임을 바꾼 뒤처럼 서버가 준 사용자 정보로 바꾼다. 지금 로그인한 사람의 정보일 때만 적용한다.
   const updateUser = (user: AuthUser) => {
-    setSession((current) => (current ? { ...current, user } : current));
+    setSession((current) => (current?.user.id === user.id ? { ...current, user } : current));
   };
 
   return (

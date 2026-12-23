@@ -9,7 +9,11 @@ describe('/auth', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      error: { code: 'VALIDATION_ERROR', message: expect.any(String) },
+      error: {
+        code: 'VALIDATION_FAILED',
+        message: expect.any(String),
+        details: [{ field: 'idToken', reason: expect.any(String) }],
+      },
     });
   });
 
@@ -17,17 +21,17 @@ describe('/auth', () => {
     const res = await request(createTestApp().app).get('/auth/me');
 
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('UNAUTHORIZED');
+    expect(res.body.error.code).toBe('AUTH_REQUIRED');
   });
 
-  it('망가진 JSON 을 보내면 500 이 아니라 400 VALIDATION_ERROR', async () => {
+  it('망가진 JSON 을 보내면 500 이 아니라 400 VALIDATION_FAILED', async () => {
     const res = await request(createTestApp().app)
       .post('/auth/google')
       .set('Content-Type', 'application/json')
       .send('{');
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 
   it('Authorization 의 bearer 는 대소문자를 가리지 않는다', async () => {
@@ -45,7 +49,7 @@ describe('/auth', () => {
       .set('Authorization', 'Bearer forged.token.value');
 
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('UNAUTHORIZED');
+    expect(res.body.error.code).toBe('AUTH_REQUIRED');
   });
 
   it('GET /auth/me 는 올바른 토큰이면 사용자 정보를 돌려준다 (id 는 문자열)', async () => {

@@ -58,7 +58,7 @@ export class TokenProvider {
       }
       return payload.sub;
     } catch {
-      throw new HttpError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
+      throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
     }
   }
 

@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import { theme } from '@/styles/theme';
 
 // 웹(브라우저) 전용 구글 로그인 버튼. 폰에서는 같은 이름의 GoogleSignInButton.tsx 를 쓴다.
@@ -33,7 +34,7 @@ interface GoogleSignInButtonProps {
   onIdToken: (idToken: string) => void;
 }
 
-// 스크립트는 화면이 여러 번 그려져도 한 번만 넣는다.
+// 스크립트는 화면이 여러 번 그려져도 한 번만 넣는다. 받기에 실패하면 비워서 다음에 다시 받게 한다.
 let scriptPromise: Promise<void> | null = null;
 
 function loadGoogleScript(): Promise<void> {
@@ -45,27 +46,36 @@ function loadGoogleScript(): Promise<void> {
     script.src = GIS_SCRIPT_SRC;
     script.async = true;
     script.addEventListener('load', () => resolve());
-    script.addEventListener('error', () =>
-      reject(new Error('구글 로그인 스크립트를 불러오지 못했다')),
-    );
+    script.addEventListener('error', () => {
+      // 실패한 Promise 를 계속 쓰면 네트워크가 돌아와도 버튼을 못 만든다. 비우고 태그도 지운다.
+      scriptPromise = null;
+      script.remove();
+      reject(new Error('구글 로그인 스크립트를 불러오지 못했다'));
+    });
     document.head.append(script);
   });
   return scriptPromise;
 }
 
-function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
+interface GoogleButtonSlotProps {
+  onIdToken: (idToken: string) => void;
+  onLoadFailed: () => void;
+}
+
+// 구글 공식 버튼을 그리는 자리. 한 번 그려질 때(마운트) 스크립트를 받아 버튼을 만든다.
+// 다시 시도할 때는 부모가 key 를 바꿔 이 자리를 새로 만들어서, 처음부터 다시 받게 한다.
+function GoogleButtonSlot({ onIdToken, onLoadFailed }: GoogleButtonSlotProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  // 구글 콜백은 처음 한 번만 등록하므로, 바뀐 onIdToken 을 ref 로 따라간다.
+  // 구글 콜백 · 실패 알림은 처음 한 번만 등록하므로, 바뀐 함수를 ref 로 따라간다.
   const onIdTokenRef = useRef(onIdToken);
+  const onLoadFailedRef = useRef(onLoadFailed);
 
   useEffect(() => {
     onIdTokenRef.current = onIdToken;
-  }, [onIdToken]);
+    onLoadFailedRef.current = onLoadFailed;
+  }, [onIdToken, onLoadFailed]);
 
   useEffect(() => {
-    if (!GOOGLE_WEB_CLIENT_ID) {
-      return undefined;
-    }
     let isCancelled = false;
 
     const renderGoogleButton = async () => {
@@ -73,6 +83,9 @@ function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
         await loadGoogleScript();
       } catch (error) {
         console.warn('[login] 구글 로그인 스크립트 로드 실패', error);
+        if (!isCancelled) {
+          onLoadFailedRef.current();
+        }
         return;
       }
       const container = containerRef.current;
@@ -104,6 +117,20 @@ function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
     };
   }, []);
 
+  return <div ref={containerRef} />;
+}
+
+function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
+  // 스크립트 받기에 실패했는지. 실패하면 안내와 「다시 시도」를 보여 준다.
+  const [hasLoadFailed, setHasLoadFailed] = useState(false);
+  // 「다시 시도」를 누를 때마다 1씩 올려 버튼 자리(key)를 새로 만든다.
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
+  const handleRetryPress = () => {
+    setHasLoadFailed(false);
+    setLoadAttempt((attempt) => attempt + 1);
+  };
+
   if (!GOOGLE_WEB_CLIENT_ID) {
     return (
       <Text style={styles.missing}>
@@ -114,7 +141,19 @@ function GoogleSignInButton({ onIdToken }: GoogleSignInButtonProps) {
 
   return (
     <View style={styles.wrap}>
-      <div ref={containerRef} />
+      {hasLoadFailed ? (
+        <View style={styles.failed}>
+          <Text style={styles.failedText}>{ERROR_MESSAGES.googleButtonLoadFailed}</Text>
+          <Pressable accessibilityRole="button" onPress={handleRetryPress}>
+            <Text style={styles.retry}>다시 시도</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <GoogleButtonSlot
+        key={loadAttempt}
+        onIdToken={onIdToken}
+        onLoadFailed={() => setHasLoadFailed(true)}
+      />
     </View>
   );
 }
@@ -123,6 +162,18 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     minHeight: 44,
+  },
+  failed: {
+    alignItems: 'center',
+    gap: theme.space.xs,
+  },
+  failedText: {
+    ...theme.typography.body14,
+    color: theme.color.text.secondary,
+  },
+  retry: {
+    ...theme.typography.body14SemiBold,
+    color: theme.color.status.error,
   },
   missing: {
     ...theme.typography.small12,

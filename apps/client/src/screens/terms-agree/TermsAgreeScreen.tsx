@@ -18,19 +18,28 @@ interface TermsAgreeScreenProps {
   onBackPress: () => void;
   onTermsViewPress: () => void;
   onAgreePress: () => void;
+  // 동의를 저장하는 중이면 버튼을 끄고 문구를 바꾼다 (두 번 누르기 막기)
+  isSubmitting?: boolean;
 }
 
-function TermsAgreeScreen({ onBackPress, onTermsViewPress, onAgreePress }: TermsAgreeScreenProps) {
+function TermsAgreeScreen({
+  onBackPress,
+  onTermsViewPress,
+  onAgreePress,
+  isSubmitting = false,
+}: TermsAgreeScreenProps) {
   const insets = useSafeAreaInsets();
   // 이용약관 화면을 보고 돌아와도 이 화면은 그대로 남아 있어서 체크 상태가 유지된다.
   const [hasAgreedTerms, setHasAgreedTerms] = useState(false);
   const [hasAgreedPrivacy, setHasAgreedPrivacy] = useState(false);
-  const hasAgreedAll = hasAgreedTerms && hasAgreedPrivacy;
+  const [hasAgreedAiProcessing, setHasAgreedAiProcessing] = useState(false);
+  const hasAgreedAll = hasAgreedTerms && hasAgreedPrivacy && hasAgreedAiProcessing;
 
-  // 전체 동의: 하나라도 꺼져 있으면 둘 다 켜고, 다 켜져 있으면 둘 다 끈다.
+  // 전체 동의: 하나라도 꺼져 있으면 모두 켜고, 다 켜져 있으면 모두 끈다.
   const handleAllPress = () => {
     setHasAgreedTerms(!hasAgreedAll);
     setHasAgreedPrivacy(!hasAgreedAll);
+    setHasAgreedAiProcessing(!hasAgreedAll);
   };
 
   return (
@@ -76,6 +85,13 @@ function TermsAgreeScreen({ onBackPress, onTermsViewPress, onAgreePress }: Terms
             onToggle={() => setHasAgreedPrivacy((isChecked) => !isChecked)}
             onViewPress={handlePrivacyViewPress}
           />
+          {/* 문구는 시안에 없어서 정한 것. 「보기」는 약관의 「제4조 AI가 대화를 읽는 범위」가 있는 이용약관 화면 */}
+          <AgreementRow
+            label="AI 대화 분석 동의"
+            isChecked={hasAgreedAiProcessing}
+            onToggle={() => setHasAgreedAiProcessing((isChecked) => !isChecked)}
+            onViewPress={onTermsViewPress}
+          />
         </View>
       </ScrollView>
 
@@ -83,10 +99,10 @@ function TermsAgreeScreen({ onBackPress, onTermsViewPress, onAgreePress }: Terms
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, FOOTER_BOTTOM_SPACE) }]}
       >
         <Button
-          label="동의하고 시작하기"
+          label={isSubmitting ? '저장하는 중…' : '동의하고 시작하기'}
           variant="dark"
           onPress={onAgreePress}
-          isDisabled={!hasAgreedAll}
+          isDisabled={!hasAgreedAll || isSubmitting}
         />
       </View>
     </SafeAreaView>

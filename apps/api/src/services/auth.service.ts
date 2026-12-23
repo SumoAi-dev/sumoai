@@ -1,4 +1,11 @@
-import type { AuthTokens, GoogleLoginResponse, MeResponse } from '@sumo-ai/shared';
+import { randomInt } from 'node:crypto';
+import {
+  getNicknameProblem,
+  NICKNAME_MAX_LENGTH,
+  type AuthTokens,
+  type GoogleLoginResponse,
+  type MeResponse,
+} from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { toAuthUser } from '#common/utils/auth-user.util.ts';
 import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
@@ -37,13 +44,26 @@ type Deps = {
 // 결과만 돌려주고 커밋한 뒤에 에러를 던진다.
 type RefreshResult = { kind: 'issued'; tokens: AuthTokens } | { kind: 'rejected' | 'reused' };
 
-// 구글 이름이 없으면 이메일 @ 앞부분을 닉네임으로 쓴다.
+// 닉네임에 쓸 수 없는 글자 (한글 · 영문 · 숫자가 아닌 것)
+const NICKNAME_DISALLOWED_CHARACTERS = /[^가-힣a-zA-Z0-9]/g;
+
+// 가입할 때의 기본 닉네임. 닉네임 규칙(2~10자, 한글 · 영문 · 숫자)에 맞게 다듬는다.
+// 구글 이름 → 이메일 @ 앞부분 순서로, 쓸 수 없는 글자를 빼고 10자로 자른다.
+// 예) 'Jae Young Kim (YangPa)' → 'JaeYoungKi'. 둘 다 2자가 안 되면 '사용자1234' 처럼 만든다.
 function defaultNickname(name: string | null, email: string): string {
-  return name ?? email.split('@')[0] ?? email;
+  for (const source of [name ?? '', email.split('@')[0] ?? '']) {
+    const cleaned = source
+      .replace(NICKNAME_DISALLOWED_CHARACTERS, '')
+      .slice(0, NICKNAME_MAX_LENGTH);
+    if (getNicknameProblem(cleaned) === null) {
+      return cleaned;
+    }
+  }
+  return `사용자${randomInt(1000, 10000)}`;
 }
 
 function invalidRefreshToken() {
-  return new HttpError(401, 'INVALID_REFRESH_TOKEN', '다시 로그인해 주세요.');
+  return new HttpError(401, 'REFRESH_TOKEN_INVALID', '다시 로그인해 주세요.');
 }
 
 function userNotFound() {

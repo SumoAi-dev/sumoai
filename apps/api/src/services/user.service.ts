@@ -63,7 +63,7 @@ export class UserService {
       (required) => !consents.some((consent) => consent.type === required.type),
     );
     if (isMissingRequired) {
-      throw new HttpError(400, 'VALIDATION_ERROR', '필수 약관에 모두 동의해야 합니다.');
+      throw new HttpError(400, 'REQUIRED_TERMS_MISSING', '필수 약관에 모두 동의해야 합니다.');
     }
 
     const result = await this.transactionRepository.run(

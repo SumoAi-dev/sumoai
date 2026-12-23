@@ -13,7 +13,7 @@ export function createRequireAuth({ tokenProvider }: Deps): RequestHandler {
   return async (req, res, next) => {
     const token = BEARER_HEADER_PATTERN.exec(req.headers.authorization ?? '')?.[1];
     if (!token) {
-      throw new HttpError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
+      throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
     }
 
     res.locals.userId = await tokenProvider.verifyAccessToken(token);
@@ -25,7 +25,7 @@ export function createRequireAuth({ tokenProvider }: Deps): RequestHandler {
 export function getAuthUserId(res: Response): string {
   const { userId } = res.locals;
   if (!userId) {
-    throw new HttpError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
+    throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
   }
   return userId;
 }

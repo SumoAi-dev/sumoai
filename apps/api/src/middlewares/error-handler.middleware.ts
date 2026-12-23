@@ -26,14 +26,24 @@ function isBodyParserError(err: unknown): err is BodyParserError {
 // app.ts 에서 모든 라우트 뒤에 붙인다. Express 5 는 async 핸들러의 에러도 여기로 보낸다.
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) {
-    const body: ApiErrorResponse = { error: { code: err.code, message: err.message } };
+    const body: ApiErrorResponse = {
+      error: { code: err.code, message: err.message, details: err.details },
+    };
     res.status(err.status).json(body);
     return;
   }
 
+  // 요청 값 검사(zod) 실패: 어느 칸이 왜 틀렸는지 details 로 알려 준다. 예) nickname · "닉네임은 2~10자로 …"
   if (err instanceof ZodError) {
     const body: ApiErrorResponse = {
-      error: { code: 'VALIDATION_ERROR', message: '요청 값이 올바르지 않습니다.' },
+      error: {
+        code: 'VALIDATION_FAILED',
+        message: '요청 값이 올바르지 않습니다.',
+        details: err.issues.map((issue) => ({
+          field: issue.path.join('.'),
+          reason: issue.message,
+        })),
+      },
     };
     res.status(400).json(body);
     return;
@@ -41,7 +51,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
 
   if (isBodyParserError(err)) {
     const body: ApiErrorResponse = {
-      error: { code: 'VALIDATION_ERROR', message: '요청 본문을 읽을 수 없습니다.' },
+      error: { code: 'VALIDATION_FAILED', message: '요청 본문을 읽을 수 없습니다.' },
     };
     res.status(err.status).json(body);
     return;

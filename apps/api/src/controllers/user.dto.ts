@@ -1,6 +1,6 @@
 import {
-  NICKNAME_MAX_LENGTH,
-  NICKNAME_MIN_LENGTH,
+  getNicknameProblem,
+  NICKNAME_PROBLEM_MESSAGES,
   type AgreeConsentsRequest,
   type UpdateProfileRequest,
 } from '@sumo-ai/shared';
@@ -11,14 +11,23 @@ export const agreeConsentsSchema = z.object({
   consents: z
     .array(
       z.object({
-        type: z.enum(['terms', 'privacy']),
+        type: z.enum(['terms', 'privacy', 'ai_processing']),
         version: z.string().min(1),
       }),
     )
     .min(1),
 }) satisfies z.ZodType<AgreeConsentsRequest>;
 
-// 앞뒤 공백을 빼고 길이를 검사한다. 저장도 공백을 뺀 값으로 한다.
+// 앞뒤 공백을 빼고 닉네임 규칙(2~10자, 한글 · 영문 · 숫자)으로 검사한다. 저장도 공백을 뺀 값으로 한다.
+// 틀리면 VALIDATION_FAILED 의 details 에 { field: 'nickname', reason: 앱과 같은 문구 } 가 들어간다.
 export const updateProfileSchema = z.object({
-  nickname: z.string().trim().min(NICKNAME_MIN_LENGTH).max(NICKNAME_MAX_LENGTH),
+  nickname: z
+    .string()
+    .trim()
+    .superRefine((nickname, ctx) => {
+      const problem = getNicknameProblem(nickname);
+      if (problem) {
+        ctx.addIssue({ code: 'custom', message: NICKNAME_PROBLEM_MESSAGES[problem] });
+      }
+    }),
 }) satisfies z.ZodType<UpdateProfileRequest>;

@@ -7,7 +7,7 @@ const USER_ID_PATTERN = /^\d+$/;
 export function parseUserId(userId: string): number {
   const id = Number(userId);
   if (!USER_ID_PATTERN.test(userId) || !Number.isSafeInteger(id)) {
-    throw new HttpError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
+    throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
   }
   return id;
 }
