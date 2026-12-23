@@ -22,16 +22,17 @@
     "contract:emit": "prisma contract emit",
     "db:init": "prisma db init",
     "db:update": "prisma db update",
+    "db:seed": "tsx src/prisma/seed.ts",
     "migration:status": "prisma migration status"
   },
   "dependencies": {
-    "@sumo-ai/config": "workspace:*",
-    "@sumo-ai/shared": "workspace:*",
     "@prisma/orm-family-sql": "8.0.0-rc.28",
     "@prisma/orm-framework": "8.0.0-rc.28",
     "@prisma/orm-postgres": "8.0.0-rc.28",
     "@prisma/orm-target-postgres": "8.0.0-rc.28",
     "@prisma/orm-toolchain": "8.0.0-rc.28",
+    "@sumo-ai/config": "workspace:*",
+    "@sumo-ai/shared": "workspace:*",
     "awilix": "^14.0.2",
     "cors": "^2.8.6",
     "express": "^5.3.0",
@@ -40,6 +41,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",
