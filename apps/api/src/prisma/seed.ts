@@ -4,11 +4,14 @@ import { faker } from '@faker-js/faker';
 import { env } from '#common/config/env.ts';
 import { createDb, type Db } from '#providers';
 import {
+  AI_CHATS,
+  CONFIRMATION_LINES,
   CONSENT_TYPES,
   DIALOGUES,
   EXTRA_NICKNAMES,
   EXTRA_ROOM_TITLES,
   LONG_ROOM_TITLE,
+  SUMMARY_TEMPLATES,
   TRIP_AI_MESSAGES,
   TRIP_SUMMARY,
   VOTE_TEMPLATES,
@@ -19,12 +22,14 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', 'db'];
 const FAKER_SEED = 99;
 const TERMS_VERSION = '2026-12-01';
 const LONG_ROOM_MESSAGE_COUNT = 300;
+const REPORT_COUNT = 30;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 type Orm = Db['orm']['public'];
 type User = { id: number; deletedAt: Date | null };
+type Room = { id: number; createdAt: Date };
 
 type VoteInput = {
   roomId: number;
@@ -41,6 +46,12 @@ type VoteInput = {
 class Seeder {
   readonly #orm: Orm;
   readonly #now = Date.now();
+  // 사람이 보낸 메시지와 그 방의 다른 멤버. 신고를 만들 때 쓴다.
+  readonly #reportables: {
+    message: { id: number; roomId: number; content: string | null };
+    sender: User;
+    others: User[];
+  }[] = [];
 
   constructor(orm: Orm) {
     this.#orm = orm;
@@ -86,6 +97,7 @@ class Seeder {
         lastMessageAt: this.#ago((4 + index) * DAY_MS),
       });
     }
+    await this.#seedRandomReports();
   }
 
   // --- 공통 ---
@@ -139,8 +151,44 @@ class Seeder {
         })),
       ),
     );
-    await this.#orm.UserNotificationSetting.createAll(users.map((user) => ({ userId: user.id })));
+    await this.#orm.UserNotificationSetting.createAll(
+      users.map((user) => ({
+        userId: user.id,
+        isMessageEnabled: faker.datatype.boolean({ probability: 0.9 }),
+        isAiEnabled: faker.datatype.boolean({ probability: 0.8 }),
+        isVoteDeadlineEnabled: faker.datatype.boolean({ probability: 0.8 }),
+      })),
+    );
+    await this.#createTokens(users);
     return users;
+  }
+
+  // 한 사람이 기기를 1~2대 쓴다. 토큰은 모두 가짜라 로그인이나 푸시에는 쓸 수 없다.
+  async #createTokens(users: User[]) {
+    const devices = users.flatMap((user) =>
+      faker.helpers.multiple(() => ({ userId: user.id }), { count: { min: 1, max: 2 } }),
+    );
+    await this.#orm.DeviceToken.createAll(
+      devices.map(({ userId }) => ({
+        userId,
+        token: `seed-${faker.string.alphanumeric(32)}`,
+        platform: faker.helpers.arrayElement(['android', 'ios']),
+      })),
+    );
+    await this.#orm.RefreshToken.createAll(
+      devices.map(({ userId }) => {
+        const createdAt = this.#ago(faker.number.int({ min: 1, max: 40 }) * DAY_MS);
+        return {
+          userId,
+          tokenHash: faker.string.hexadecimal({ length: 64, casing: 'lower', prefix: '' }),
+          createdAt,
+          // 만든 지 30일이 지난 것은 만료된 토큰이 된다
+          expiresAt: new Date(createdAt.getTime() + 30 * DAY_MS),
+          // 로그아웃한 기기
+          revokedAt: faker.datatype.boolean({ probability: 0.2 }) ? this.#ago(HOUR_MS) : null,
+        };
+      }),
+    );
   }
 
   async #createRoom(title: string, owner: User, createdAt: Date) {
@@ -448,9 +496,15 @@ class Seeder {
     const owner = faker.helpers.arrayElement(members);
     const room = await this.#createRoom(title, owner, new Date(startedAt - DAY_MS));
 
-    // 셋 중 한 방꼴로 대화 전에 투표를 하나 넣는다
-    if (faker.datatype.boolean({ probability: 1 / 3 })) {
-      await this.#seedRandomVote(room.id, members, new Date(startedAt - HOUR_MS));
+    // 대화가 시작되기 전에 투표 1~3개를 넣고, 절반쯤은 확정 카드도 넣는다
+    const voteCount = faker.number.int({ min: 1, max: 3 });
+    const templates = faker.helpers.arrayElements(VOTE_TEMPLATES, voteCount);
+    for (const [index, template] of templates.entries()) {
+      const createdAt = new Date(startedAt - (templates.length - index) * HOUR_MS);
+      await this.#seedRandomVote(room.id, members, template, createdAt);
+    }
+    if (faker.datatype.boolean()) {
+      await this.#seedRandomConfirmation(room.id, members, new Date(startedAt - 30 * MINUTE_MS));
     }
 
     const lines = this.#pickLines(members, messageCount);
@@ -465,12 +519,21 @@ class Seeder {
       })),
     );
 
+    for (const [index, message] of messages.entries()) {
+      const { sender } = lines[index]!;
+      if (sender) {
+        const others = members.filter((member) => member.id !== sender.id);
+        this.#reportables.push({ message, sender, others });
+      }
+    }
+
     const last = messages.at(-1)!;
     const unreadCount = faker.helpers.arrayElement([0, 0, 0, 1, 2, 4]);
     await this.#finishRoom(room, members, last, {
       lastReadId: messages.at(-1 - unreadCount)!.id,
       isMuted: faker.datatype.boolean({ probability: 0.2 }),
     });
+    await this.#seedRandomAi(room, members, last);
   }
 
   // 대화 묶음을 섞어 이어 붙인다. 모자라면 다시 섞어서 반복한다.
@@ -487,8 +550,12 @@ class Seeder {
     return lines.slice(0, count);
   }
 
-  async #seedRandomVote(roomId: number, members: User[], createdAt: Date) {
-    const template = faker.helpers.arrayElement(VOTE_TEMPLATES);
+  async #seedRandomVote(
+    roomId: number,
+    members: User[],
+    template: (typeof VOTE_TEMPLATES)[number],
+    createdAt: Date,
+  ) {
     const options = template.options.map((option) => ({ ...option, voters: [] as User[] }));
     for (const member of members) {
       // 아직 투표하지 않은 사람도 남긴다
@@ -502,11 +569,157 @@ class Seeder {
       ...template,
       roomId,
       creator: faker.helpers.arrayElement(members),
-      source: 'manual',
+      ...faker.helpers.arrayElement([
+        { source: 'manual' as const },
+        { source: 'ai' as const, reason: '의견이 갈려서 만든 투표' },
+      ]),
       createdAt,
-      deadlineAt: new Date(createdAt.getTime() + DAY_MS),
+      // 셋 중 하나는 아직 진행 중
+      deadlineAt: faker.datatype.boolean({ probability: 1 / 3 })
+        ? this.#later(faker.number.int({ min: 1, max: 5 }) * DAY_MS)
+        : new Date(createdAt.getTime() + DAY_MS),
       options,
     });
+  }
+
+  // 확정한 내용과 채팅방에 보이는 확정 카드
+  async #seedRandomConfirmation(roomId: number, members: User[], confirmedAt: Date) {
+    const confirmer = faker.helpers.arrayElement(members);
+    const dateStatus = faker.helpers.arrayElement(['fixed', 'undecided', 'none'] as const);
+    const startsIn = faker.number.int({ min: 1, max: 30 });
+    const lastsFor = faker.number.int({ min: 0, max: 2 });
+    const confirmation = await this.#orm.Confirmation.create({
+      roomId,
+      confirmedBy: confirmer.id,
+      lines: faker.helpers.arrayElement(CONFIRMATION_LINES),
+      dateStatus,
+      startDate: dateStatus === 'fixed' ? this.#dateAfter(startsIn) : null,
+      endDate: dateStatus === 'fixed' ? this.#dateAfter(startsIn + lastsFor) : null,
+      summaryVersion: 1,
+      confirmedAt,
+    });
+    await this.#orm.Message.create({
+      roomId,
+      senderType: 'user',
+      senderId: confirmer.id,
+      type: 'confirm',
+      payload: { confirmationId: confirmation.id },
+      createdAt: confirmedAt,
+    });
+  }
+
+  // 정리본 · 나만 보는 AI 대화 · AI 사용 기록
+  async #seedRandomAi(room: Room, members: User[], last: { id: number; createdAt: Date }) {
+    const status = faker.helpers.weightedArrayElement([
+      { weight: 8, value: 'idle' as const },
+      { weight: 1, value: 'analyzing' as const },
+      { weight: 1, value: 'failed' as const },
+    ]);
+    await this.#orm.RoomSummary.create({
+      roomId: room.id,
+      version: faker.number.int({ min: 1, max: 5 }),
+      lastMessageId: last.id,
+      status,
+      failedCode: status === 'failed' ? 'AI_TIMEOUT' : null,
+      analyzedAt: last.createdAt,
+      data: faker.helpers.arrayElement(SUMMARY_TEMPLATES),
+    });
+
+    // 재영과 다른 멤버 한 명이 AI 와 1:1 로 이야기했다
+    const chatters = [members[0]!, faker.helpers.arrayElement(members.slice(1))];
+    const chats = chatters.flatMap((user) => {
+      const lines = faker.helpers.arrayElements(AI_CHATS, { min: 1, max: 2 }).flat();
+      return lines.map((line, index) => ({
+        ...line,
+        roomId: room.id,
+        userId: user.id,
+        createdAt: new Date(last.createdAt.getTime() + (index + 1) * MINUTE_MS),
+      }));
+    });
+    await this.#orm.AiMessage.createAll(chats);
+
+    // 사용자가 말할 때마다 chat 한 번, 자동 분석(analyze)은 2~5번
+    const analyzeCount = faker.number.int({ min: 2, max: 5 });
+    const calls = [
+      ...chats
+        .filter((chat) => chat.role === 'user')
+        .map(({ userId, createdAt }) => ({ kind: 'chat', userId, createdAt })),
+      ...faker.helpers.multiple(
+        (_, index) => ({
+          kind: 'analyze',
+          userId: null,
+          createdAt: new Date(last.createdAt.getTime() - index * 10 * MINUTE_MS),
+        }),
+        { count: analyzeCount },
+      ),
+    ];
+    await this.#orm.AiUsageLog.createAll(
+      calls.map((call) => {
+        const isFailed = faker.datatype.boolean({ probability: 0.1 });
+        return {
+          ...call,
+          roomId: room.id,
+          model: 'seed-model',
+          inputTokens: isFailed ? 0 : faker.number.int({ min: 300, max: 3000 }),
+          outputTokens: isFailed ? 0 : faker.number.int({ min: 50, max: 600 }),
+          status: isFailed ? ('failed' as const) : ('success' as const),
+        };
+      }),
+    );
+  }
+
+  // 메시지 · 사람 · AI 답변을 같은 수만큼 신고한다. 셋 중 하나꼴로 이미 확인했다.
+  async #seedRandomReports() {
+    const aiMessages = await this.#orm.AiMessage.where({ role: 'ai', type: 'text' })
+      .orderBy((message) => message.id.asc())
+      .all();
+    const countPerType = REPORT_COUNT / 3;
+
+    const reports = [
+      ...faker.helpers
+        .arrayElements(this.#reportables, countPerType)
+        .map(({ message, others }) => ({
+          reporterId: faker.helpers.arrayElement(others).id,
+          roomId: message.roomId,
+          targetType: 'message' as const,
+          targetId: message.id,
+          content: message.content,
+        })),
+      // 같은 사람을 두 번 신고하지 않게 신고당하는 사람을 겹치지 않게 고른다
+      ...faker.helpers
+        .arrayElements(
+          [...new Map(this.#reportables.map((item) => [item.sender.id, item])).values()],
+          countPerType,
+        )
+        .map(({ message, sender, others }) => ({
+          reporterId: faker.helpers.arrayElement(others).id,
+          roomId: message.roomId,
+          targetType: 'user' as const,
+          targetId: sender.id,
+          content: message.content,
+        })),
+      // AI 답변은 본인만 볼 수 있어서 본인이 신고한다
+      ...faker.helpers.arrayElements(aiMessages, countPerType).map((message) => ({
+        reporterId: message.userId,
+        roomId: message.roomId,
+        targetType: 'ai_message' as const,
+        targetId: message.id,
+        content: message.content,
+      })),
+    ];
+    await this.#orm.Report.createAll(
+      reports.map(({ content, ...report }) => {
+        const createdAt = this.#ago(faker.number.int({ min: 1, max: 72 }) * HOUR_MS);
+        const isReviewed = faker.datatype.boolean({ probability: 1 / 3 });
+        return {
+          ...report,
+          snapshot: { target: { id: report.targetId, content }, before: [], after: [] },
+          status: isReviewed ? ('reviewed' as const) : ('open' as const),
+          createdAt,
+          reviewedAt: isReviewed ? new Date(createdAt.getTime() + 30 * MINUTE_MS) : null,
+        };
+      }),
+    );
   }
 }
 

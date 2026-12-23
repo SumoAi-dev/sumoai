@@ -236,3 +236,144 @@ export const TRIP_AI_MESSAGES = [
   },
   { role: 'ai', type: 'question', content: null, payload: { ...KUROMON_QUESTION, answer: null } },
 ] as const;
+
+type SummaryTemplate = {
+  lines: string[];
+  questions: {
+    id: string;
+    type: string;
+    chip: string;
+    question: string;
+    evidence: string;
+    options: { label: string; description: string }[];
+  }[];
+  suggestions: { action: string; chip: string; text: string }[];
+};
+
+// 무작위로 채운 방의 정리본
+export const SUMMARY_TEMPLATES: SummaryTemplate[] = [
+  {
+    lines: [
+      '토요일 저녁 7시에 만나요',
+      '장소는 강남과 홍대 중에 고민 중이에요',
+      '예산은 1인 3만 원이에요',
+    ],
+    questions: [
+      {
+        id: 'place',
+        type: 'choice',
+        chip: '어디서 만날까요?',
+        question: '강남과 홍대 중 어디서 만날까요?',
+        evidence: '강남과 홍대가 함께 나왔고 아직 정해지지 않았어요',
+        options: [
+          { label: '강남', description: '교통이 편해요' },
+          { label: '홍대', description: '놀 거리가 많아요' },
+        ],
+      },
+    ],
+    suggestions: [{ action: 'create_vote', chip: '장소 투표로', text: '장소를 투표로 만들어 줘' }],
+  },
+  {
+    lines: ['준비물은 셋이 나눠서 챙겨요', '예약은 끝났어요', '비가 오면 실내로 바꿔요'],
+    questions: [],
+    suggestions: [
+      { action: 'summarize', chip: '방금 대화 정리하기', text: '방금 대화를 정리해 줘' },
+    ],
+  },
+  {
+    lines: ['차는 두 대로 가요', '점심 메뉴는 아직 못 정했어요', '사진은 모임 뒤에 올려요'],
+    questions: [
+      {
+        id: 'lunch',
+        type: 'choice',
+        chip: '점심은 뭐 먹을까요?',
+        question: '점심 메뉴는 무엇으로 할까요?',
+        evidence: '국밥과 파스타로 의견이 갈렸어요',
+        options: [
+          { label: '국밥', description: '빨리 먹을 수 있어요' },
+          { label: '파스타', description: '분위기가 좋아요' },
+        ],
+      },
+      {
+        id: 'departure',
+        type: 'choice',
+        chip: '몇 시에 출발할까요?',
+        question: '몇 시에 출발할까요?',
+        evidence: '출발 시각은 아직 아무도 말하지 않았어요',
+        options: [
+          { label: '오전 9시', description: '여유롭게 도착해요' },
+          { label: '오전 11시', description: '늦잠을 잘 수 있어요' },
+        ],
+      },
+    ],
+    suggestions: [
+      { action: 'create_vote', chip: '점심 투표로', text: '점심 메뉴를 투표로 만들어 줘' },
+    ],
+  },
+];
+
+type AiChatLine = {
+  role: 'user' | 'ai';
+  type: 'text' | 'question' | 'confirm';
+  content: string | null;
+  payload: Record<string, string | string[] | { label: string }[] | null> | null;
+};
+
+// 나만 보는 AI 대화 묶음
+export const AI_CHATS: AiChatLine[][] = [
+  [
+    { role: 'user', type: 'text', content: '지금까지 정해진 거 알려 줘', payload: null },
+    {
+      role: 'ai',
+      type: 'text',
+      content: '**토요일 저녁 7시**와 **1인 3만 원**이 정해졌어요. 장소만 정하면 돼요.',
+      payload: null,
+    },
+    // 이미 답한 질문 카드
+    {
+      role: 'ai',
+      type: 'question',
+      content: null,
+      payload: {
+        id: 'place',
+        type: 'choice',
+        question: '강남과 홍대 중 어디가 좋으세요?',
+        options: [{ label: '강남' }, { label: '홍대' }],
+        answer: '홍대',
+      },
+    },
+    { role: 'ai', type: 'text', content: '홍대로 기억해 둘게요.', payload: null },
+  ],
+  [
+    { role: 'user', type: 'text', content: '비 오면 갈 만한 곳 추천해 줘', payload: null },
+    {
+      role: 'ai',
+      type: 'text',
+      content: '실내라면 보드게임 카페나 전시회가 좋아요. 여럿이 가기엔 보드게임 카페가 편해요.',
+      payload: null,
+    },
+  ],
+  [
+    { role: 'user', type: 'text', content: '이제 다 정해진 것 같은데?', payload: null },
+    {
+      role: 'ai',
+      type: 'confirm',
+      content: '모두 정해졌어요. 이대로 확정할까요?',
+      payload: {
+        lines: ['준비물은 셋이 나눠서 챙겨요', '예약은 끝났어요', '비가 오면 실내로 바꿔요'],
+      },
+    },
+  ],
+  [
+    { role: 'user', type: 'text', content: '내가 맡은 일이 뭐였지?', payload: null },
+    { role: 'ai', type: 'text', content: '간식 준비를 맡으셨어요.', payload: null },
+    { role: 'user', type: 'text', content: '몇 명 분 사면 돼?', payload: null },
+    { role: 'ai', type: 'text', content: '방에 있는 사람 수만큼이면 충분해요.', payload: null },
+  ],
+];
+
+export const CONFIRMATION_LINES = [
+  ['토요일 저녁 7시에 만나요', '장소는 홍대예요', '예산은 1인 3만 원이에요'],
+  ['준비물은 셋이 나눠서 챙겨요', '예약은 끝났어요', '비가 오면 실내로 바꿔요'],
+  ['점심은 파스타로 먹어요', '차는 두 대로 가요', '사진은 모임 뒤에 올려요'],
+];
