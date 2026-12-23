@@ -56,6 +56,15 @@ export class UserRepository {
     return row ? toUser(row) : null;
   }
 
+  // 개발용 로그인 목록: 탈퇴하지 않은 사용자를 가입한 순서(id)로 앞에서부터 limit 명
+  async findActiveUsers(limit: number): Promise<User[]> {
+    const rows = await this.db.orm.public.User.where((user) => user.deletedAt.isNull())
+      .orderBy((user) => user.id.asc())
+      .limit(limit)
+      .all();
+    return rows.map(toUser);
+  }
+
   // 탈퇴하지 않은 사용자만 찾는다
   async findByProvider(provider: string, providerUserId: string): Promise<User | null> {
     const row = await this.db.orm.public.User.where({ provider, providerUserId })

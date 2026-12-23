@@ -1,6 +1,12 @@
 import { createApp } from '../app.ts';
 import { env } from '#common/config/env.ts';
-import { AuthController, Controller, HealthController, UserController } from '#controllers';
+import {
+  AuthController,
+  Controller,
+  DevAuthController,
+  HealthController,
+  UserController,
+} from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import { GoogleAuthProvider, TokenProvider } from '#providers';
 import { AuthService, UserService } from '#services';
@@ -12,8 +18,9 @@ import {
 } from './memory-auth-repositories.util.ts';
 
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
+// isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
 // 진짜 구글 검증기는 인터넷(구글 공개키)이 필요해서 /auth/google 의 성공 흐름은 auth.service.test.ts 에서 본다.
-export function createTestApp() {
+export function createTestApp({ isDevLoginEnabled = false } = {}) {
   const tokenProvider = new TokenProvider({ env });
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
@@ -36,9 +43,11 @@ export function createTestApp() {
   const userService = new UserService({ userRepository, transactionRepository });
 
   const controller = new Controller({
+    env: { devLoginEnabled: isDevLoginEnabled },
     healthController: new HealthController(),
     authController: new AuthController({ authService, requireAuth }),
     userController: new UserController({ userService, requireAuth }),
+    devAuthController: new DevAuthController({ authService }),
   });
 
   // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다
@@ -54,5 +63,5 @@ export function createTestApp() {
     return { user, accessToken };
   }
 
-  return { app: createApp({ env, controller }), createLoggedInUser };
+  return { app: createApp({ env, controller }), createLoggedInUser, userRepository };
 }
