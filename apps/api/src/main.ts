@@ -7,7 +7,7 @@ const cradle = createContainer();
 const { env } = cradle;
 
 const server = createServer(createApp(cradle));
-createSocketServer(server);
+createSocketServer(server, cradle);
 
 // 종료(Ctrl+C, docker stop)는 Node 기본 동작에 맡긴다. 도커에서는 compose 의 init: true 가 신호를 전달한다.
 server.listen(env.port, '0.0.0.0', () => {

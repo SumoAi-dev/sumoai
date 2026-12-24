@@ -16,7 +16,7 @@ import {
   HealthController,
   UserController,
 } from '#controllers';
-import { createRequireAuth } from '#middlewares';
+import { createRequireAuth, createSocketAuth } from '#middlewares';
 import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
 import {
   RefreshTokenRepository,
@@ -26,6 +26,7 @@ import {
 } from '#repositories';
 import { AuthService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
+import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { Db } from '#providers';
 
 export interface Cradle {
@@ -49,6 +50,7 @@ export interface Cradle {
 
   // middlewares
   requireAuth: RequestHandler;
+  socketAuth: SocketMiddleware;
 
   // controllers
   healthController: HealthController;
@@ -105,6 +107,10 @@ export const createContainer = () => {
     }),
 
     requireAuth: asFunction(createRequireAuth, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    socketAuth: asFunction(createSocketAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
 

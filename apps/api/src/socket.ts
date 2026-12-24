@@ -1,14 +1,21 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
+import type { Cradle } from '#common/di/container.ts';
+import type { AppSocketServer } from '#common/types/socket.type.ts';
 
 // 채팅용 소켓 서버. HTTP 서버에 붙여서 API 와 같은 포트를 쓴다.
-export function createSocketServer(httpServer: HttpServer) {
+export function createSocketServer(
+  httpServer: HttpServer,
+  { socketAuth }: Pick<Cradle, 'socketAuth'>,
+) {
   // 롱폴링 없이 웹소켓만 쓴다. 앱에서도 transports: ['websocket'] 으로 맞춰야 연결된다.
-  const io = new Server(httpServer, { transports: ['websocket'] });
+  const io: AppSocketServer = new Server(httpServer, { transports: ['websocket'] });
 
-  // TODO: 토큰 검사가 아직 없어서 누구나 연결할 수 있다. 방 · 메시지 기능보다 먼저 넣는다.
+  // 토큰 검사를 통과한 소켓만 아래 connection 으로 들어온다.
+  io.use(socketAuth);
+
   io.on('connection', (socket) => {
-    console.log(`[socket] 연결됨 ${socket.id}`);
+    console.log(`[socket] 연결됨 ${socket.id} (사용자 ${socket.data.userId})`);
 
     socket.on('disconnect', (reason) => {
       console.log(`[socket] 연결 끊김 ${socket.id} (${reason})`);
