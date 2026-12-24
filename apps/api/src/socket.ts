@@ -6,7 +6,7 @@ import type { AppSocketServer } from '#common/types/socket.type.ts';
 // 채팅용 소켓 서버. HTTP 서버에 붙여서 API 와 같은 포트를 쓴다.
 export function createSocketServer(
   httpServer: HttpServer,
-  { socketAuth }: Pick<Cradle, 'socketAuth'>,
+  { socketAuth, roomSocketController }: Pick<Cradle, 'socketAuth' | 'roomSocketController'>,
 ) {
   // 롱폴링 없이 웹소켓만 쓴다. 앱에서도 transports: ['websocket'] 으로 맞춰야 연결된다.
   const io: AppSocketServer = new Server(httpServer, { transports: ['websocket'] });
@@ -16,6 +16,8 @@ export function createSocketServer(
 
   io.on('connection', (socket) => {
     console.log(`[socket] 연결됨 ${socket.id} (사용자 ${socket.data.userId})`);
+
+    roomSocketController.register(socket);
 
     socket.on('disconnect', (reason) => {
       console.log(`[socket] 연결 끊김 ${socket.id} (${reason})`);

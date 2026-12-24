@@ -14,17 +14,19 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  RoomSocketController,
   UserController,
 } from '#controllers';
 import { createRequireAuth, createSocketAuth } from '#middlewares';
 import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
 import {
   RefreshTokenRepository,
+  RoomMemberRepository,
   TransactionRepository,
   UserConsentRepository,
   UserRepository,
 } from '#repositories';
-import { AuthService, UserService } from '#services';
+import { AuthService, RoomService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { Db } from '#providers';
@@ -42,11 +44,13 @@ export interface Cradle {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  roomMemberRepository: RoomMemberRepository;
   transactionRepository: TransactionRepository;
 
   // services
   authService: AuthService;
   userService: UserService;
+  roomService: RoomService;
 
   // middlewares
   requireAuth: RequestHandler;
@@ -57,6 +61,7 @@ export interface Cradle {
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
+  roomSocketController: RoomSocketController;
   controller: Controller;
 }
 
@@ -94,6 +99,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    roomMemberRepository: asClass(RoomMemberRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     transactionRepository: asClass(TransactionRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -103,6 +112,10 @@ export const createContainer = () => {
     }),
 
     userService: asClass(UserService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomService: asClass(RoomService, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -127,6 +140,10 @@ export const createContainer = () => {
     }),
 
     devAuthController: asClass(DevAuthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomSocketController: asClass(RoomSocketController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

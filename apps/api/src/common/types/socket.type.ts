@@ -1,4 +1,5 @@
-import type { DefaultEventsMap, Server } from 'socket.io';
+import type { ClientToServerEvents } from '@sumo-ai/shared';
+import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 
 // socket.data 에 담는 값. socket-auth.middleware.ts 가 토큰을 확인한 뒤 넣는다.
 // 연결이 끊길 때까지 서버 메모리에만 있고, 앱으로는 보내지 않는다.
@@ -7,7 +8,14 @@ export type SocketData = {
 };
 
 export type AppSocketServer = Server<
+  ClientToServerEvents,
   DefaultEventsMap,
+  DefaultEventsMap,
+  SocketData
+>;
+
+export type AppSocket = Socket<
+  ClientToServerEvents,
   DefaultEventsMap,
   DefaultEventsMap,
   SocketData

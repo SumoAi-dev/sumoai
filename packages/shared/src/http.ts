@@ -15,6 +15,7 @@ export type ApiErrorCode =
   | 'AUTH_REQUIRED' // 401 액세스 토큰 없음 · 만료 · 위조
   | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
+  | 'ROOM_NOT_FOUND' // 404 채팅방이 없거나 멤버가 아님
   | 'OUTDATED_TERMS' // 409 앱이 보여 준 약관 버전이 지금과 다름
   | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
   | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류

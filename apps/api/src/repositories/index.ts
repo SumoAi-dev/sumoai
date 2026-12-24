@@ -4,6 +4,7 @@ export {
   type CreateRefreshTokenInput,
   type RefreshTokenRecord,
 } from './refresh-token.repository.ts';
+export { RoomMemberRepository } from './room-member.repository.ts';
 export {
   TransactionRepository,
   type TransactionRepositories,
