@@ -65,7 +65,11 @@ const SummarySchema = z.object({
   questions: z
     .array(
       z.object({
-        chip: z.string().describe('칩에 들어갈 짧은 질문. 15자 안쪽. 예: "예산은 얼마로?"'),
+        chip: z
+          .string()
+          .describe(
+            '칩에 들어갈 짧은 질문. 15자 안쪽. 질문마다 서로 달라야 한다. 예: "예산은 얼마로?"',
+          ),
         question: z.string().describe('카드 질문. 예: "예산은 1인 얼마로 정할까요?"'),
         evidence: z
           .string()
@@ -166,11 +170,14 @@ export class AiService {
     const questionSeq = (previous?.questionSeq ?? 0) + 1;
     const summary: AiSummaryResponse = {
       lines: parsed.lines.slice(0, SUMMARY_LINE_COUNT),
-      questions: parsed.questions.slice(0, MAX_SUMMARY_QUESTIONS).map((question, index) => ({
-        id: `q${questionSeq}-${index + 1}`,
-        ...question,
-        options: question.options.slice(0, MAX_OPTIONS),
-      })),
+      // 칩은 앱에서 항목 이름으로 쓴다. 같은 칩이 두 번 나오면 앞의 것만 남긴다.
+      questions: uniqueByChip(parsed.questions)
+        .slice(0, MAX_SUMMARY_QUESTIONS)
+        .map((question, index) => ({
+          id: `q${questionSeq}-${index + 1}`,
+          ...question,
+          options: question.options.slice(0, MAX_OPTIONS),
+        })),
       analyzedCount: analyzable.length,
       status: 'ready',
     };
@@ -286,7 +293,8 @@ function buildSummaryPrompt(
   messages: AiChatLogMessage[],
   isIncremental: boolean,
 ) {
-  if (!isIncremental || !previous) {
+  // 이전 정리가 있으면 늘 같이 넣는다. 창이 밀려 앞부분 대화가 빠져도 거기서 정한 내용이 이전 정리에 남아 있다.
+  if (!previous || previous.lines.length === 0) {
     return `${formatChat(roomTitle, messages)}\n\n위 대화를 세 줄로 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
   }
 
@@ -302,12 +310,12 @@ ${previous.lines.join('\n')}
 이전 미정 질문:
 ${questions}
 
-새로 추가된 대화:
+${isIncremental ? '새로 추가된 대화' : '최근 대화 (앞부분은 위 이전 정리에만 남아 있어요)'}:
 <chat>
 ${messages.map((message) => `${message.author}: ${message.text}`).join('\n')}
 </chat>
 
-이전 정리와 새 대화를 반영해 세 줄로 다시 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
+이전 정리와 대화를 반영해 세 줄로 다시 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
 }
 
 function formatChat(roomTitle: string, messages: AiChatLogMessage[]) {
@@ -317,6 +325,16 @@ function formatChat(roomTitle: string, messages: AiChatLogMessage[]) {
 
 function analyzableMessageKey(message: AiChatLogMessage) {
   return `${message.author}\0${message.text}`;
+}
+
+function uniqueByChip<T extends { chip: string }>(questions: T[]): T[] {
+  const seen = new Set<string>();
+  return questions.filter((question) => {
+    const key = question.chip.trim().replace(/[?？]$/, '');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function startsWith(keys: string[], prefix: string[]) {

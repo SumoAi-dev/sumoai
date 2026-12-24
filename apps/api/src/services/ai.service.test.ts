@@ -30,6 +30,10 @@ function tenMessages(extra: { author: string; text: string }[] = []) {
   ];
 }
 
+function questionWithChip(chip: string, text: string) {
+  return { chip, question: text, evidence: '민지', options: [{ label: '1', description: '' }] };
+}
+
 describe('AiService.summarize', () => {
   it('세 줄까지만 남기고 질문에 id 를 붙인다', async () => {
     const option = { label: 'A', description: '' };
@@ -79,11 +83,18 @@ describe('AiService.summarize', () => {
 
   it('질문은 다섯 개까지만 남긴다', async () => {
     const option = { label: 'A', description: '' };
-    const question = { chip: 'c', question: 'q', evidence: 'e', options: [option, option] };
     const { service } = fakeAnthropic({
       parse: {
         stop_reason: 'end_turn',
-        parsed_output: { lines: ['오사카'], questions: Array.from({ length: 6 }, () => question) },
+        parsed_output: {
+          lines: ['오사카'],
+          questions: Array.from({ length: 6 }, (_, index) => ({
+            chip: `c${index}`,
+            question: 'q',
+            evidence: 'e',
+            options: [option, option],
+          })),
+        },
       },
     });
 
@@ -260,6 +271,47 @@ describe('AiService.summarize', () => {
     ];
     expect(params.messages[0]?.content).toContain('민지: 의견 3');
     expect(params.messages[0]?.content).toContain('준호: 의견 1');
+  });
+
+  it('같은 칩의 질문이 두 번 나오면 앞의 것만 남긴다', async () => {
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('예산은?', '숙박비'),
+            questionWithChip('예산은', '교통비'),
+            questionWithChip('날짜?', '언제'),
+          ],
+        },
+      },
+    });
+
+    const result = await service.summarize(chat);
+
+    expect(result.questions.map((item) => item.question)).toEqual(['숙박비', '언제']);
+  });
+
+  it('창이 밀려 전체를 다시 정리할 때도 이전 정리를 같이 넣는다', async () => {
+    const { client, service } = fakeAnthropic({
+      parse: { stop_reason: 'end_turn', parsed_output: { lines: ['예산 80만 원'], questions: [] } },
+    });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+
+    await service.summarize({ ...room, messages: tenMessages() });
+    await service.summarize({
+      ...room,
+      messages: [...tenMessages().slice(2), { author: '나', text: '숙소는 난바' }],
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[1] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('이전 정리:');
+    expect(params.messages[0]?.content).toContain('예산 80만 원');
+    expect(params.messages[0]?.content).toContain('민지: 의견 3');
   });
 
   it('자동 분석은 30초 안에 다시 부르지 않는다', async () => {

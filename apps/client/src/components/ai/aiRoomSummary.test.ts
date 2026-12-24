@@ -5,6 +5,7 @@ import {
   messagesAfterNewSummary,
   reapplyDecisions,
   shouldAnnounceSummary,
+  findDecision,
   withDecision,
 } from './aiRoomSummary';
 
@@ -29,15 +30,14 @@ describe('messagesAfterNewSummary', () => {
 
 describe('linesWithDecision', () => {
   it('요약 줄에 답 글자가 들어 있어도 결정 줄을 붙인다', () => {
-    expect(linesWithDecision(['유니버설은 1일차'], '유니버설 날짜', '1일차')).toEqual([
-      '유니버설은 1일차',
-      '유니버설 날짜 · 1일차',
-    ]);
+    expect(
+      linesWithDecision(['유니버설은 1일차'], { chip: '유니버설 날짜', label: '1일차' }),
+    ).toEqual(['유니버설은 1일차', '유니버설 날짜 · 1일차']);
   });
 
   it('같은 결정 줄이 있으면 건너뛴다', () => {
     const lines = ['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽'];
-    expect(linesWithDecision(lines, '예산은 얼마로?', '80만 원 안쪽')).toBe(lines);
+    expect(linesWithDecision(lines, { chip: '예산은 얼마로?', label: '80만 원 안쪽' })).toBe(lines);
   });
 });
 
@@ -68,10 +68,31 @@ describe('같은 질문에 다시 답하기', () => {
 
   it('요약 줄에서 예전 답 줄만 새 답으로 바꾼다', () => {
     const lines = ['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽', '숙소는 · 호텔'];
-    expect(linesWithDecision(lines, '예산은 얼마로?', '100만 원 안쪽')).toEqual([
+    expect(
+      linesWithDecision(
+        lines,
+        { chip: '예산은 얼마로?', label: '100만 원 안쪽' },
+        { chip: '예산은 얼마로?', label: '80만 원 안쪽' },
+      ),
+    ).toEqual(['오사카로 가요', '예산은 얼마로 · 100만 원 안쪽', '숙소는 · 호텔']);
+  });
+});
+
+describe('다른 항목의 결정 줄', () => {
+  it('앞부분 글자가 같은 다른 항목의 줄은 덮어쓰지 않는다', () => {
+    const lines = ['오사카로 가요', '숙소 · 위치 · 난바'];
+    expect(linesWithDecision(lines, { chip: '숙소?', label: '호텔' })).toEqual([
       '오사카로 가요',
-      '예산은 얼마로 · 100만 원 안쪽',
-      '숙소는 · 호텔',
+      '숙소 · 위치 · 난바',
+      '숙소 · 호텔',
+    ]);
+  });
+
+  it('칩 끝의 물음표만 다르면 같은 항목으로 보고 바꾼다', () => {
+    const decisions = [{ chip: '예산은?', label: '80만 원' }];
+    expect(findDecision(decisions, '예산은')).toEqual({ chip: '예산은?', label: '80만 원' });
+    expect(withDecision(decisions, { chip: '예산은', label: '100만 원' })).toEqual([
+      { chip: '예산은', label: '100만 원' },
     ]);
   });
 });

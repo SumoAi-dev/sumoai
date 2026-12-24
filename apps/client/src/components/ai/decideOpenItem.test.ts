@@ -39,9 +39,8 @@ describe('decideOpenItem', () => {
 
 describe('linesWithDecision', () => {
   it('고른 답을 확정 줄에 붙인다', () => {
-    expect(linesWithDecision(['오사카로 가요'], '예산은 얼마로?', '80만 원 안쪽')).toEqual([
-      '오사카로 가요',
-      '예산은 얼마로 · 80만 원 안쪽',
-    ]);
+    expect(
+      linesWithDecision(['오사카로 가요'], { chip: '예산은 얼마로?', label: '80만 원 안쪽' }),
+    ).toEqual(['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽']);
   });
 });

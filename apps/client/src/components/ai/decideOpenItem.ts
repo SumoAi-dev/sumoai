@@ -6,15 +6,33 @@ import type { AiChatMessage, OpenItem } from '@/mocks/aiMock';
 export const ALL_SET_TEXT =
   '좋아요! 이제 모두 정해졌어요. 아래 세 줄로 확정해서 채팅방에 공유할까요?';
 
-// 고른 답을 확정 세 줄에 남긴다. 같은 "질문 · 답" 줄이 있으면 그대로 두고,
-// 같은 질문의 예전 답 줄이 있으면 새 답으로 바꾼다.
-export function linesWithDecision(lines: string[], chip: string, label: string): string[] {
-  const prefix = `${chip.replace(/[?？]$/, '')} · `;
-  const decisionLine = `${prefix}${label}`;
-  if (lines.includes(decisionLine)) return lines;
-  const index = lines.findIndex((line) => line.startsWith(prefix));
-  if (index === -1) return [...lines, decisionLine];
-  return lines.map((line, lineIndex) => (lineIndex === index ? decisionLine : line));
+export type Decision = { chip: string; label: string };
+
+// 칩은 항목 이름이다. 끝의 물음표는 빼고 비교한다 (서버도 같은 기준으로 칩을 하나씩만 남긴다).
+export function chipKey(chip: string): string {
+  return chip.trim().replace(/[?？]$/, '');
+}
+
+export function decisionLine({ chip, label }: Decision): string {
+  return `${chipKey(chip)} · ${label}`;
+}
+
+// 고른 답을 확정 세 줄에 남긴다. 같은 줄이 이미 있으면 그대로 둔다.
+// 같은 항목에 전에 고른 답(previous)이 있으면 그 줄만 새 답으로 바꾼다.
+// 글자가 비슷한 다른 항목의 줄은 건드리지 않도록, 앞부분이 아니라 줄 전체로 찾는다.
+export function linesWithDecision(
+  lines: string[],
+  decision: Decision,
+  previous?: Decision,
+): string[] {
+  const line = decisionLine(decision);
+  const oldLine = previous ? decisionLine(previous) : null;
+  if (lines.includes(line)) {
+    return oldLine && oldLine !== line ? lines.filter((current) => current !== oldLine) : lines;
+  }
+  const index = oldLine ? lines.indexOf(oldLine) : -1;
+  if (index === -1) return [...lines, line];
+  return lines.map((current, lineIndex) => (lineIndex === index ? line : current));
 }
 
 export function decideOpenItem(

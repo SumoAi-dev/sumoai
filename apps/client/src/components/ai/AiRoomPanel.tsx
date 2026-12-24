@@ -12,6 +12,7 @@ import AiPanel from '@/components/ai/AiPanel';
 import AiShareDialog from '@/components/ai/AiShareDialog';
 import {
   messagesAfterNewSummary,
+  findDecision,
   reapplyDecisions,
   withDecision,
   type Decision,
@@ -187,13 +188,13 @@ function AiRoomPanel({
             const item = roomAi.summary.questions.find((question) => question.id === openItemId);
             const option = item?.options[optionIndex];
             if (item && option) {
-              decisions.current = withDecision(decisions.current, {
-                chip: item.chip,
-                label: option.label,
-              });
+              const decision = { chip: item.chip, label: option.label };
+              // 같은 항목(칩)에 전에 고른 답이 있으면 그 답 줄만 새 답으로 바꾼다.
+              const previous = findDecision(decisions.current, item.chip);
+              decisions.current = withDecision(decisions.current, decision);
               roomAi.setSummary((current) => ({
                 ...current,
-                lines: linesWithDecision(current.lines, item.chip, option.label),
+                lines: linesWithDecision(current.lines, decision, previous),
               }));
             }
             setMessages((current) =>

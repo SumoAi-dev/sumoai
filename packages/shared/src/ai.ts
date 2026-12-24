@@ -1,3 +1,5 @@
+import { keepAnalyzableMessages } from './chat-noise.ts';
+
 // AI 사회자 요청 · 응답 타입. client 와 api 가 같이 쓴다.
 // 모양은 DB RoomSummary.data (lines · questions) 와 맞춘다.
 
@@ -24,14 +26,15 @@ export function clipAiText(text: string): string {
 }
 
 // 입력 제한을 넘긴 기존 로그와 300개를 넘긴 대화도 AI 요청에 맞게 자른다.
+// 'ㅋㅋ' 같은 잡담을 먼저 빼고 300개를 센다. 그래야 잡담만 늘 때 의미 있는 메시지가 창에서 밀리지 않는다.
 export function toAiRequestMessages(messages: AiChatLogMessage[]): AiChatLogMessage[] {
-  return messages
+  const clipped = messages
     .map((message) => ({
       author: clipAiText(message.author),
       text: clipAiText(message.text),
     }))
-    .filter((message) => message.author.length > 0 && message.text.length > 0)
-    .slice(-MAX_AI_CHAT_MESSAGES);
+    .filter((message) => message.author.length > 0 && message.text.length > 0);
+  return keepAnalyzableMessages(clipped).slice(-MAX_AI_CHAT_MESSAGES);
 }
 
 export function aiChatWindowKey(messages: AiChatLogMessage[]): string {
@@ -45,13 +48,17 @@ export const SUMMARY_LINE_COUNT = 3;
 // 답변 요청에 넣는 정리본 줄 수 상한 (api 가 이보다 많으면 거절한다)
 export const MAX_SUMMARY_LINES = 50;
 
-// 고른 답이 쌓여 상한을 넘으면 정리본 세 줄은 두고, 고른 답은 최근 것만 남긴다.
+// 답변 요청에 넣을 정리본. 고른 답이 쌓여 상한을 넘으면 정리본 세 줄은 두고 고른 답은 최근 것만 남긴다.
+// 직접 고친 줄이 너무 길어도 요청이 거절되지 않게 줄마다 자른다 (화면의 원문은 그대로).
 export function clipSummaryLines(lines: string[]): string[] {
-  if (lines.length <= MAX_SUMMARY_LINES) return lines;
-  return [
-    ...lines.slice(0, SUMMARY_LINE_COUNT),
-    ...lines.slice(-(MAX_SUMMARY_LINES - SUMMARY_LINE_COUNT)),
-  ];
+  const kept =
+    lines.length <= MAX_SUMMARY_LINES
+      ? lines
+      : [
+          ...lines.slice(0, SUMMARY_LINE_COUNT),
+          ...lines.slice(-(MAX_SUMMARY_LINES - SUMMARY_LINE_COUNT)),
+        ];
+  return kept.map((line) => line.slice(0, MAX_AI_TEXT_LENGTH));
 }
 
 // 자동 분석 하루 한도를 세는 날짜 (UTC). api 와 앱이 같은 날짜로 센다.
