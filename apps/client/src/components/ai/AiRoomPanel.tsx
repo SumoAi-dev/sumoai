@@ -1,4 +1,5 @@
 import {
+  clipSummaryLines,
   isSummaryRequestText,
   toAiRequestMessages,
   type AiChatLogMessage,
@@ -19,6 +20,7 @@ import {
 import { decideOpenItem, linesWithDecision } from '@/components/ai/decideOpenItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
 import { useRoomAi } from '@/hooks/useRoomAi';
+import { useAuth } from '@/providers/AuthProvider';
 import { postAiReply } from '@/lib/api';
 import { SAMPLE_AI_CHAT_LOG, type AiChatMessage, type OpenItem } from '@/mocks/aiMock';
 
@@ -62,10 +64,12 @@ function AiRoomPanel({
   const nextId = useRef(0);
   const announcedQuestions = useRef<OpenItem[] | null>(null);
   const decisions = useRef<Decision[]>([]);
+  const { accessToken } = useAuth();
   const roomAi = useRoomAi({
     roomId: roomId ?? roomName,
     roomTitle: roomName || '채팅방',
     chatLog,
+    accessToken,
     // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 붙인다.
     onNewSummary: (questionCount) => {
       setMessages((current) => messagesAfterNewSummary(current, questionCount));
@@ -136,13 +140,17 @@ function AiRoomPanel({
     // 실패해도 생각 중 말풍선이 남지 않게 빨간 안내 말풍선으로 바꾼다.
     let answer: AiChatMessage = { id: `ai-${id}`, kind: 'error', text: REPLY_FAILED_TEXT };
     try {
-      const reply = await postAiReply({
-        roomTitle: roomName || '채팅방',
-        messages: toAiRequestMessages(chatLog),
-        summaryLines: roomAi.summary.lines,
-        history,
-        text,
-      });
+      const reply = await postAiReply(
+        {
+          roomTitle: roomName || '채팅방',
+          messages: toAiRequestMessages(chatLog),
+          // 고른 답이 쌓여도 api 의 줄 수 상한을 넘지 않게 자른다.
+          summaryLines: clipSummaryLines(roomAi.summary.lines),
+          history,
+          text,
+        },
+        accessToken,
+      );
       answer = { id: `ai-${id}`, kind: 'ai', text: reply.text };
     } catch {
       // answer 는 위의 안내 말풍선 그대로

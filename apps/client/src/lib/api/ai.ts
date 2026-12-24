@@ -8,7 +8,7 @@ import type {
 } from '@sumo-ai/shared';
 import { apiRequest } from './client';
 
-// AI 창이 부르는 api. 토큰이 있으면 같이 보낸다. /ai 는 아직 로그인 필수가 아니다.
+// AI 창이 부르는 api. /ai 는 로그인이 필요해서 액세스 토큰을 같이 보낸다.
 export const postAiSummary = (body: AiSummaryRequest, accessToken?: string | null) =>
   apiRequest<AiSummaryResponse>('/ai/summary', { method: 'POST', body, accessToken });
 

@@ -2,14 +2,22 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '#middlewares';
+import { createTestApp } from '../test/create-test-app.util.ts';
 import type { AiService } from '#services';
 import { AiController } from './ai.controller.ts';
 
 function appWith(aiService: Partial<AiService>) {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  app.use('/ai', new AiController({ aiService: aiService as AiService }).router);
+  app.use(
+    '/ai',
+    // 로그인 검사는 아래 '로그인' 테스트에서 진짜 미들웨어로 본다.
+    new AiController({
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      aiService: aiService as AiService,
+      requireAuth: (_req, _res, next) => next(),
+    }).router,
+  );
   app.use(errorHandler);
   return app;
 }
@@ -119,4 +127,16 @@ describe('POST /ai/suggestions', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ suggestions });
   });
+});
+
+describe('/ai 로그인', () => {
+  it.each(['/ai/summary', '/ai/reply', '/ai/suggestions'])(
+    '%s 는 토큰이 없으면 401',
+    async (path) => {
+      const { app } = createTestApp();
+      const res = await request(app).post(path).send(body);
+      expect(res.status).toBe(401);
+      expect(res.body.error.code).toBe('AUTH_REQUIRED');
+    },
+  );
 });

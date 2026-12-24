@@ -9,6 +9,7 @@ import MessageItem from '@/components/chat-room/MessageItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
 import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
 import { toAiChatLog } from '@/mocks/aiMock';
+import { useAuth } from '@/providers/AuthProvider';
 import {
   sampleMessages,
   findSampleRoom,
@@ -41,9 +42,11 @@ export default function ChatRoomScreen() {
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const nextMineId = useRef(0);
   const chatLog = useMemo(() => toAiChatLog(messages), [messages]);
+  const { accessToken } = useAuth();
   const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
     roomTitle: room.title,
     chatLog,
+    accessToken,
   });
   // AI 창은 주소의 ai=1 로 연다. 정보 패널에서 돌아올 때도 같은 채팅방에 파라미터만 얹는다.
   const isAiOpen = ai === '1';

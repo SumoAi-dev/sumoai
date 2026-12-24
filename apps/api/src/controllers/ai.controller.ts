@@ -1,6 +1,6 @@
 import type { AiReplyResponse, AiSuggestionsResponse, AiSummaryResponse } from '@sumo-ai/shared';
-import { MAX_AI_CHAT_MESSAGES, MAX_AI_TEXT_LENGTH } from '@sumo-ai/shared';
-import { Router } from 'express';
+import { MAX_AI_CHAT_MESSAGES, MAX_AI_TEXT_LENGTH, MAX_SUMMARY_LINES } from '@sumo-ai/shared';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
@@ -31,19 +31,22 @@ const SummaryBody = z.object({
 const ReplyBody = z.object({
   roomTitle,
   messages: chatLog,
-  summaryLines: z.array(z.string().max(MAX_AI_TEXT_LENGTH)).max(50),
+  summaryLines: z.array(z.string().max(MAX_AI_TEXT_LENGTH)).max(MAX_SUMMARY_LINES),
   history: z.array(z.object({ role: z.enum(['user', 'ai']), text })).max(50),
   text,
 });
 
 const SuggestionsBody = z.object({ roomTitle, messages: filledChatLog });
 
-type Deps = { aiService: AiService };
+type Deps = { aiService: AiService; requireAuth: RequestHandler };
 
 export class AiController {
   readonly router = Router();
 
-  constructor({ aiService }: Deps) {
+  constructor({ aiService, requireAuth }: Deps) {
+    // AI 는 서버 계정의 크레딧을 쓰므로 로그인한 사용자만 부른다.
+    this.router.use(requireAuth);
+
     this.router.post(
       '/summary',
       asyncHandler(async (req, res) => {

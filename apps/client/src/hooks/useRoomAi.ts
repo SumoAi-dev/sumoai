@@ -3,6 +3,7 @@ import {
   AUTO_ANALYZE_IDLE_MS,
   MIN_AUTO_ANALYZE_MESSAGES,
   aiChatWindowKey,
+  aiDayKey,
   countAnalyzableMessages,
   keepAnalyzableMessages,
   toAiRequestMessages,
@@ -27,6 +28,11 @@ export function analyzableWindowKey(messages: AiChatLogMessage[]): string {
   return aiChatWindowKey(keepAnalyzableMessages(messages));
 }
 
+// 한도에 걸린 날과 같은 날(UTC)이면 자동 요청을 멈춘다. 직접 요약은 막지 않는다.
+export function isAutoPausedOn(pausedDay: string, now: number): boolean {
+  return pausedDay !== '' && pausedDay === aiDayKey(now);
+}
+
 const EMPTY_SUMMARY: Summary = { status: 'idle', lines: [], questions: [] };
 
 // 방 하나의 정리본. 창을 열 때마다 다시 부르지 않고, 10개가 되거나 직접 요약할 때만 분석한다.
@@ -44,8 +50,8 @@ export function useRoomAi({
   const [analyzedCount, setAnalyzedCount] = useState(0);
   const [analyzedKey, setAnalyzedKey] = useState('');
   const [autoRetryAt, setAutoRetryAt] = useState(0);
-  // ponytail: 하루 한도에 걸리면 방을 다시 열 때까지 자동 요청을 멈춘다. 날이 바뀌면 풀려야 하면 dayKey 를 같이 둔다.
-  const [isAutoPaused, setIsAutoPaused] = useState(false);
+  // 하루 한도에 걸린 날짜. 그날만 자동 요청을 멈추고, 날짜가 바뀌면 다시 자동으로 정리한다.
+  const [autoPausedDay, setAutoPausedDay] = useState('');
   const isAnalyzingRef = useRef(false);
   const summarizeRef = useRef<(trigger: AiSummaryTrigger) => Promise<unknown>>(
     async () => undefined,
@@ -82,7 +88,7 @@ export function useRoomAi({
       if (result.skipReason === 'cooldown') {
         setAutoRetryAt(Date.now() + AUTO_ANALYZE_COOLDOWN_MS);
       } else if (result.skipReason === 'daily_limit') {
-        setIsAutoPaused(true);
+        setAutoPausedDay(aiDayKey(Date.now()));
       } else {
         setAnalyzedKey(windowKey);
       }
@@ -100,7 +106,7 @@ export function useRoomAi({
   });
 
   useEffect(() => {
-    if (isAutoPaused) return undefined;
+    if (isAutoPausedOn(autoPausedDay, Date.now())) return undefined;
     if (analyzableCount < MIN_AUTO_ANALYZE_MESSAGES) return undefined;
     if (analyzedKey === windowKey) return undefined;
     if (summary.status === 'analyzing' || summary.status === 'failed') return undefined;
@@ -118,7 +124,7 @@ export function useRoomAi({
     analyzedKey,
     analyzableCount,
     autoRetryAt,
-    isAutoPaused,
+    autoPausedDay,
     summary.status,
     windowKey,
   ]);

@@ -50,6 +50,7 @@ export function createTestApp({ isDevLoginEnabled = false } = {}) {
     aiController: new AiController({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       aiService: new AiService({ anthropic: {} as unknown as AnthropicClient }),
+      requireAuth,
     }),
     authController: new AuthController({ authService, requireAuth }),
     userController: new UserController({ userService, requireAuth }),

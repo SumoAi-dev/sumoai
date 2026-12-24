@@ -15,6 +15,8 @@ import {
   MAX_REPLY_CHAT_MESSAGES,
   MAX_SUMMARY_QUESTIONS,
   MIN_AUTO_ANALYZE_MESSAGES,
+  SUMMARY_LINE_COUNT,
+  aiDayKey,
   keepAnalyzableMessages,
   toAiRequestMessages,
 } from '@sumo-ai/shared';
@@ -23,7 +25,6 @@ import type { AnthropicClient } from '#providers';
 
 // AI 기능은 Haiku 만 쓴다. Haiku 는 서버 쪽 fallback 이 없어서 거절되면 그대로 실패 처리한다.
 const MODEL = 'claude-haiku-5-5';
-const SUMMARY_LINE_COUNT = 3;
 const MAX_OPTIONS = 3;
 const SUMMARY_MAX_TOKENS = 2000;
 const REPLY_MAX_TOKENS = 800;
@@ -83,7 +84,8 @@ type RoomSummaryState = {
   lines: string[];
   questions: AiQuestion[];
   analyzedCount: number;
-  lastMessageKey: string;
+  // 분석한 대화 한 줄씩의 키. 바뀐 게 있는지 · 새 메시지만 넣어도 되는지 볼 때 쓴다.
+  analyzedKeys: string[];
   lastAutoAt: number;
   dailyCount: number;
   dailyKey: string;
@@ -116,11 +118,12 @@ export class AiService {
     if (trigger === 'auto' && analyzable.length < MIN_AUTO_ANALYZE_MESSAGES) {
       return skipSummary(previous, 'too_few');
     }
-    const lastMessageKey = analyzableMessageKey(analyzable.at(-1));
+    const analyzedKeys = analyzable.map(analyzableMessageKey);
+    // 마지막 메시지만 보면 끝 문장이 같을 때 중간의 새 결정을 놓친다. 대화 전체를 비교한다.
     if (
       previous &&
-      previous.analyzedCount >= analyzable.length &&
-      previous.lastMessageKey === lastMessageKey
+      previous.analyzedKeys.length === analyzedKeys.length &&
+      startsWith(analyzedKeys, previous.analyzedKeys)
     ) {
       return skipSummary(previous, 'unchanged');
     }
@@ -133,11 +136,15 @@ export class AiService {
       }
     }
 
-    // 최근 300개만 받으면 창이 밀리면서 개수는 그대로일 수 있다. 그때는 새 창 전체를 다시 정리한다.
+    // 지난번 대화가 지금 대화의 앞부분 그대로일 때만 새 메시지만 넣는다.
+    // 최근 300개 창이 밀려 앞부분이 달라졌으면 새 창 전체를 다시 정리한다.
+    const previousKeys = previous && previous.lines.length > 0 ? previous.analyzedKeys : null;
     const isIncremental = Boolean(
-      previous && previous.lines.length > 0 && analyzable.length > previous.analyzedCount,
+      previousKeys &&
+      analyzedKeys.length > previousKeys.length &&
+      startsWith(analyzedKeys, previousKeys),
     );
-    const fresh = isIncremental ? analyzable.slice(previous!.analyzedCount) : analyzable;
+    const fresh = isIncremental ? analyzable.slice(previousKeys!.length) : analyzable;
     const response = await this.deps.anthropic.beta.messages.parse({
       model: MODEL,
       max_tokens: SUMMARY_MAX_TOKENS,
@@ -172,11 +179,11 @@ export class AiService {
       lines: summary.lines,
       questions: summary.questions,
       analyzedCount: analyzable.length,
-      lastMessageKey,
+      analyzedKeys,
       lastAutoAt: trigger === 'auto' ? now : (previous?.lastAutoAt ?? 0),
       dailyCount:
         trigger === 'auto' ? this.dailyCount(previous, now) + 1 : this.dailyCount(previous, now),
-      dailyKey: dayKey(now),
+      dailyKey: aiDayKey(now),
       questionSeq,
     });
 
@@ -255,7 +262,7 @@ export class AiService {
   }
 
   private dailyCount(previous: RoomSummaryState | undefined, now: number) {
-    if (!previous || previous.dailyKey !== dayKey(now)) return 0;
+    if (!previous || previous.dailyKey !== aiDayKey(now)) return 0;
     return previous.dailyCount;
   }
 }
@@ -308,10 +315,10 @@ function formatChat(roomTitle: string, messages: AiChatLogMessage[]) {
   return `채팅방 「${roomTitle}」 대화:\n<chat>\n${lines}\n</chat>`;
 }
 
-function dayKey(now: number) {
-  return new Date(now).toISOString().slice(0, 10);
+function analyzableMessageKey(message: AiChatLogMessage) {
+  return `${message.author}\0${message.text}`;
 }
 
-function analyzableMessageKey(message: AiChatLogMessage | undefined) {
-  return message ? `${message.author}\0${message.text}` : '';
+function startsWith(keys: string[], prefix: string[]) {
+  return prefix.every((key, index) => keys[index] === key);
 }

@@ -219,6 +219,49 @@ describe('AiService.summarize', () => {
     expect(params.messages[0]?.content).not.toContain('민지: 의견 1');
   });
 
+  it('300개 창에서 끝 메시지가 같아도 중간에 새 메시지가 있으면 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+    const ok = { author: '나', text: '좋아' };
+    const before = [
+      ...Array.from({ length: 299 }, (_, index) => ({ author: '민지', text: `의견 ${index + 1}` })),
+      ok,
+    ];
+
+    await service.summarize({ ...room, messages: before });
+    // 맨 앞 하나가 밀려나고 끝은 다시 '좋아'라서 개수 · 마지막 메시지가 그대로다.
+    await expect(
+      service.summarize({
+        ...room,
+        messages: [...before.slice(1, -1), { author: '나', text: '예산은 80만 원' }, ok],
+      }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('앞부분이 달라졌으면 새 메시지만이 아니라 전체를 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+
+    await service.summarize({ ...room, messages: tenMessages() });
+    await service.summarize({
+      ...room,
+      messages: [
+        ...tenMessages().slice(2),
+        ...tenMessages()
+          .slice(0, 3)
+          .map((m) => ({ ...m, author: '준호' })),
+      ],
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[1] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('민지: 의견 3');
+    expect(params.messages[0]?.content).toContain('준호: 의견 1');
+  });
+
   it('자동 분석은 30초 안에 다시 부르지 않는다', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);

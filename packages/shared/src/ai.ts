@@ -40,6 +40,25 @@ export function aiChatWindowKey(messages: AiChatLogMessage[]): string {
     .join('\n');
 }
 
+// 정리본 세 줄. 그 뒤에는 사용자가 고른 답 줄이 붙는다.
+export const SUMMARY_LINE_COUNT = 3;
+// 답변 요청에 넣는 정리본 줄 수 상한 (api 가 이보다 많으면 거절한다)
+export const MAX_SUMMARY_LINES = 50;
+
+// 고른 답이 쌓여 상한을 넘으면 정리본 세 줄은 두고, 고른 답은 최근 것만 남긴다.
+export function clipSummaryLines(lines: string[]): string[] {
+  if (lines.length <= MAX_SUMMARY_LINES) return lines;
+  return [
+    ...lines.slice(0, SUMMARY_LINE_COUNT),
+    ...lines.slice(-(MAX_SUMMARY_LINES - SUMMARY_LINE_COUNT)),
+  ];
+}
+
+// 자동 분석 하루 한도를 세는 날짜 (UTC). api 와 앱이 같은 날짜로 센다.
+export function aiDayKey(now: number): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
 export type AiSummaryTrigger = 'manual' | 'auto';
 
 export type AiSummarySkipReason = 'empty' | 'too_few' | 'unchanged' | 'cooldown' | 'daily_limit';
