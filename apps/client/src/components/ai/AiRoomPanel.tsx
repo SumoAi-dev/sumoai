@@ -188,13 +188,14 @@ function AiRoomPanel({
             const item = roomAi.summary.questions.find((question) => question.id === openItemId);
             const option = item?.options[optionIndex];
             if (item && option) {
-              const decision = { chip: item.chip, label: option.label };
-              // 같은 항목(칩)에 전에 고른 답이 있으면 그 답 줄만 새 답으로 바꾼다.
-              const previous = findDecision(decisions.current, item.chip);
-              decisions.current = withDecision(decisions.current, decision);
+              const decision = { itemKey: item.itemKey, chip: item.chip, label: option.label };
+              // 같은 항목(itemKey)에 전에 고른 답이 있으면 그 답 줄만 새 답으로 바꾼다.
+              const previous = findDecision(decisions.current, item.itemKey);
+              const nextDecisions = withDecision(decisions.current, decision);
+              decisions.current = nextDecisions;
               roomAi.setSummary((current) => ({
                 ...current,
-                lines: linesWithDecision(current.lines, decision, previous),
+                lines: linesWithDecision(current.lines, decision, previous, nextDecisions),
               }));
             }
             setMessages((current) =>

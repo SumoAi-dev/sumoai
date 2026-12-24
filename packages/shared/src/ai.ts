@@ -6,8 +6,11 @@ import { keepAnalyzableMessages } from './chat-noise.ts';
 export type AiQuestionOption = { label: string; description: string };
 
 // 아직 안 정한 것. chip 은 칩 글자, question 은 카드 질문, evidence 는 누가 뭐라고 했는지.
+// itemKey 는 무엇을 정하는 항목인지 가리키는 키 (예: lodging-budget). chip 은 화면용이라 겹칠 수 있어
+// 항목을 가를 때는 itemKey 를 쓴다. 다음 요약에서도 같은 항목이면 같은 키가 온다.
 export type AiQuestion = {
   id: string;
+  itemKey: string;
   chip: string;
   question: string;
   evidence: string;
@@ -85,6 +88,9 @@ export type AiSummaryResponse = {
   analyzedCount: number;
   status: 'ready' | 'skipped';
   skipReason?: AiSummarySkipReason;
+  // 이 정리본의 id. 건너뛴 응답에는 서버에 저장된 정리본의 id 가 오고, 저장된 게 없으면 빠진다.
+  // 앱은 마지막으로 반영한 id 와 비교해, 응답이 끊겨 못 받은 정리본인지 가린다.
+  summaryId?: string;
 };
 
 // 나만 보는 AI 대화 한 줄 (DB AiMessage 의 role 과 같다)

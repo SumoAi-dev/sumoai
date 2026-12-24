@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzableWindowKey, isAutoPausedOn } from './useRoomAi';
+import type { AiSummaryResponse } from '@sumo-ai/shared';
+import { analyzableWindowKey, isAutoPausedOn, shouldReplaceSummary } from './useRoomAi';
 
 const chat = [
   { author: '민지', text: '오사카 어때?' },
@@ -33,5 +34,37 @@ describe('isAutoPausedOn', () => {
 
   it('한도에 걸린 적이 없으면 멈추지 않는다', () => {
     expect(isAutoPausedOn('', limitHitAt)).toBe(false);
+  });
+});
+
+describe('shouldReplaceSummary', () => {
+  const skipped: AiSummaryResponse = {
+    lines: ['오사카'],
+    questions: [],
+    analyzedCount: 2,
+    status: 'skipped',
+    skipReason: 'unchanged',
+    summaryId: 'summary-b',
+  };
+
+  it('새 요약은 늘 반영한다', () => {
+    expect(shouldReplaceSummary({ ...skipped, status: 'ready' }, 'summary-a')).toBe(true);
+  });
+
+  it('응답이 끊겨 못 받은 요약은 건너뛴 응답이어도 반영한다', () => {
+    expect(shouldReplaceSummary(skipped, 'summary-a')).toBe(true);
+  });
+
+  it('방에 다시 들어와 받은 요약이 없으면 저장된 요약을 반영한다', () => {
+    expect(shouldReplaceSummary(skipped, undefined)).toBe(true);
+  });
+
+  it('이미 받은 요약이면 직접 고친 줄을 덮지 않는다', () => {
+    expect(shouldReplaceSummary(skipped, 'summary-b')).toBe(false);
+  });
+
+  it('저장된 요약이 없는 건너뛴 응답은 반영하지 않는다', () => {
+    const { summaryId: _summaryId, ...empty } = { ...skipped, lines: [] };
+    expect(shouldReplaceSummary(empty, undefined)).toBe(false);
   });
 });

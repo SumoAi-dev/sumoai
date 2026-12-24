@@ -23,7 +23,10 @@ describe('messagesAfterNewSummary', () => {
 
   it('고른 답은 질문 개수와 상관없이 다시 붙인다', () => {
     expect(
-      reapplyDecisions(['오사카로 가요'], [{ chip: '예산은 얼마로?', label: '80만 원 안쪽' }]),
+      reapplyDecisions(
+        ['오사카로 가요'],
+        [{ itemKey: 'budget', chip: '예산은 얼마로?', label: '80만 원 안쪽' }],
+      ),
     ).toEqual(['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽']);
   });
 });
@@ -31,13 +34,23 @@ describe('messagesAfterNewSummary', () => {
 describe('linesWithDecision', () => {
   it('요약 줄에 답 글자가 들어 있어도 결정 줄을 붙인다', () => {
     expect(
-      linesWithDecision(['유니버설은 1일차'], { chip: '유니버설 날짜', label: '1일차' }),
+      linesWithDecision(['유니버설은 1일차'], {
+        itemKey: 'universal-date',
+        chip: '유니버설 날짜',
+        label: '1일차',
+      }),
     ).toEqual(['유니버설은 1일차', '유니버설 날짜 · 1일차']);
   });
 
   it('같은 결정 줄이 있으면 건너뛴다', () => {
     const lines = ['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽'];
-    expect(linesWithDecision(lines, { chip: '예산은 얼마로?', label: '80만 원 안쪽' })).toBe(lines);
+    expect(
+      linesWithDecision(lines, {
+        itemKey: 'budget',
+        chip: '예산은 얼마로?',
+        label: '80만 원 안쪽',
+      }),
+    ).toBe(lines);
   });
 });
 
@@ -57,12 +70,18 @@ describe('shouldAnnounceSummary', () => {
 describe('같은 질문에 다시 답하기', () => {
   it('decisions 에서 예전 답을 새 답으로 바꾸고 다른 질문의 답은 둔다', () => {
     const decisions = [
-      { chip: '예산은 얼마로?', label: '80만 원 안쪽' },
-      { chip: '숙소는?', label: '호텔' },
+      { itemKey: 'budget', chip: '예산은 얼마로?', label: '80만 원 안쪽' },
+      { itemKey: 'lodging', chip: '숙소는?', label: '호텔' },
     ];
-    expect(withDecision(decisions, { chip: '예산은 얼마로?', label: '100만 원 안쪽' })).toEqual([
-      { chip: '숙소는?', label: '호텔' },
-      { chip: '예산은 얼마로?', label: '100만 원 안쪽' },
+    expect(
+      withDecision(decisions, {
+        itemKey: 'budget',
+        chip: '예산은 얼마로?',
+        label: '100만 원 안쪽',
+      }),
+    ).toEqual([
+      { itemKey: 'lodging', chip: '숙소는?', label: '호텔' },
+      { itemKey: 'budget', chip: '예산은 얼마로?', label: '100만 원 안쪽' },
     ]);
   });
 
@@ -71,8 +90,8 @@ describe('같은 질문에 다시 답하기', () => {
     expect(
       linesWithDecision(
         lines,
-        { chip: '예산은 얼마로?', label: '100만 원 안쪽' },
-        { chip: '예산은 얼마로?', label: '80만 원 안쪽' },
+        { itemKey: 'budget', chip: '예산은 얼마로?', label: '100만 원 안쪽' },
+        { itemKey: 'budget', chip: '예산은 얼마로?', label: '80만 원 안쪽' },
       ),
     ).toEqual(['오사카로 가요', '예산은 얼마로 · 100만 원 안쪽', '숙소는 · 호텔']);
   });
@@ -81,18 +100,67 @@ describe('같은 질문에 다시 답하기', () => {
 describe('다른 항목의 결정 줄', () => {
   it('앞부분 글자가 같은 다른 항목의 줄은 덮어쓰지 않는다', () => {
     const lines = ['오사카로 가요', '숙소 · 위치 · 난바'];
-    expect(linesWithDecision(lines, { chip: '숙소?', label: '호텔' })).toEqual([
+    expect(linesWithDecision(lines, { itemKey: 'lodging', chip: '숙소?', label: '호텔' })).toEqual([
       '오사카로 가요',
       '숙소 · 위치 · 난바',
       '숙소 · 호텔',
     ]);
   });
 
-  it('칩 끝의 물음표만 다르면 같은 항목으로 보고 바꾼다', () => {
-    const decisions = [{ chip: '예산은?', label: '80만 원' }];
-    expect(findDecision(decisions, '예산은')).toEqual({ chip: '예산은?', label: '80만 원' });
-    expect(withDecision(decisions, { chip: '예산은', label: '100만 원' })).toEqual([
-      { chip: '예산은', label: '100만 원' },
+  it('itemKey 가 같으면 칩 끝의 물음표가 달라도 같은 항목으로 보고 바꾼다', () => {
+    const decisions = [{ itemKey: 'budget', chip: '예산은?', label: '80만 원' }];
+    expect(findDecision(decisions, 'budget')).toEqual({
+      itemKey: 'budget',
+      chip: '예산은?',
+      label: '80만 원',
+    });
+    expect(
+      withDecision(decisions, { itemKey: 'budget', chip: '예산은', label: '100만 원' }),
+    ).toEqual([{ itemKey: 'budget', chip: '예산은', label: '100만 원' }]);
+  });
+});
+
+describe('칩이 같고 itemKey 가 다른 결정', () => {
+  const lodging = { itemKey: 'lodging-budget', chip: '예산은?', label: '80만 원' };
+  const transport = { itemKey: 'transport-budget', chip: '예산은?', label: '80만 원' };
+
+  it('둘 다 결정으로 남는다', () => {
+    expect(withDecision([lodging], transport)).toEqual([lodging, transport]);
+    expect(findDecision([lodging, transport], 'transport-budget')).toBe(transport);
+  });
+
+  it('itemKey 가 같으면 새 답으로 바뀐다', () => {
+    const changed = { ...lodging, label: '100만 원' };
+    expect(withDecision([lodging, transport], changed)).toEqual([transport, changed]);
+  });
+
+  it('칩 · 답이 같아도 요약에 줄이 각각 남는다', () => {
+    expect(reapplyDecisions(['오사카'], [lodging, transport])).toEqual([
+      '오사카',
+      '예산은 · 80만 원',
+      '예산은 · 80만 원',
+    ]);
+  });
+
+  it('하나를 바꿔도 다른 하나의 줄은 그대로 남는다', () => {
+    const lines = reapplyDecisions(['오사카'], [lodging, transport]);
+    const changed = { ...lodging, label: '100만 원' };
+    const decisions = withDecision([lodging, transport], changed);
+    expect(linesWithDecision(lines, changed, lodging, decisions)).toEqual([
+      '오사카',
+      '예산은 · 100만 원',
+      '예산은 · 80만 원',
+    ]);
+  });
+
+  it('하나를 다른 쪽과 같은 답으로 바꿔도 줄이 하나로 합쳐지지 않는다', () => {
+    const lines = ['오사카', '예산은 · 100만 원', '예산은 · 80만 원'];
+    const previous = { ...lodging, label: '100만 원' };
+    const decisions = withDecision([previous, transport], lodging);
+    expect(linesWithDecision(lines, lodging, previous, decisions)).toEqual([
+      '오사카',
+      '예산은 · 80만 원',
+      '예산은 · 80만 원',
     ]);
   });
 });

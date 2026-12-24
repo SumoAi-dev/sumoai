@@ -15,7 +15,10 @@ function appWith(aiService: Partial<AiService>) {
     new AiController({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       aiService: aiService as AiService,
-      requireAuth: (_req, _res, next) => next(),
+      requireAuth: (_req, res, next) => {
+        res.locals.userId = 'user-1';
+        next();
+      },
     }).router,
   );
   app.use(errorHandler);
@@ -40,11 +43,28 @@ describe('POST /ai/summary', () => {
       analyzedCount: 1,
       status: 'ready' as const,
     };
-    const res = await request(appWith({ summarize: async () => summary }))
-      .post('/ai/summary')
-      .send(body);
+    const summarize = vi.fn(async () => summary);
+    const res = await request(appWith({ summarize })).post('/ai/summary').send(body);
     expect(res.status).toBe(200);
     expect(res.body).toEqual(summary);
+    // 사용자는 본문이 아니라 로그인 정보에서 꺼내 넘긴다.
+    expect(summarize).toHaveBeenCalledWith('user-1', expect.objectContaining(body));
+  });
+
+  it('본문에 userId 를 넣어도 로그인한 사용자로 요약한다', async () => {
+    const summarize = vi.fn(async () => ({
+      lines: [],
+      questions: [],
+      analyzedCount: 1,
+      status: 'ready' as const,
+    }));
+    await request(appWith({ summarize }))
+      .post('/ai/summary')
+      .send({ ...body, userId: 'someone-else' });
+    expect(summarize).toHaveBeenCalledWith(
+      'user-1',
+      expect.not.objectContaining({ userId: 'someone-else' }),
+    );
   });
 
   it('AI 가 실패하면 502', async () => {

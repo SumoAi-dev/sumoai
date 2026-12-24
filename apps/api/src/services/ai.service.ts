@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type {
   AiChatLogMessage,
@@ -30,6 +31,10 @@ const SUMMARY_MAX_TOKENS = 2000;
 const REPLY_MAX_TOKENS = 800;
 const MAX_SUGGESTIONS = 5;
 const SUGGESTIONS_MAX_TOKENS = 800;
+// 프롬프트에 넣는 지난 항목 수. 넘으면 오래된 것부터 뺀다.
+const MAX_KNOWN_ITEMS = 30;
+// 앱의 새 방 화면이 모두 같이 쓰는 roomId. 방마다 정리본을 나누려면 제목도 키에 넣는다.
+const NEW_ROOM_ID = 'new';
 
 // 사회자가 아니라 '나'의 입장에서 단체방에 보낼 말을 대신 써 준다.
 const SUGGESTIONS_SYSTEM_PROMPT = `너는 친구들 단체 채팅방에서 '나'가 다음에 보낼 메시지를 추천해 주는 도우미야.
@@ -65,6 +70,13 @@ const SummarySchema = z.object({
   questions: z
     .array(
       z.object({
+        // 빠뜨려도 요약 전체가 실패하지 않게 선택 칸으로 둔다. 없으면 질문 문장으로 채운다.
+        itemKey: z
+          .string()
+          .optional()
+          .describe(
+            '무엇을 정하는 항목인지 가리키는 영어 kebab-case 키. 예: lodging-budget, transport-budget. 지금까지 나온 항목과 같은 것을 묻는다면 그 itemKey 를 그대로 쓰고, 다른 항목이면 새 키를 만든다. 칩 글자가 같아도 항목이 다르면 키를 다르게 한다',
+          ),
         chip: z
           .string()
           .describe(
@@ -93,26 +105,53 @@ type RoomSummaryState = {
   lastAutoAt: number;
   dailyCount: number;
   dailyKey: string;
-  questionSeq: number;
+  // 질문 id 앞에 붙인다. 서버가 다시 켜져도 겹치지 않게 요약마다 새로 만든다.
+  summaryId: string;
+  // 지금까지 나온 항목. 이미 답해 질문에서 빠진 항목이 다시 나와도 같은 itemKey 를 쓰게 프롬프트에 넣는다.
+  knownItems: KnownItem[];
 };
+
+type KnownItem = { itemKey: string; question: string };
 
 type Deps = { anthropic: AnthropicClient };
 
 export class AiService {
   // 방마다 마지막 정리본과 자동 분석 횟수. 채팅 저장이 생기기 전까지 서버 메모리에 둔다.
+  // 키는 사용자 + 방. 다른 사용자의 정리본이 섞이지 않게 한다.
   private readonly rooms = new Map<string, RoomSummaryState>();
+  // 같은 키의 요약은 하나씩 돌린다. 겹치면 늦게 끝난 옛 결과가 최신 정리를 덮어쓴다.
+  // ponytail: 서버 한 대 기준 메모리 줄. 여러 대로 늘리면 Redis 같은 공용 잠금으로 바꾼다.
+  private readonly summaryQueues = new Map<string, Promise<void>>();
 
   // deps 를 그대로 들고 있다가 쓸 때 꺼낸다. 그래야 AI 를 처음 부를 때 클라이언트가 만들어진다.
   constructor(private readonly deps: Deps) {}
 
-  async summarize({
-    roomTitle,
-    messages,
-    roomId,
-    trigger = 'manual',
-  }: AiSummaryRequest): Promise<AiSummaryResponse> {
+  // TODO: 지금 앱은 chatRoomMock 의 예시 방 id(japan-trip 등)를 보내서 DB 의 방(숫자 id)과 이어지지 않는다.
+  // 그래서 멤버 확인 없이 사용자별로 정리본을 따로 둔다.
+  // 앱이 DB 의 방 id 를 쓰게 되면 RoomMember 로 그 방의 멤버인지 확인하고(leftAt 이 있으면 나간 사람이라 막는다),
+  // 키에서 userId 를 빼 정리본을 방 단위로 같이 쓴다.
+  summarize(userId: string, request: AiSummaryRequest): Promise<AiSummaryResponse> {
+    const key = summaryKey(userId, request);
+    // 앞 요청이 실패해도 다음 요청은 돌린다. 차례가 오면 그때의 정리본 · 시각을 다시 읽는다.
+    const run = (this.summaryQueues.get(key) ?? Promise.resolve()).then(() =>
+      this.summarizeInTurn(key, request),
+    );
+    const done = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.summaryQueues.set(key, done);
+    void done.finally(() => {
+      if (this.summaryQueues.get(key) === done) this.summaryQueues.delete(key);
+    });
+    return run;
+  }
+
+  private async summarizeInTurn(
+    key: string,
+    { roomTitle, messages, trigger = 'manual' }: AiSummaryRequest,
+  ): Promise<AiSummaryResponse> {
     const analyzable = keepAnalyzableMessages(toAiRequestMessages(messages));
-    const key = roomId?.trim() || roomTitle;
     const previous = this.rooms.get(key);
     const now = this.now();
 
@@ -124,10 +163,12 @@ export class AiService {
     }
     const analyzedKeys = analyzable.map(analyzableMessageKey);
     // 마지막 메시지만 보면 끝 문장이 같을 때 중간의 새 결정을 놓친다. 대화 전체를 비교한다.
+    // 이미 정리한 대화의 앞부분뿐인 요청(늦게 차례가 온 옛 요청)도 최신 정리를 되돌리지 않게 건너뛴다.
+    // ponytail: 300개 창이 밀린 뒤의 옛 요청은 앞부분이 달라 못 걸러낸다. 필요하면 메시지 id 로 비교한다.
     if (
       previous &&
-      previous.analyzedKeys.length === analyzedKeys.length &&
-      startsWith(analyzedKeys, previous.analyzedKeys)
+      analyzedKeys.length <= previous.analyzedKeys.length &&
+      startsWith(previous.analyzedKeys, analyzedKeys)
     ) {
       return skipSummary(previous, 'unchanged');
     }
@@ -167,19 +208,20 @@ export class AiService {
       throw new AiFailedError(`summary failed: ${response.stop_reason}`);
     }
 
-    const questionSeq = (previous?.questionSeq ?? 0) + 1;
+    const summaryId = randomUUID();
     const summary: AiSummaryResponse = {
       lines: parsed.lines.slice(0, SUMMARY_LINE_COUNT),
-      // 칩은 앱에서 항목 이름으로 쓴다. 같은 칩이 두 번 나오면 앞의 것만 남긴다.
-      questions: uniqueByChip(parsed.questions)
-        .slice(0, MAX_SUMMARY_QUESTIONS)
-        .map((question, index) => ({
-          id: `q${questionSeq}-${index + 1}`,
+      // 칩은 화면용이라 겹쳐도 질문을 버리지 않는다. 항목은 itemKey 로 가른다.
+      questions: withUniqueItemKeys(parsed.questions.slice(0, MAX_SUMMARY_QUESTIONS)).map(
+        (question, index) => ({
+          id: `${summaryId}-${index + 1}`,
           ...question,
           options: question.options.slice(0, MAX_OPTIONS),
-        })),
+        }),
+      ),
       analyzedCount: analyzable.length,
       status: 'ready',
+      summaryId,
     };
 
     this.rooms.set(key, {
@@ -191,7 +233,8 @@ export class AiService {
       dailyCount:
         trigger === 'auto' ? this.dailyCount(previous, now) + 1 : this.dailyCount(previous, now),
       dailyKey: aiDayKey(now),
-      questionSeq,
+      summaryId,
+      knownItems: mergeKnownItems(previous?.knownItems ?? [], summary.questions),
     });
 
     return summary;
@@ -284,6 +327,7 @@ function skipSummary(
     analyzedCount: previous?.analyzedCount ?? 0,
     status: 'skipped',
     skipReason,
+    ...(previous && { summaryId: previous.summaryId }),
   };
 }
 
@@ -294,8 +338,9 @@ function buildSummaryPrompt(
   isIncremental: boolean,
 ) {
   // 이전 정리가 있으면 늘 같이 넣는다. 창이 밀려 앞부분 대화가 빠져도 거기서 정한 내용이 이전 정리에 남아 있다.
+  const items = formatKnownItems(previous?.knownItems ?? []);
   if (!previous || previous.lines.length === 0) {
-    return `${formatChat(roomTitle, messages)}\n\n위 대화를 세 줄로 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
+    return `${formatChat(roomTitle, messages)}${items}\n\n위 대화를 세 줄로 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
   }
 
   const questions =
@@ -308,7 +353,7 @@ function buildSummaryPrompt(
 ${previous.lines.join('\n')}
 
 이전 미정 질문:
-${questions}
+${questions}${items}
 
 ${isIncremental ? '새로 추가된 대화' : '최근 대화 (앞부분은 위 이전 정리에만 남아 있어요)'}:
 <chat>
@@ -327,14 +372,43 @@ function analyzableMessageKey(message: AiChatLogMessage) {
   return `${message.author}\0${message.text}`;
 }
 
-function uniqueByChip<T extends { chip: string }>(questions: T[]): T[] {
+// 정리본 · 한도를 나누는 키. 사용자 + 방이다.
+function summaryKey(userId: string, { roomId, roomTitle }: AiSummaryRequest) {
+  const id = roomId?.trim();
+  if (!id) return `${userId}\0title:${roomTitle}`;
+  // ponytail: 제목까지 같은 새 방 두 개는 아직 같은 정리본을 쓴다. 방이 만들어져 DB id 가 생기면 사라진다.
+  if (id === NEW_ROOM_ID) return `${userId}\0id:${id}\0title:${roomTitle}`;
+  return `${userId}\0id:${id}`;
+}
+
+// itemKey 가 없으면 질문 문장으로, 비어 있으면 순서로 채운다.
+// 한 응답에서 itemKey 가 겹치면 질문은 두고 뒤의 키에 -2, -3 을 붙인다.
+function withUniqueItemKeys<T extends { itemKey?: string; question: string }>(
+  questions: T[],
+): (T & { itemKey: string })[] {
   const seen = new Set<string>();
-  return questions.filter((question) => {
-    const key = question.chip.trim().replace(/[?？]$/, '');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+  return questions.map((question, index) => {
+    const base = (question.itemKey ?? question.question).trim() || `item-${index + 1}`;
+    let itemKey = base;
+    for (let suffix = 2; seen.has(itemKey); suffix += 1) itemKey = `${base}-${suffix}`;
+    seen.add(itemKey);
+    return { ...question, itemKey };
   });
+}
+
+// 새 질문의 항목을 뒤에 붙이고 같은 키의 옛 것은 뺀다. 상한을 넘으면 오래된 것부터 버린다.
+function mergeKnownItems(known: KnownItem[], questions: AiQuestion[]): KnownItem[] {
+  const fresh = questions.map(({ itemKey, question }) => ({ itemKey, question }));
+  const freshKeys = new Set(fresh.map((item) => item.itemKey));
+  return [...known.filter((item) => !freshKeys.has(item.itemKey)), ...fresh].slice(
+    -MAX_KNOWN_ITEMS,
+  );
+}
+
+function formatKnownItems(items: KnownItem[]) {
+  if (items.length === 0) return '';
+  const list = items.map((item) => `- ${item.itemKey}: ${item.question}`).join('\n');
+  return `\n\n지금까지 나온 항목 (itemKey: 질문). 같은 항목을 다시 물으면 이 itemKey 를 그대로 써:\n${list}`;
 }
 
 function startsWith(keys: string[], prefix: string[]) {

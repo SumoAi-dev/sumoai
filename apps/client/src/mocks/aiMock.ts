@@ -38,6 +38,7 @@ export const AI_SUMMARY_MOCK: Summary = {
   questions: [
     {
       id: 'kuromon',
+      itemKey: 'kuromon-time',
       chip: '구로몬 시장은 언제?',
       question: '구로몬 시장은 언제 갈까요?',
       evidence: '민지님은 “첫날 저녁”, 수환님은 “마지막 날 아침”이라고 했어요',
@@ -48,6 +49,7 @@ export const AI_SUMMARY_MOCK: Summary = {
     },
     {
       id: 'kyoto',
+      itemKey: 'kyoto-day',
       chip: '교토 하루 넣을까요?',
       question: '교토를 하루 넣을까요?',
       evidence: '수환님이 “교토 하루는 꼭”이라고 했어요',
@@ -58,6 +60,7 @@ export const AI_SUMMARY_MOCK: Summary = {
     },
     {
       id: 'budget',
+      itemKey: 'budget',
       chip: '예산은 얼마로?',
       question: '예산은 1인 얼마로 정할까요?',
       evidence: '지우님이 “예산만 너무 안 높으면”이라고 했어요',

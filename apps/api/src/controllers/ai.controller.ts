@@ -4,6 +4,7 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
+import { getAuthUserId } from '#middlewares';
 import type { AiService } from '#services';
 
 // 한 번에 넘기는 대화 양을 막는다. 너무 길면 비용 · 시간이 커진다.
@@ -51,7 +52,10 @@ export class AiController {
       '/summary',
       asyncHandler(async (req, res) => {
         const body = SummaryBody.parse(req.body);
-        const summary: AiSummaryResponse = await aiService.summarize(body).catch(aiFailed);
+        // userId 는 본문이 아니라 로그인 토큰에서 꺼낸다.
+        const summary: AiSummaryResponse = await aiService
+          .summarize(getAuthUserId(res), body)
+          .catch(aiFailed);
         res.json(summary);
       }),
     );

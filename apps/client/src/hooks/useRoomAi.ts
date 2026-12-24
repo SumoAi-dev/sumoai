@@ -8,6 +8,7 @@ import {
   keepAnalyzableMessages,
   toAiRequestMessages,
   type AiChatLogMessage,
+  type AiSummaryResponse,
   type AiSummaryTrigger,
 } from '@sumo-ai/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -33,6 +34,21 @@ export function isAutoPausedOn(pausedDay: string, now: number): boolean {
   return pausedDay !== '' && pausedDay === aiDayKey(now);
 }
 
+// 응답을 화면 정리본으로 바꿀지. 새 요약(ready)이면 늘 바꾼다.
+// 건너뛴 응답이어도 마지막으로 반영한 것과 다른 정리본이면 바꾼다. 서버가 저장한 뒤 응답만 끊긴 경우,
+// 또는 방에 다시 들어와 아직 받은 게 없는 경우다. 같은 정리본이면 직접 고친 줄을 덮지 않는다.
+export function shouldReplaceSummary(
+  result: AiSummaryResponse,
+  appliedSummaryId: string | undefined,
+): boolean {
+  if (result.status === 'ready') return true;
+  return (
+    result.lines.length > 0 &&
+    result.summaryId !== undefined &&
+    result.summaryId !== appliedSummaryId
+  );
+}
+
 const EMPTY_SUMMARY: Summary = { status: 'idle', lines: [], questions: [] };
 
 // 방 하나의 정리본. 창을 열 때마다 다시 부르지 않고, 10개가 되거나 직접 요약할 때만 분석한다.
@@ -53,6 +69,8 @@ export function useRoomAi({
   // 하루 한도에 걸린 날짜. 그날만 자동 요청을 멈추고, 날짜가 바뀌면 다시 자동으로 정리한다.
   const [autoPausedDay, setAutoPausedDay] = useState('');
   const isAnalyzingRef = useRef(false);
+  // 마지막으로 화면에 반영한 정리본 id
+  const appliedSummaryIdRef = useRef<string | undefined>(undefined);
   const summarizeRef = useRef<(trigger: AiSummaryTrigger) => Promise<unknown>>(
     async () => undefined,
   );
@@ -72,17 +90,14 @@ export function useRoomAi({
         accessToken,
       );
       setAnalyzedCount(result.analyzedCount);
-      // 건너뛴 응답은 서버의 옛 정리본으로 직접 고친 줄을 덮지 않는다.
-      // 화면에 정리본이 없으면(방에 다시 들어온 경우) 서버에 저장된 정리본을 그대로 쓴다.
-      if (result.status === 'ready') {
+      // 이미 받은 정리본의 건너뛴 응답은 직접 고친 줄을 덮지 않는다.
+      // 못 받은 정리본이면 ready 와 똑같이 반영하고, 골라 둔 결정도 다시 붙인다.
+      if (shouldReplaceSummary(result, appliedSummaryIdRef.current)) {
+        appliedSummaryIdRef.current = result.summaryId;
         setSummary({ status: 'idle', lines: result.lines, questions: result.questions });
         onNewSummary?.(result.questions.length);
       } else {
-        setSummary((current) =>
-          current.lines.length === 0 && result.lines.length > 0
-            ? { status: 'idle', lines: result.lines, questions: result.questions }
-            : { ...current, status: 'idle' },
-        );
+        setSummary((current) => ({ ...current, status: 'idle' }));
       }
       // 쿨다운 · 하루 한도는 아직 분석하지 않은 창이다. 쿨다운은 30초 뒤 다시, 하루 한도는 자동 요청만 멈춘다.
       if (result.skipReason === 'cooldown') {
