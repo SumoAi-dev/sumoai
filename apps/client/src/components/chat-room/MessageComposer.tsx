@@ -1,61 +1,107 @@
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { AiIcon, ChevronUpIcon, SendIcon } from '@/components/icons/Icons';
+import { MAX_AI_TEXT_LENGTH, type AiMessageSuggestion } from '@sumo-ai/shared';
+import { useState } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AiIcon, ChevronDownIcon, ChevronUpIcon, SendIcon } from '@/components/icons/Icons';
 import { theme } from '@/styles/theme';
 
 interface MessageComposerProps {
-  // AI 제안 칩. 비어 있으면 안내 문구를 보여 준다.
-  suggestions: string[];
+  // AI 추천 메시지. 칩에는 chip, 펼친 목록에는 text 를 보여 준다. 비어 있으면 안내 문구.
+  suggestions: AiMessageSuggestion[];
+  // 칩이 없을 때 보여 줄 안내. 없으면 기본 문구.
+  chipHint?: string;
   // 방 제목이 없을 때처럼 입력을 막아야 하면 true
   isDisabled?: boolean;
   onAiPress?: () => void;
-  onSuggestionPress?: (suggestion: string) => void;
+  onSend?: (text: string) => void;
 }
 
-// 채팅방 아래쪽: AI 제안 칩 줄 + 메시지 입력칸 + 보내기 버튼. 아직 보내기 기능은 없다.
+// 채팅방 아래쪽: AI 추천 칩 줄 + 메시지 입력칸 + 보내기 버튼.
+// 화살표를 누르면 칩 줄 대신 자판 자리에 추천 메시지 전체가 펼쳐진다. 고르면 입력칸에 들어간다.
 function MessageComposer({
   suggestions,
+  chipHint,
   isDisabled = false,
   onAiPress,
-  onSuggestionPress,
+  onSend,
 }: MessageComposerProps) {
   const hasSuggestions = suggestions.length > 0;
+  const [draft, setDraft] = useState('');
+  const [isExpanded, setIsExpanded] = useState(false);
+  const isListOpen = isExpanded && hasSuggestions;
+  const trimmedDraft = draft.trim();
+  const canSend =
+    trimmedDraft !== '' &&
+    trimmedDraft.length <= MAX_AI_TEXT_LENGTH &&
+    !isDisabled &&
+    Boolean(onSend);
+
+  const handleSend = () => {
+    if (!canSend) return;
+    onSend?.(trimmedDraft);
+    setDraft('');
+  };
+
+  const handleExpand = () => {
+    Keyboard.dismiss();
+    setIsExpanded(true);
+  };
+
+  const handleSuggestionPress = (suggestion: AiMessageSuggestion) => {
+    setDraft(suggestion.text);
+    setIsExpanded(false);
+  };
 
   return (
     <View>
-      <View style={styles.chipBar}>
-        {hasSuggestions && (
+      {!isListOpen && (
+        <View style={styles.chipBar}>
+          {hasSuggestions && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="AI 추천 메시지 모두 보기"
+              onPress={handleExpand}
+              style={styles.chipBarToggle}
+            >
+              <ChevronUpIcon />
+            </Pressable>
+          )}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={[styles.chipRow, hasSuggestions && styles.chipRowWithToggle]}
+          >
+            {hasSuggestions ? (
+              suggestions.map((suggestion, index) => (
+                <Pressable
+                  key={`${index}-${suggestion.chip}`}
+                  accessibilityRole="button"
+                  accessibilityHint={suggestion.text}
+                  onPress={() => handleSuggestionPress(suggestion)}
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>{suggestion.chip}</Text>
+                </Pressable>
+              ))
+            ) : (
+              <Text style={styles.chipHint}>
+                {chipHint ?? '대화가 시작되면 AI가 보낼 말을 추천해요'}
+              </Text>
+            )}
+          </ScrollView>
+        </View>
+      )}
+
+      <View style={[styles.form, isListOpen && styles.formWithList]}>
+        {isListOpen && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="AI 제안 모두 보기"
-            onPress={onAiPress}
-            style={styles.chipBarToggle}
+            accessibilityLabel="AI 추천 메시지 닫기"
+            onPress={() => setIsExpanded(false)}
+            style={styles.listClose}
           >
-            <ChevronUpIcon />
+            <ChevronDownIcon size={20} />
           </Pressable>
         )}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.chipRow, hasSuggestions && styles.chipRowWithToggle]}
-        >
-          {hasSuggestions ? (
-            suggestions.map((suggestion) => (
-              <Pressable
-                key={suggestion}
-                accessibilityRole="button"
-                onPress={() => onSuggestionPress?.(suggestion)}
-                style={styles.chip}
-              >
-                <Text style={styles.chipText}>{suggestion}</Text>
-              </Pressable>
-            ))
-          ) : (
-            <Text style={styles.chipHint}>대화가 시작되면 AI가 할 만한 일을 제안해요</Text>
-          )}
-        </ScrollView>
-      </View>
-
-      <View style={styles.form}>
         {isDisabled ? (
           <View style={[styles.inputBox, styles.inputBoxDisabled]}>
             <Text style={styles.disabledText}>방 제목을 먼저 입력해 주세요</Text>
@@ -63,9 +109,15 @@ function MessageComposer({
         ) : (
           <View style={styles.inputBox}>
             <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              onFocus={() => setIsExpanded(false)}
+              onSubmitEditing={handleSend}
               accessibilityLabel="메시지 입력"
               placeholder="메시지 입력"
               placeholderTextColor={theme.color.text.placeholder}
+              returnKeyType="send"
+              maxLength={MAX_AI_TEXT_LENGTH}
               style={styles.input}
             />
             <Pressable
@@ -81,12 +133,34 @@ function MessageComposer({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="보내기"
-          disabled={isDisabled}
-          style={[styles.sendButton, isDisabled && styles.sendButtonDisabled]}
+          onPress={handleSend}
+          disabled={!canSend}
+          style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
         >
           <SendIcon />
         </Pressable>
       </View>
+
+      {isListOpen && (
+        <ScrollView
+          accessibilityLabel="AI 추천 메시지"
+          style={styles.list}
+          contentContainerStyle={styles.listContent}
+        >
+          {suggestions.map((suggestion, index) => (
+            <Pressable
+              key={`${index}-${suggestion.chip}`}
+              accessibilityRole="button"
+              onPress={() => handleSuggestionPress(suggestion)}
+              style={styles.listItem}
+            >
+              <Text style={styles.listItemText} numberOfLines={2}>
+                {suggestion.text}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -144,6 +218,39 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingHorizontal: theme.space.lg,
     paddingBottom: 10,
+  },
+  formWithList: {
+    paddingLeft: theme.space.sm,
+    borderTopWidth: 1,
+    borderColor: theme.color.border.divider,
+  },
+  listClose: {
+    width: 28,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // 시안: 자판 자리(300)에 추천 메시지를 세로로 쌓는다.
+  list: {
+    height: 300,
+  },
+  listContent: {
+    gap: 10,
+    paddingTop: theme.space.md,
+    paddingHorizontal: theme.space.lg,
+    paddingBottom: theme.space.lg,
+  },
+  listItem: {
+    minHeight: 50,
+    justifyContent: 'center',
+    paddingHorizontal: theme.space.lg,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: theme.color.brand.primaryTint,
+  },
+  listItemText: {
+    ...theme.typography.body15,
+    color: theme.color.brand.primary,
   },
   inputBox: {
     flex: 1,

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AiRoomPanel from '@/components/ai/AiRoomPanel';
@@ -7,11 +7,13 @@ import ChatHeader from '@/components/chat-room/ChatHeader';
 import MessageComposer from '@/components/chat-room/MessageComposer';
 import MessageItem from '@/components/chat-room/MessageItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
+import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
+import { toAiChatLog } from '@/mocks/aiMock';
+import { useAuth } from '@/providers/AuthProvider';
 import {
   sampleMessages,
   findSampleRoom,
   sampleMembers,
-  sampleSuggestions,
   type ChatMessage,
 } from '@/mocks/chatRoomMock';
 import { theme } from '@/styles/theme';
@@ -31,12 +33,21 @@ function toReportTarget(message: ChatMessage): ReportTarget | null {
 
 const handleBackPress = () => goBackOrReplace('/rooms');
 
-// 채팅방. 메시지 보내기 · 복사 · 신고 전송은 아직 기능이 없고, 신고 확인 창까지만 뜬다.
+// 채팅방. 메시지는 아직 이 화면에만 쌓인다. 복사 · 신고 전송은 확인 창까지만 뜬다.
 export default function ChatRoomScreen() {
   const router = useRouter();
   const { id, ai } = useLocalSearchParams<{ id: string; ai?: string }>();
   const room = findSampleRoom(id);
+  const [messages, setMessages] = useState<ChatMessage[]>(sampleMessages);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const nextMineId = useRef(0);
+  const chatLog = useMemo(() => toAiChatLog(messages), [messages]);
+  const { accessToken } = useAuth();
+  const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
+    roomTitle: room.title,
+    chatLog,
+    accessToken,
+  });
   // AI 창은 주소의 ai=1 로 연다. 정보 패널에서 돌아올 때도 같은 채팅방에 파라미터만 얹는다.
   const isAiOpen = ai === '1';
 
@@ -48,12 +59,12 @@ export default function ChatRoomScreen() {
   const handleAiClose = () => router.setParams({ ai: undefined });
   const handleVoteCreatePress = () =>
     router.push({ pathname: '/vote/create', params: { roomId: room.id } });
-  const handleSuggestionPress = (suggestion: string) => {
-    if (suggestion.includes('투표')) {
-      handleVoteCreatePress();
-      return;
-    }
-    handleAiOpen();
+  const handleSend = (text: string) => {
+    nextMineId.current += 1;
+    setMessages((current) => [
+      ...current,
+      { id: `mine-${nextMineId.current}`, type: 'mine', text },
+    ]);
   };
 
   return (
@@ -71,7 +82,7 @@ export default function ChatRoomScreen() {
 
         <ScrollView contentContainerStyle={styles.messages}>
           <Text style={styles.date}>오늘</Text>
-          {sampleMessages.map((message) => (
+          {messages.map((message) => (
             <MessageItem
               key={message.id}
               message={message}
@@ -82,9 +93,10 @@ export default function ChatRoomScreen() {
         </ScrollView>
 
         <MessageComposer
-          suggestions={sampleSuggestions}
+          suggestions={suggestions}
+          chipHint={isSuggesting ? 'AI가 보낼 말을 고르는 중이에요' : undefined}
           onAiPress={handleAiOpen}
-          onSuggestionPress={handleSuggestionPress}
+          onSend={handleSend}
         />
       </KeyboardAvoidingView>
 
@@ -101,8 +113,10 @@ export default function ChatRoomScreen() {
       >
         <AiRoomPanel
           key={room.id}
+          roomId={room.id}
           roomName={room.title}
           memberCount={sampleMembers.length}
+          chatLog={chatLog}
           onClose={handleAiClose}
           onAskVote={handleVoteCreatePress}
         />
