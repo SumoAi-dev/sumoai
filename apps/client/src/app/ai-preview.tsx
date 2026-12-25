@@ -12,6 +12,7 @@ export default function AiPreviewScreen() {
   return (
     <View style={styles.screen}>
       <AiRoomPanel
+        roomId={room.id}
         roomName={room.title}
         memberCount={sampleMembers.length}
         onClose={() => goBackOrReplace('/rooms')}

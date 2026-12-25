@@ -23,8 +23,6 @@ import type {
 const GOOGLE_PROVIDER = 'google';
 // 개발용 로그인 목록에 보여 줄 최대 사용자 수
 const DEV_USER_LIST_LIMIT = 10;
-// 진짜 계정이 섞여 있어도 시드 사용자를 충분히 찾도록 목록은 넉넉히 읽은 뒤 거른다.
-const DEV_USER_SCAN_LIMIT = 100;
 // 개발용 로그인은 시드 사용자만 대상으로 한다. 시드의 providerUserId 는 seed-1, seed-2 … 이고,
 // 진짜 구글 계정은 숫자라서 이 접두사로 시작할 수 없다.
 const DEV_USER_PROVIDER_ID_PREFIX = 'seed-';
@@ -48,7 +46,7 @@ type Deps = {
   tokenProvider: TokenProvider;
   userRepository: Pick<
     UserRepository,
-    'findById' | 'findByProvider' | 'create' | 'findActiveUsers'
+    'findById' | 'findByProvider' | 'create' | 'findActiveSeedUsers'
   >;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revoke'>;
   userConsentRepository: Pick<UserConsentRepository, 'findAgreedByUserId'>;
@@ -118,16 +116,16 @@ export class AuthService {
 
   // 개발용 로그인 목록. 서버에 DEV_LOGIN_ENABLED=true 일 때만 경로가 있다 (dev-auth.controller.ts).
   async listDevUsers(): Promise<DevUsersResponse> {
-    const users = await this.userRepository.findActiveUsers(DEV_USER_SCAN_LIMIT);
+    const users = await this.userRepository.findActiveSeedUsers(
+      DEV_USER_PROVIDER_ID_PREFIX,
+      DEV_USER_LIST_LIMIT,
+    );
     return {
-      users: users
-        .filter(isDevUser)
-        .slice(0, DEV_USER_LIST_LIMIT)
-        .map((user) => ({
-          id: String(user.id),
-          nickname: user.nickname ?? '',
-          providerUserId: user.providerUserId ?? '',
-        })),
+      users: users.map((user) => ({
+        id: String(user.id),
+        nickname: user.nickname ?? '',
+        providerUserId: user.providerUserId ?? '',
+      })),
     };
   }
 

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { AiController } from './ai.controller.ts';
 import type { Env } from '#common/config/env.ts';
 import type { AuthController } from './auth.controller.ts';
 import type { DevAuthController } from './dev-auth.controller.ts';
@@ -9,6 +10,7 @@ import type { VoteController } from './vote.controller.ts';
 type Deps = {
   env: Pick<Env, 'devLoginEnabled'>;
   healthController: HealthController;
+  aiController: AiController;
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
@@ -22,12 +24,14 @@ export class Controller {
   constructor({
     env,
     healthController,
+    aiController,
     authController,
     userController,
     devAuthController,
     voteController,
   }: Deps) {
     this.router.use('/health', healthController.router);
+    this.router.use('/ai', aiController.router);
     this.router.use('/auth', authController.router);
     // 개발용 로그인은 DEV_LOGIN_ENABLED=true 일 때만 붙인다. 꺼져 있으면 경로가 없어서 404.
     if (env.devLoginEnabled) {

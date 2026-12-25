@@ -10,6 +10,7 @@ const schema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
   WEB_ORIGIN: z.url().default('http://localhost:8081'),
   DATABASE_URL: z.string().min(1),
+  NODE_ENV: z.string().default('development'),
   // 구글 ID 토큰의 aud(어느 앱용인지)로 허용할 OAuth 클라이언트 ID. 쉼표로 여러 개 (웹 · Android · iOS).
   // 비어 있으면 서버는 뜨지만 구글 로그인 요청은 실패한다.
   GOOGLE_CLIENT_IDS: z.string().default(''),
@@ -31,6 +32,7 @@ export const env = {
   port: parsed.data.API_PORT,
   webOrigin: parsed.data.WEB_ORIGIN,
   databaseUrl: parsed.data.DATABASE_URL,
+  isProduction: parsed.data.NODE_ENV === 'production',
   googleClientIds: parsed.data.GOOGLE_CLIENT_IDS.split(',')
     .map((id) => id.trim())
     .filter((id) => id !== ''),

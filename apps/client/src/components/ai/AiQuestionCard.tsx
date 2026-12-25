@@ -23,8 +23,10 @@ function AiQuestionCard({
   onSkip,
 }: AiQuestionCardProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const isLocked = selectedIndex !== null;
 
   const handleSelect = (index: number) => {
+    if (selectedIndex !== null) return;
     setSelectedIndex(index);
     onAnswer(index);
   };
@@ -46,8 +48,9 @@ function AiQuestionCard({
           <Pressable
             key={option.label}
             onPress={() => handleSelect(index)}
+            disabled={isLocked}
             accessibilityRole="radio"
-            accessibilityState={{ checked: isSelected }}
+            accessibilityState={{ checked: isSelected, disabled: isLocked }}
             style={[styles.option, isSelected && styles.optionSelected]}
           >
             <View style={[styles.radio, isSelected && styles.radioSelected]}>
@@ -62,11 +65,23 @@ function AiQuestionCard({
       })}
 
       <View style={styles.actions}>
-        <Pressable onPress={onAskVote} accessibilityRole="button" style={styles.voteButton}>
+        <Pressable
+          onPress={onAskVote}
+          disabled={isLocked}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isLocked }}
+          style={styles.voteButton}
+        >
           <BallotIcon size={14} color={theme.color.text.onDark} />
           <Text style={styles.voteText}>투표로 묻기</Text>
         </Pressable>
-        <Pressable onPress={onSkip} accessibilityRole="button" style={styles.skipButton}>
+        <Pressable
+          onPress={onSkip}
+          disabled={isLocked}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isLocked }}
+          style={styles.skipButton}
+        >
           <Text style={styles.skipText}>넘기기</Text>
         </Pressable>
       </View>

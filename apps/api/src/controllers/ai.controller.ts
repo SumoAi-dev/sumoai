@@ -1,0 +1,87 @@
+import type { AiReplyResponse, AiSuggestionsResponse, AiSummaryResponse } from '@sumo-ai/shared';
+import { MAX_AI_CHAT_MESSAGES, MAX_AI_TEXT_LENGTH, MAX_SUMMARY_LINES } from '@sumo-ai/shared';
+import { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
+import { HttpError } from '#common/errors/http-error.util.ts';
+import { asyncHandler } from '#common/utils/async-handler.util.ts';
+import { getAuthUserId } from '#middlewares';
+import type { AiService } from '#services';
+
+// 한 번에 넘기는 대화 양을 막는다. 너무 길면 비용 · 시간이 커진다.
+// 긴 글 · 많은 메시지는 거절하지 않고 잘라서, 이후 요청이 계속 실패하지 않게 한다.
+const text = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((value) => value.slice(0, MAX_AI_TEXT_LENGTH));
+const roomTitle = z
+  .string()
+  .trim()
+  .transform((value) => (value || '채팅방').slice(0, MAX_AI_TEXT_LENGTH));
+const chatMessage = z.object({ author: text, text });
+const chatLog = z.array(chatMessage).transform((messages) => messages.slice(-MAX_AI_CHAT_MESSAGES));
+const filledChatLog = chatLog.pipe(z.array(chatMessage).min(1));
+
+const SummaryBody = z.object({
+  roomTitle,
+  messages: filledChatLog,
+  roomId: z.string().trim().min(1).max(100).optional(),
+  trigger: z.enum(['manual', 'auto']).optional(),
+});
+
+const ReplyBody = z.object({
+  roomTitle,
+  messages: chatLog,
+  summaryLines: z.array(z.string().max(MAX_AI_TEXT_LENGTH)).max(MAX_SUMMARY_LINES),
+  history: z.array(z.object({ role: z.enum(['user', 'ai']), text })).max(50),
+  text,
+});
+
+const SuggestionsBody = z.object({ roomTitle, messages: filledChatLog });
+
+type Deps = { aiService: AiService; requireAuth: RequestHandler };
+
+export class AiController {
+  readonly router = Router();
+
+  constructor({ aiService, requireAuth }: Deps) {
+    // AI 는 서버 계정의 크레딧을 쓰므로 로그인한 사용자만 부른다.
+    this.router.use(requireAuth);
+
+    this.router.post(
+      '/summary',
+      asyncHandler(async (req, res) => {
+        const body = SummaryBody.parse(req.body);
+        // userId 는 본문이 아니라 로그인 토큰에서 꺼낸다.
+        const summary: AiSummaryResponse = await aiService
+          .summarize(getAuthUserId(res), body)
+          .catch(aiFailed);
+        res.json(summary);
+      }),
+    );
+
+    this.router.post(
+      '/reply',
+      asyncHandler(async (req, res) => {
+        const body = ReplyBody.parse(req.body);
+        const answer = await aiService.reply(body).catch(aiFailed);
+        res.json({ text: answer } satisfies AiReplyResponse);
+      }),
+    );
+
+    this.router.post(
+      '/suggestions',
+      asyncHandler(async (req, res) => {
+        const body = SuggestionsBody.parse(req.body);
+        const suggestions = await aiService.suggestMessages(body).catch(aiFailed);
+        res.json({ suggestions } satisfies AiSuggestionsResponse);
+      }),
+    );
+  }
+}
+
+// 키 없음 · 한도 · 거절처럼 AI 가 답을 못 만든 경우. 자세한 내용은 서버 로그에만 남긴다.
+export function aiFailed(error: unknown): never {
+  console.error('[ai]', error);
+  throw new HttpError(502, 'AI_FAILED', 'AI 가 답하지 못했어요');
+}

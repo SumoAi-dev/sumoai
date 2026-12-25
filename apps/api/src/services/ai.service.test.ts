@@ -1,0 +1,671 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AnthropicClient } from '#providers';
+import { AiService } from './ai.service.ts';
+
+// 진짜 Claude 를 부르지 않는 가짜 클라이언트. 테스트에 필요한 두 함수만 흉내 낸다.
+function fakeAnthropic({ parse, create }: { parse?: unknown; create?: unknown }) {
+  const client = {
+    beta: { messages: { parse: vi.fn(async () => parse), create: vi.fn(async () => create) } },
+  };
+  return {
+    client,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    service: new AiService({ anthropic: client as unknown as AnthropicClient }),
+  };
+}
+
+const USER_ID = 'user-1';
+const chat = { roomTitle: '일본 여행 방', messages: [{ author: '민지', text: '오사카 가자' }] };
+const parsedSummary = {
+  stop_reason: 'end_turn',
+  parsed_output: { lines: ['오사카'], questions: [] },
+};
+
+function tenMessages(extra: { author: string; text: string }[] = []) {
+  return [
+    ...Array.from({ length: 10 }, (_, index) => ({
+      author: '민지',
+      text: `의견 ${index + 1}`,
+    })),
+    ...extra,
+  ];
+}
+
+function questionWithChip(chip: string, text: string, itemKey = text) {
+  return {
+    itemKey,
+    chip,
+    question: text,
+    evidence: '민지',
+    options: [{ label: '1', description: '' }],
+  };
+}
+
+describe('AiService.summarize', () => {
+  it('세 줄까지만 남기고 질문에 id 를 붙인다', async () => {
+    const option = { label: 'A', description: '' };
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['1', '2', '3', '4'],
+          questions: [
+            {
+              itemKey: 'k',
+              chip: 'c',
+              question: 'q',
+              evidence: 'e',
+              options: [option, option, option, option],
+            },
+          ],
+        },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat);
+
+    expect(summary.lines).toEqual(['1', '2', '3']);
+    expect(summary.questions[0]?.id).toMatch(/^[0-9a-f-]{36}-1$/);
+    expect(summary.questions[0]).toMatchObject({ chip: 'c' });
+    expect(summary.questions[0]?.options).toHaveLength(3);
+  });
+
+  it('다시 요약하면 질문 번호를 새로 붙인다', async () => {
+    const option = { label: 'A', description: '' };
+    const question = {
+      itemKey: 'k',
+      chip: 'c',
+      question: 'q',
+      evidence: 'e',
+      options: [option, option],
+    };
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: { lines: ['오사카'], questions: [question] },
+      },
+    });
+
+    const first = await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: chat.messages,
+    });
+    const second = await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: [...chat.messages, { author: '나', text: '예산은 80만 원' }],
+    });
+
+    expect(first.questions[0]?.id).toMatch(/-1$/);
+    expect(second.questions[0]?.id).toMatch(/-1$/);
+    expect(second.questions[0]?.id).not.toBe(first.questions[0]?.id);
+  });
+
+  it('질문은 다섯 개까지만 남긴다', async () => {
+    const option = { label: 'A', description: '' };
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: Array.from({ length: 6 }, (_, index) => ({
+            itemKey: `k${index}`,
+            chip: `c${index}`,
+            question: 'q',
+            evidence: 'e',
+            options: [option, option],
+          })),
+        },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat);
+    expect(summary.questions).toHaveLength(5);
+  });
+
+  it('거절당하면 에러를 던진다', async () => {
+    const { service } = fakeAnthropic({ parse: { stop_reason: 'refusal', parsed_output: null } });
+    await expect(service.summarize(USER_ID, chat)).rejects.toThrow('summary failed');
+  });
+
+  it('ㅋㅋㅋ 같은 반응은 빼고 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      messages: [
+        { author: '민지', text: '오사카 가자' },
+        { author: '수환', text: 'ㅋㅋㅋ' },
+        { author: '지우', text: 'ㅎㅎㅎ' },
+        { author: '나', text: '👍' },
+        { author: 'AI', text: 'AI가 일정 관련 내용을 기록하고 있어요' },
+      ],
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[0] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('민지: 오사카 가자');
+    expect(params.messages[0]?.content).toContain('나: 👍');
+    expect(params.messages[0]?.content).not.toContain('ㅋㅋㅋ');
+    expect(params.messages[0]?.content).not.toContain('ㅎㅎㅎ');
+    expect(params.messages[0]?.content).not.toContain('기록하고 있어요');
+  });
+
+  it('반응만 있으면 Claude 를 부르지 않는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: {} });
+
+    await expect(
+      service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        messages: [
+          { author: '민지', text: 'ㅋㅋㅋ' },
+          { author: '수환', text: 'ㅠㅠ' },
+        ],
+      }),
+    ).resolves.toMatchObject({ lines: [], questions: [], status: 'skipped', skipReason: 'empty' });
+    expect(client.beta.messages.parse).not.toHaveBeenCalled();
+  });
+
+  it('자동 분석은 필터 후 10개 미만이면 건너뛴다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await expect(
+      service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: chat.messages,
+      }),
+    ).resolves.toMatchObject({ status: 'skipped', skipReason: 'too_few' });
+    expect(client.beta.messages.parse).not.toHaveBeenCalled();
+  });
+
+  it('직접 요약은 10개 미만이어도 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await expect(service.summarize(USER_ID, { ...chat, trigger: 'manual' })).resolves.toMatchObject(
+      {
+        lines: ['오사카'],
+        status: 'ready',
+      },
+    );
+    expect(client.beta.messages.parse).toHaveBeenCalledOnce();
+  });
+
+  it('최근 대화 창이 밀려도 새 메시지가 있으면 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const firstWindow = Array.from({ length: 300 }, (_, index) => ({
+      author: '민지',
+      text: `의견 ${index + 1}`,
+    }));
+
+    await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: firstWindow,
+    });
+    await expect(
+      service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        messages: [...firstWindow.slice(1), { author: '나', text: '예산은 80만 원' }],
+      }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('새 대화가 없으면 이전 정리본을 그대로 돌려준다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const request = { roomTitle: '일본 여행 방', roomId: 'japan-trip', messages: chat.messages };
+
+    await service.summarize(USER_ID, request);
+    await expect(service.summarize(USER_ID, request)).resolves.toMatchObject({
+      lines: ['오사카'],
+      status: 'skipped',
+      skipReason: 'unchanged',
+    });
+    expect(client.beta.messages.parse).toHaveBeenCalledOnce();
+  });
+
+  it('다시 분석할 때는 이전 정리와 새 메시지만 넣는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: tenMessages(),
+    });
+    await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      messages: tenMessages([{ author: '나', text: '예산은 80만 원' }]),
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[1] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('이전 정리:');
+    expect(params.messages[0]?.content).toContain('오사카');
+    expect(params.messages[0]?.content).toContain('나: 예산은 80만 원');
+    expect(params.messages[0]?.content).not.toContain('민지: 의견 1');
+  });
+
+  it('300개 창에서 끝 메시지가 같아도 중간에 새 메시지가 있으면 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+    const ok = { author: '나', text: '좋아' };
+    const before = [
+      ...Array.from({ length: 299 }, (_, index) => ({ author: '민지', text: `의견 ${index + 1}` })),
+      ok,
+    ];
+
+    await service.summarize(USER_ID, { ...room, messages: before });
+    // 맨 앞 하나가 밀려나고 끝은 다시 '좋아'라서 개수 · 마지막 메시지가 그대로다.
+    await expect(
+      service.summarize(USER_ID, {
+        ...room,
+        messages: [...before.slice(1, -1), { author: '나', text: '예산은 80만 원' }, ok],
+      }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('앞부분이 달라졌으면 새 메시지만이 아니라 전체를 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+
+    await service.summarize(USER_ID, { ...room, messages: tenMessages() });
+    await service.summarize(USER_ID, {
+      ...room,
+      messages: [
+        ...tenMessages().slice(2),
+        ...tenMessages()
+          .slice(0, 3)
+          .map((m) => ({ ...m, author: '준호' })),
+      ],
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[1] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('민지: 의견 3');
+    expect(params.messages[0]?.content).toContain('준호: 의견 1');
+  });
+
+  it('칩이 같아도 항목(itemKey)이 다르면 질문을 둘 다 남긴다', async () => {
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('예산은?', '숙박비', 'lodging-budget'),
+            questionWithChip('예산은', '교통비', 'transport-budget'),
+            questionWithChip('날짜?', '언제', 'date'),
+          ],
+        },
+      },
+    });
+
+    const result = await service.summarize(USER_ID, chat);
+
+    expect(result.questions.map((item) => item.question)).toEqual(['숙박비', '교통비', '언제']);
+    expect(result.questions.map((item) => item.itemKey)).toEqual([
+      'lodging-budget',
+      'transport-budget',
+      'date',
+    ]);
+  });
+
+  it('한 응답에서 itemKey 가 겹치면 질문을 버리지 않고 키를 다르게 만든다', async () => {
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('예산은?', '숙박비', 'budget'),
+            questionWithChip('예산은?', '교통비', 'budget'),
+          ],
+        },
+      },
+    });
+
+    const result = await service.summarize(USER_ID, chat);
+
+    expect(result.questions).toHaveLength(2);
+    const [first, second] = result.questions.map((item) => item.itemKey);
+    expect(first).toBe('budget');
+    expect(second).not.toBe('budget');
+  });
+
+  it('지금까지 나온 항목 키를 다음 요약 프롬프트에 넣는다', async () => {
+    const { client, service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [questionWithChip('예산은?', '숙박비는 얼마로?', 'lodging-budget')],
+        },
+      },
+    });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+
+    await service.summarize(USER_ID, { ...room, messages: chat.messages });
+    client.beta.messages.parse.mockResolvedValueOnce(parsedSummary);
+    await service.summarize(USER_ID, {
+      ...room,
+      messages: [...chat.messages, { author: '나', text: '숙박비는 10만 원' }],
+    });
+    // 이미 답해서 질문 목록에서 빠진 항목도 기억해 둔다.
+    await service.summarize(USER_ID, {
+      ...room,
+      messages: [
+        ...chat.messages,
+        { author: '나', text: '숙박비는 10만 원' },
+        { author: '민지', text: '숙박비 다시 정하자' },
+      ],
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[2] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('lodging-budget: 숙박비는 얼마로?');
+  });
+
+  it('창이 밀려 전체를 다시 정리할 때도 이전 정리를 같이 넣는다', async () => {
+    const { client, service } = fakeAnthropic({
+      parse: { stop_reason: 'end_turn', parsed_output: { lines: ['예산 80만 원'], questions: [] } },
+    });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+
+    await service.summarize(USER_ID, { ...room, messages: tenMessages() });
+    await service.summarize(USER_ID, {
+      ...room,
+      messages: [...tenMessages().slice(2), { author: '나', text: '숙소는 난바' }],
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[1] as unknown as [
+      { messages: { content: string }[] },
+    ];
+    expect(params.messages[0]?.content).toContain('이전 정리:');
+    expect(params.messages[0]?.content).toContain('예산 80만 원');
+    expect(params.messages[0]?.content).toContain('민지: 의견 3');
+  });
+
+  it('자동 분석은 30초 안에 다시 부르지 않는다', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000);
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      trigger: 'auto',
+      messages: tenMessages(),
+    });
+    vi.setSystemTime(11_000);
+    await expect(
+      service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: tenMessages([{ author: '나', text: '예산은 80만 원' }]),
+      }),
+    ).resolves.toMatchObject({ status: 'skipped', skipReason: 'cooldown' });
+    expect(client.beta.messages.parse).toHaveBeenCalledOnce();
+  });
+
+  it('날짜가 바뀐 뒤 직접 요약해도 어제 자동 분석 횟수를 오늘로 넘기지 않는다', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'));
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    for (let index = 0; index < 20; index += 1) {
+      vi.setSystemTime(new Date(`2026-12-22T00:${String(index).padStart(2, '0')}:00Z`));
+      await service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: tenMessages(index === 0 ? [] : [{ author: '나', text: `추가 ${index}` }]),
+      });
+    }
+
+    vi.setSystemTime(new Date('2026-12-23T00:00:00Z'));
+    await service.summarize(USER_ID, {
+      roomTitle: '일본 여행 방',
+      roomId: 'japan-trip',
+      trigger: 'manual',
+      messages: tenMessages([{ author: '나', text: '오늘 직접 요약' }]),
+    });
+    await expect(
+      service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: tenMessages([{ author: '나', text: '오늘 자동 요약' }]),
+      }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(22);
+  });
+
+  it('같은 방이어도 다른 사용자의 정리본은 돌려주지 않는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const request = { ...chat, roomId: 'new' };
+
+    await service.summarize('user-a', request);
+    await expect(service.summarize('user-b', request)).resolves.toMatchObject({
+      status: 'ready',
+    });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('같은 방 요약이 겹치면 하나씩 돌리고, 앞이 실패해도 다음은 돌린다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    let running = 0;
+    let maxRunning = 0;
+    let calls = 0;
+    client.beta.messages.parse.mockImplementation(async () => {
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      calls += 1;
+      if (calls === 1) throw new Error('boom');
+      return parsedSummary;
+    });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+
+    const [first, second] = await Promise.allSettled([
+      service.summarize(USER_ID, { ...room, messages: chat.messages }),
+      service.summarize(USER_ID, {
+        ...room,
+        messages: [...chat.messages, { author: '나', text: '예산은 80만 원' }],
+      }),
+    ]);
+
+    expect(first.status).toBe('rejected');
+    expect(second).toMatchObject({ status: 'fulfilled', value: { status: 'ready' } });
+    expect(maxRunning).toBe(1);
+  });
+
+  it('늦게 차례가 온 옛 대화 요청은 최신 정리를 되돌리지 않는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+    const newer = [...chat.messages, { author: '나', text: '예산은 80만 원' }];
+
+    await service.summarize(USER_ID, { ...room, messages: newer });
+    await expect(
+      service.summarize(USER_ID, { ...room, messages: chat.messages }),
+    ).resolves.toMatchObject({ status: 'skipped', skipReason: 'unchanged' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('방 제목만 있을 때도 다른 사용자의 정리본은 돌려주지 않는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await service.summarize('user-a', chat);
+    await expect(service.summarize('user-b', chat)).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('10개 · 11개 요청이 겹쳐도 11개 결과가 남는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    // 10개 요청이 더 늦게 끝나게 한다. 하나씩 돌리지 않으면 10개 결과가 11개 결과를 덮어쓴다.
+    client.beta.messages.parse
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { stop_reason: 'end_turn', parsed_output: { lines: ['10개'], questions: [] } };
+      })
+      .mockImplementationOnce(async () => ({
+        stop_reason: 'end_turn',
+        parsed_output: { lines: ['11개'], questions: [] },
+      }));
+    const room = { roomTitle: '일본 여행 방', roomId: 'japan-trip' };
+    const eleven = tenMessages([{ author: '나', text: '예산은 80만 원' }]);
+
+    await Promise.all([
+      service.summarize(USER_ID, { ...room, messages: tenMessages() }),
+      service.summarize(USER_ID, { ...room, messages: eleven }),
+    ]);
+
+    await expect(service.summarize(USER_ID, { ...room, messages: eleven })).resolves.toMatchObject({
+      lines: ['11개'],
+      analyzedCount: 11,
+      status: 'skipped',
+    });
+  });
+
+  it('같은 사용자가 새 방을 여러 개 만들어도 방 제목이 다르면 정리본을 나눈다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+
+    await service.summarize(USER_ID, { ...chat, roomId: 'new', roomTitle: '오사카 방' });
+    await expect(
+      service.summarize(USER_ID, { ...chat, roomId: 'new', roomTitle: '제주 방' }),
+    ).resolves.toMatchObject({ status: 'ready' });
+    expect(client.beta.messages.parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('AI 가 itemKey 를 빼먹어도 요약은 실패하지 않는다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const { itemKey: _itemKey, ...withoutKey } = questionWithChip('예산은?', '예산은 얼마로?');
+
+    await service.summarize(USER_ID, chat);
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.parse.mock.calls[0] as unknown as [
+      { output_config: { format: { parse: (content: string) => unknown } } },
+    ];
+    expect(() =>
+      params.output_config.format.parse(
+        JSON.stringify({ lines: ['오사카'], questions: [withoutKey] }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('itemKey 가 없으면 질문 문장으로, 비어 있으면 순서로 채운다', async () => {
+    const { itemKey: _itemKey, ...withoutKey } = questionWithChip('예산은?', '예산은 얼마로?');
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [withoutKey, questionWithChip('날짜?', '언제 갈까?', '  ')],
+        },
+      },
+    });
+
+    const result = await service.summarize(USER_ID, chat);
+
+    expect(result.questions.map((item) => item.itemKey)).toEqual(['예산은 얼마로?', 'item-2']);
+  });
+
+  it('서버가 다시 켜져도 질문 id 가 겹치지 않는다', async () => {
+    const parse = {
+      stop_reason: 'end_turn',
+      parsed_output: { lines: ['오사카'], questions: [questionWithChip('예산은?', '예산')] },
+    };
+    const before = await fakeAnthropic({ parse }).service.summarize(USER_ID, chat);
+    const after = await fakeAnthropic({ parse }).service.summarize(USER_ID, chat);
+
+    expect(after.questions[0]?.id).not.toBe(before.questions[0]?.id);
+  });
+
+  it('응답에 summaryId 를 넣고, 건너뛴 응답에는 저장된 정리본의 summaryId 를 넣는다', async () => {
+    const { service } = fakeAnthropic({ parse: parsedSummary });
+
+    await expect(service.summarize(USER_ID, { ...chat, messages: [] })).resolves.not.toHaveProperty(
+      'summaryId',
+    );
+    const ready = await service.summarize(USER_ID, chat);
+    const skipped = await service.summarize(USER_ID, chat);
+
+    expect(ready.summaryId).toEqual(expect.any(String));
+    expect(skipped).toMatchObject({ status: 'skipped', summaryId: ready.summaryId });
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('AiService.reply', () => {
+  it('앞쪽 AI 인사말을 빼고 user 부터 넘긴다', async () => {
+    const { client, service } = fakeAnthropic({
+      create: { stop_reason: 'end_turn', content: [{ type: 'text', text: ' 좋아요 ' }] },
+    });
+
+    const text = await service.reply({
+      ...chat,
+      summaryLines: ['오사카'],
+      history: [
+        { role: 'ai', text: '정리했어요' },
+        { role: 'user', text: '예산은?' },
+        { role: 'ai', text: '80만 원' },
+      ],
+      text: '교토는?',
+    });
+
+    expect(text).toBe('좋아요');
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.create.mock.calls[0] as unknown as [
+      { messages: unknown },
+    ];
+    expect(params.messages).toEqual([
+      { role: 'user', content: '예산은?' },
+      { role: 'assistant', content: '80만 원' },
+      { role: 'user', content: '교토는?' },
+    ]);
+  });
+
+  it('단체 대화는 최근 것만 넣는다', async () => {
+    const { client, service } = fakeAnthropic({
+      create: { stop_reason: 'end_turn', content: [{ type: 'text', text: '좋아요' }] },
+    });
+
+    await service.reply({
+      roomTitle: '일본 여행 방',
+      messages: Array.from({ length: 25 }, (_, index) => ({
+        author: '민지',
+        text: `의견 ${index + 1}`,
+      })),
+      summaryLines: ['오사카'],
+      history: [],
+      text: '예산은?',
+    });
+
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const [params] = client.beta.messages.create.mock.calls[0] as unknown as [{ system: string }];
+    expect(params.system).toContain('의견 25');
+    expect(params.system).toContain('의견 6');
+    expect(params.system).not.toContain('의견 5');
+    expect(params.system).toContain('지금 정리본:\n오사카');
+  });
+});

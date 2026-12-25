@@ -26,7 +26,11 @@ import { theme } from '@/styles/theme';
 type AiChatProps = {
   summary: Summary;
   messages: AiChatMessage[];
+  hasChat: boolean;
+  canSummarize: boolean;
+  hasNewChat: boolean;
   onSend: (text: string) => void;
+  onSummarize: () => void;
   onAskAbout: (openItemId: string) => void;
   onAnswer: (openItemId: string, optionIndex: number) => void;
   onAskVote: (openItemId: string) => void;
@@ -45,7 +49,11 @@ type ToastState = { message: string; hasCheck: boolean } | null;
 function AiChat({
   summary,
   messages,
+  hasChat,
+  canSummarize,
+  hasNewChat,
   onSend,
+  onSummarize,
   onAskAbout,
   onAnswer,
   onAskVote,
@@ -63,13 +71,14 @@ function AiChat({
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  const isEmpty = messages.length === 0;
-  const isThinking = messages.some((message) => message.kind === 'thinking');
-  const isAllSet = messages.some((message) => message.kind === 'allSet');
+  const isAnalyzing = summary.status === 'analyzing';
+  const isEmpty = messages.length === 0 && summary.lines.length === 0 && !isAnalyzing;
+  const isThinking = messages.some((message) => message.kind === 'thinking') || isAnalyzing;
+  const isAllSet = messages.some((message) => message.kind === 'confirm');
   const askedIds = messages.flatMap((message) =>
     message.kind === 'question' ? [message.openItemId] : [],
   );
-  const suggestions = summary.open.filter((item) => !askedIds.includes(item.id));
+  const suggestions = summary.questions.filter((item) => !askedIds.includes(item.id));
   const hasSuggestions = suggestions.length > 0 && !isEmpty && !isAllSet;
   const isPanelOpen = isSuggestionOpen && hasSuggestions;
 
@@ -102,7 +111,7 @@ function AiChat({
 
   const renderMessage = (message: AiChatMessage) => {
     switch (message.kind) {
-      case 'me':
+      case 'user':
         return (
           <View key={message.id} style={styles.myRow}>
             <Text style={[styles.bubbleText, styles.myBubble]}>{message.text}</Text>
@@ -115,14 +124,14 @@ function AiChat({
           </AiRow>
         );
       case 'question': {
-        const item = summary.open.find((open) => open.id === message.openItemId);
+        const item = summary.questions.find((open) => open.id === message.openItemId);
         if (!item) return null;
         return (
           <AiRow key={message.id} tools={renderTools(item.question)}>
             <AiQuestionCard
               item={item}
-              position={summary.open.indexOf(item) + 1}
-              total={summary.open.length}
+              position={summary.questions.indexOf(item) + 1}
+              total={summary.questions.length}
               onAnswer={(index) => onAnswer(item.id, index)}
               onAskVote={() => onAskVote(item.id)}
               onSkip={() => onSkip(item.id)}
@@ -130,7 +139,7 @@ function AiChat({
           </AiRow>
         );
       }
-      case 'allSet':
+      case 'confirm':
         return (
           <View key={message.id} style={styles.allSet}>
             <AiRow isWide>
@@ -149,6 +158,14 @@ function AiChat({
             <EmphasisText text={message.text} style={[styles.bubbleText, styles.aiBubble]} />
           </AiRow>
         );
+      case 'error':
+        return (
+          <AiRow key={message.id}>
+            <Text style={[styles.bubbleText, styles.aiBubble, styles.errorBubble]}>
+              {message.text}
+            </Text>
+          </AiRow>
+        );
       default:
         return null;
     }
@@ -158,17 +175,50 @@ function AiChat({
     <>
       {summary.status === 'failed' && <SummaryErrorAlert onRetry={onRetrySummary} />}
 
-      {isEmpty ? (
+      {isAnalyzing && messages.length === 0 && summary.lines.length === 0 ? (
         <View style={styles.empty}>
           <Avatar label="AI" tone="ai" size={60} />
-          <Text style={styles.emptyTitle}>AI가 대화를 기다리고 있어요</Text>
-          <Text style={styles.emptyBody}>
-            궁금한 점이나 같이 정하고 싶은 걸{'\n'}아래에 입력해 보세요.
+          <Text style={styles.emptyTitle}>대화를 정리하고 있어요</Text>
+          <Text style={styles.emptyBody}>잠시만 기다려 주세요.</Text>
+        </View>
+      ) : isEmpty ? (
+        <View style={styles.empty}>
+          <Avatar label="AI" tone="ai" size={60} />
+          <Text style={styles.emptyTitle}>
+            {hasChat ? '대화를 정리할 수 있어요' : 'AI가 대화를 기다리고 있어요'}
           </Text>
+          <Text style={styles.emptyBody}>
+            {hasChat
+              ? '요약을 누르면 지금까지의 대화를 세 줄로 정리해요.'
+              : '궁금한 점이나 같이 정하고 싶은 걸\n아래에 입력해 보세요.'}
+          </Text>
+          {hasChat && (
+            <Pressable
+              onPress={onSummarize}
+              disabled={!canSummarize}
+              accessibilityRole="button"
+              accessibilityLabel="요약"
+              style={[styles.summarizeButton, !canSummarize && styles.summarizeButtonDisabled]}
+            >
+              <Text style={styles.summarizeButtonText}>요약</Text>
+            </Pressable>
+          )}
         </View>
       ) : (
         <View style={[styles.body, isAllSet && styles.bodyAllSet]}>
-          {!isAllSet && <AiSummaryCard lines={summary.lines} onChangeLine={handleChangeLine} />}
+          {!isAllSet && summary.lines.length > 0 && (
+            <AiSummaryCard lines={summary.lines} onChangeLine={handleChangeLine} />
+          )}
+          {!isAllSet && hasNewChat && canSummarize && (
+            <Pressable
+              onPress={onSummarize}
+              accessibilityRole="button"
+              accessibilityLabel="다시 요약"
+              style={styles.resummarizeButton}
+            >
+              <Text style={styles.resummarizeText}>다시 요약</Text>
+            </Pressable>
+          )}
           <ScrollView style={styles.scroll} contentContainerStyle={styles.messages}>
             {messages.map(renderMessage)}
           </ScrollView>
@@ -339,6 +389,12 @@ const styles = StyleSheet.create({
   aiColumn: { flex: 1, minWidth: 0 },
   bubbleText: { ...theme.typography.body14, paddingVertical: 9, paddingHorizontal: theme.space.md },
   aiBubble: { ...aiBubbleShape, color: theme.color.text.primary, overflow: 'hidden' },
+  errorBubble: {
+    borderWidth: 1,
+    borderColor: theme.color.status.error,
+    backgroundColor: ERROR_SOFT,
+    color: theme.color.status.error,
+  },
   myRow: { alignItems: 'flex-end' },
   myBubble: {
     maxWidth: '78%',
@@ -412,6 +468,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: theme.color.text.tertiary,
   },
+  summarizeButton: {
+    marginTop: 16,
+    minHeight: 44,
+    paddingHorizontal: 22,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.color.brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summarizeButtonDisabled: { backgroundColor: theme.color.border.default },
+  summarizeButtonText: { ...theme.typography.body15Medium, color: theme.color.text.onDark },
+  resummarizeButton: {
+    alignSelf: 'flex-start',
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: theme.space.md,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.color.brand.primaryBorder,
+    backgroundColor: theme.color.brand.primarySoft,
+  },
+  resummarizeText: { ...theme.typography.caption13, color: theme.color.brand.primary },
   bottom: {
     paddingHorizontal: theme.space.lg,
     gap: 10,
