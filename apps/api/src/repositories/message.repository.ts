@@ -18,6 +18,13 @@ export type CreateTextMessageInput = {
   clientMessageId: string;
 };
 
+export type FindMessagesInput = {
+  roomId: number;
+  // 이 id 보다 오래된 메시지만 찾는다. 없으면 가장 최근 것부터
+  beforeId?: number;
+  limit: number;
+};
+
 type Deps = { db: DbQuery };
 
 function toRecord(row: MessageRecord): MessageRecord {
@@ -41,6 +48,19 @@ export class MessageRepository {
 
   constructor({ db }: Deps) {
     this.db = db;
+  }
+
+  // 방의 메시지를 최신순으로 limit 개까지 찾는다. (room_id, id) 인덱스를 쓴다.
+  async findByRoomId({ roomId, beforeId, limit }: FindMessagesInput): Promise<MessageRecord[]> {
+    const inRoom = this.db.orm.public.Message.where({ roomId });
+    const messages =
+      beforeId === undefined ? inRoom : inRoom.where((message) => message.id.lt(beforeId));
+    const rows = await messages
+      .include('sender')
+      .orderBy((message) => message.id.desc())
+      .limit(limit)
+      .all();
+    return rows.map(toRecord);
   }
 
   // 이 사용자가 같은 clientMessageId 로 이미 저장한 메시지

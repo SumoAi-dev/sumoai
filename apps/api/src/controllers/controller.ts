@@ -3,6 +3,7 @@ import type { Env } from '#common/config/env.ts';
 import type { AuthController } from './auth.controller.ts';
 import type { DevAuthController } from './dev-auth.controller.ts';
 import type { HealthController } from './health.controller.ts';
+import type { MessageController } from './message.controller.ts';
 import type { UserController } from './user.controller.ts';
 
 type Deps = {
@@ -10,6 +11,7 @@ type Deps = {
   healthController: HealthController;
   authController: AuthController;
   userController: UserController;
+  messageController: MessageController;
   devAuthController: DevAuthController;
 };
 
@@ -17,7 +19,14 @@ type Deps = {
 export class Controller {
   readonly router = Router();
 
-  constructor({ env, healthController, authController, userController, devAuthController }: Deps) {
+  constructor({
+    env,
+    healthController,
+    authController,
+    userController,
+    messageController,
+    devAuthController,
+  }: Deps) {
     this.router.use('/health', healthController.router);
     this.router.use('/auth', authController.router);
     // 개발용 로그인은 DEV_LOGIN_ENABLED=true 일 때만 붙인다. 꺼져 있으면 경로가 없어서 404.
@@ -25,5 +34,6 @@ export class Controller {
       this.router.use('/auth', devAuthController.router);
     }
     this.router.use('/users', userController.router);
+    this.router.use('/rooms', messageController.router);
   }
 }

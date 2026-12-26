@@ -14,6 +14,7 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  MessageController,
   MessageSocketController,
   RoomSocketController,
   UserController,
@@ -21,6 +22,7 @@ import {
 import { createRequireAuth, createSocketAuth } from '#middlewares';
 import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
 import {
+  MessageRepository,
   RefreshTokenRepository,
   RoomMemberRepository,
   TransactionRepository,
@@ -46,6 +48,7 @@ export interface Cradle {
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
   roomMemberRepository: RoomMemberRepository;
+  messageRepository: MessageRepository;
   transactionRepository: TransactionRepository;
 
   // services
@@ -63,6 +66,7 @@ export interface Cradle {
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
+  messageController: MessageController;
   roomSocketController: RoomSocketController;
   messageSocketController: MessageSocketController;
   controller: Controller;
@@ -103,6 +107,10 @@ export const createContainer = () => {
     }),
 
     roomMemberRepository: asClass(RoomMemberRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageRepository: asClass(MessageRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -147,6 +155,10 @@ export const createContainer = () => {
     }),
 
     devAuthController: asClass(DevAuthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageController: asClass(MessageController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

@@ -5,11 +5,12 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  MessageController,
   UserController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import { GoogleAuthProvider, TokenProvider } from '#providers';
-import { AuthService, UserService } from '#services';
+import { AuthService, UserService, type MessageService } from '#services';
 import {
   MemoryRefreshTokenRepository,
   MemoryTransactionRepository,
@@ -20,7 +21,13 @@ import {
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
 // isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
 // 진짜 구글 검증기는 인터넷(구글 공개키)이 필요해서 /auth/google 의 성공 흐름은 auth.service.test.ts 에서 본다.
-export function createTestApp({ isDevLoginEnabled = false } = {}) {
+// 메시지 조회는 가짜 list 를 넘겨서 확인한다. 저장소까지의 흐름은 message.service.test.ts 에서 본다.
+type Options = { isDevLoginEnabled?: boolean; listMessages?: MessageService['list'] };
+
+export function createTestApp({
+  isDevLoginEnabled = false,
+  listMessages = async () => ({ messages: [], nextCursor: null }),
+}: Options = {}) {
   const tokenProvider = new TokenProvider({ env });
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
@@ -47,6 +54,10 @@ export function createTestApp({ isDevLoginEnabled = false } = {}) {
     healthController: new HealthController(),
     authController: new AuthController({ authService, requireAuth }),
     userController: new UserController({ userService, requireAuth }),
+    messageController: new MessageController({
+      messageService: { list: listMessages },
+      requireAuth,
+    }),
     devAuthController: new DevAuthController({ authService }),
   });
 

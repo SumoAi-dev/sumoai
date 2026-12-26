@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@sumo-ai/shared';
+import type { ChatMessage, MessageListResponse } from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { toChatMessage } from '#common/utils/chat-message.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
@@ -8,7 +8,7 @@ import type {
   RoomRepository,
   TransactionRunner,
 } from '#repositories';
-import { roomNotFound } from './room.service.ts';
+import { roomNotFound, type RoomService } from './room.service.ts';
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type MessageTransactionRepositories = {
@@ -19,7 +19,15 @@ type MessageTransactionRepositories = {
 
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
+  roomService: Pick<RoomService, 'assertMember'>;
+  messageRepository: Pick<MessageRepository, 'findByRoomId'>;
   transactionRepository: TransactionRunner<MessageTransactionRepositories>;
+};
+
+type ListInput = {
+  roomId: number;
+  beforeId?: number;
+  limit: number;
 };
 
 type SendInput = {
@@ -35,10 +43,25 @@ type SendResult = {
 };
 
 export class MessageService {
+  private readonly roomService: Deps['roomService'];
+  private readonly messageRepository: Deps['messageRepository'];
   private readonly transactionRepository: Deps['transactionRepository'];
 
-  constructor({ transactionRepository }: Deps) {
+  constructor({ roomService, messageRepository, transactionRepository }: Deps) {
+    this.roomService = roomService;
+    this.messageRepository = messageRepository;
     this.transactionRepository = transactionRepository;
+  }
+
+  // 방의 지난 메시지를 최신순으로 돌려준다. 멤버만 볼 수 있다.
+  async list(userId: string, { roomId, beforeId, limit }: ListInput): Promise<MessageListResponse> {
+    await this.roomService.assertMember(userId, roomId);
+
+    // 하나 더 찾아서, 더 오래된 메시지가 남아 있는지 알아낸다.
+    const found = await this.messageRepository.findByRoomId({ roomId, beforeId, limit: limit + 1 });
+    const messages = found.slice(0, limit).map(toChatMessage);
+    const hasMore = found.length > limit;
+    return { messages, nextCursor: hasMore ? (messages.at(-1)?.id ?? null) : null };
   }
 
   // 메시지를 저장한다. 실시간 전송은 저장이 끝난 뒤 controller 가 한다.

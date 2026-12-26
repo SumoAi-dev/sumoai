@@ -2,6 +2,7 @@
 export {
   MessageRepository,
   type CreateTextMessageInput,
+  type FindMessagesInput,
   type MessageRecord,
 } from './message.repository.ts';
 export {
