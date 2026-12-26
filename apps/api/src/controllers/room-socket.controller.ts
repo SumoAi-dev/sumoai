@@ -16,6 +16,7 @@ export class RoomSocketController {
     this.roomService = roomService;
   }
 
+  // 이벤트마다 동작할 함수 지정
   register(socket: AppSocket) {
     socket.on(
       'room:join',

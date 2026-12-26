@@ -1,27 +1,59 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import type { SocketAck } from '@sumo-ai/shared';
+import { MESSAGE_MAX_LENGTH, type ChatMessage, type SocketAck } from '@sumo-ai/shared';
 import { io as connect, type ManagerOptions, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSocketServer } from './socket.ts';
 import { env } from '#common/config/env.ts';
-import { RoomSocketController } from '#controllers';
+import { MessageSocketController, RoomSocketController } from '#controllers';
 import { createSocketAuth } from '#middlewares';
 import { TokenProvider } from '#providers';
-import { RoomService } from '#services';
+import { RoomService, type MessageService } from '#services';
 
 const USER_ID = '7';
 const ROOM_ID = '1';
+const MESSAGE: ChatMessage = {
+  id: '100',
+  roomId: ROOM_ID,
+  senderType: 'user',
+  sender: { id: USER_ID, nickname: '재영', photoUrl: null },
+  type: 'text',
+  content: '안녕',
+  createdAt: '2026-12-24T03:00:00.000Z',
+};
+const SEND_REQUEST = {
+  roomId: ROOM_ID,
+  content: '안녕',
+  clientMessageId: '3f0b8a52-6c1e-4a57-9d0e-2b7c5f1a9e34',
+};
 
 async function join(socket: Socket, payload: unknown): Promise<SocketAck> {
   return socket.timeout(1000).emitWithAck('room:join', payload);
 }
 
+// 이 메시지가 올 때까지 받은 message:new 를 모은다. 소켓은 보낸 순서대로 받으므로,
+// 이것이 왔다면 앞서 보낸 메시지도 이미 다 온 것이다.
+const LAST_MESSAGE: ChatMessage = { ...MESSAGE, id: 'last' };
+
+function collectMessages(socket: Socket): Promise<ChatMessage[]> {
+  const messages: ChatMessage[] = [];
+  return new Promise((resolve) => {
+    socket.on('message:new', (message: ChatMessage) => {
+      if (message.id === LAST_MESSAGE.id) {
+        resolve(messages);
+      } else {
+        messages.push(message);
+      }
+    });
+  });
+}
+
 describe('createSocketServer', () => {
   const tokenProvider = new TokenProvider({ env });
   const isActiveMember = vi.fn<(roomId: number, userId: number) => Promise<boolean>>();
+  const send = vi.fn<MessageService['send']>();
   let io: ReturnType<typeof createSocketServer>;
-  let client: Socket | undefined;
+  let clients: Socket[] = [];
   let url: string;
 
   beforeEach(async () => {
@@ -34,6 +66,7 @@ describe('createSocketServer', () => {
     io = createSocketServer(server, {
       socketAuth: createSocketAuth({ tokenProvider }),
       roomSocketController: new RoomSocketController({ roomService }),
+      messageSocketController: new MessageSocketController({ messageService: { send } }),
     });
     // 0 을 넘기면 비어 있는 포트를 골라 준다
     server.listen(0, '127.0.0.1');
@@ -47,9 +80,10 @@ describe('createSocketServer', () => {
   });
 
   afterEach(async () => {
-    client?.disconnect();
-    client = undefined;
+    clients.forEach((client) => client.disconnect());
+    clients = [];
     isActiveMember.mockReset();
+    send.mockReset();
     await io.close();
   });
 
@@ -59,7 +93,7 @@ describe('createSocketServer', () => {
     transports: ManagerOptions['transports'] = ['websocket'],
   ): Promise<Socket> {
     const socket = connect(url, { transports, auth, reconnection: false });
-    client = socket;
+    clients.push(socket);
     return new Promise((resolve, reject) => {
       socket.on('connect', () => resolve(socket));
       socket.on('connect_error', reject);
@@ -68,6 +102,25 @@ describe('createSocketServer', () => {
 
   async function connectAsUser() {
     return connectWith({ token: await tokenProvider.signAccessToken(USER_ID) });
+  }
+
+  // 보내는 소켓과, 같은 방 · 다른 방에 있는 소켓
+  async function setupRoom() {
+    const [sender, member, outsider] = await Promise.all([
+      connectAsUser(),
+      connectAsUser(),
+      connectAsUser(),
+    ]);
+    await Promise.all([join(sender, { roomId: ROOM_ID }), join(member, { roomId: ROOM_ID })]);
+    const arrivals = Promise.all([sender, member, outsider].map(collectMessages));
+
+    // 각 소켓이 지금까지 받은 메시지
+    const getReceived = async () => {
+      io.emit('message:new', LAST_MESSAGE);
+      const [bySender, byMember, byOutsider] = await arrivals;
+      return { sender: bySender, member: byMember, outsider: byOutsider };
+    };
+    return { sender, getReceived };
   }
 
   it('올바른 토큰이면 연결되고 socket.data 에 사용자 id 가 들어간다', async () => {
@@ -110,13 +163,13 @@ describe('createSocketServer', () => {
     it('멤버면 방에 들어가고, 그 방으로 보낸 이벤트를 받는다', async () => {
       const socket = await connectAsUser();
       const received = new Promise((resolve) => {
-        socket.on('test', resolve);
+        socket.on('message:new', resolve);
       });
 
       expect(await join(socket, { roomId: ROOM_ID })).toEqual({ ok: true });
 
-      io.to(`room:${ROOM_ID}`).emit('test', '안녕');
-      expect(await received).toBe('안녕');
+      io.to(`room:${ROOM_ID}`).emit('message:new', MESSAGE);
+      expect(await received).toEqual(MESSAGE);
     });
 
     it('멤버가 아니면 거부하고 방에 넣지 않는다', async () => {
@@ -160,6 +213,58 @@ describe('createSocketServer', () => {
       socket.emit('room:join', { roomId: '2' });
 
       expect(await join(socket, { roomId: ROOM_ID })).toEqual({ ok: true });
+    });
+  });
+
+  describe('message:send', () => {
+    it('저장된 메시지를 보낸 사람은 ack 로, 같은 방의 다른 소켓은 message:new 로 받는다', async () => {
+      send.mockResolvedValue({ message: MESSAGE, isNew: true });
+      const { sender, getReceived } = await setupRoom();
+
+      const ack = await sender.timeout(1000).emitWithAck('message:send', SEND_REQUEST);
+
+      expect(ack).toEqual({ ok: true, message: MESSAGE });
+      expect(await getReceived()).toEqual({ sender: [], member: [MESSAGE], outsider: [] });
+      expect(send).toHaveBeenCalledWith(USER_ID, { ...SEND_REQUEST, roomId: Number(ROOM_ID) });
+    });
+
+    it('이미 저장한 메시지를 다시 보내면 ack 만 돌려주고 또 알리지 않는다', async () => {
+      send.mockResolvedValue({ message: MESSAGE, isNew: false });
+      const { sender, getReceived } = await setupRoom();
+
+      const ack = await sender.timeout(1000).emitWithAck('message:send', SEND_REQUEST);
+
+      expect(ack).toEqual({ ok: true, message: MESSAGE });
+      expect((await getReceived()).member).toEqual([]);
+    });
+
+    it('저장에 실패하면 아무에게도 알리지 않는다', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      send.mockRejectedValue(new Error('db 오류'));
+      const { sender, getReceived } = await setupRoom();
+
+      const ack = await sender.timeout(1000).emitWithAck('message:send', SEND_REQUEST);
+
+      expect(ack).toMatchObject({ ok: false, error: { code: 'INTERNAL_ERROR' } });
+      expect((await getReceived()).member).toEqual([]);
+      consoleError.mockRestore();
+    });
+
+    it.each([
+      ['빈 메시지', { content: '' }],
+      ['공백만 있는 메시지', { content: '  \n ' }],
+      ['너무 긴 메시지', { content: '가'.repeat(MESSAGE_MAX_LENGTH + 1) }],
+      ['UUID 가 아닌 clientMessageId', { clientMessageId: 'abc' }],
+      ['올바르지 않은 방 id', { roomId: 'abc' }],
+    ])('%s 는 저장하지 않고 거부한다', async (_name, wrong) => {
+      const socket = await connectAsUser();
+
+      const ack = await socket
+        .timeout(1000)
+        .emitWithAck('message:send', { ...SEND_REQUEST, ...wrong });
+
+      expect(ack).toMatchObject({ ok: false, error: { code: 'VALIDATION_FAILED' } });
+      expect(send).not.toHaveBeenCalled();
     });
   });
 });

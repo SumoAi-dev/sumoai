@@ -1,5 +1,8 @@
 import type { Db } from '#providers';
+import { MessageRepository } from './message.repository.ts';
 import { RefreshTokenRepository } from './refresh-token.repository.ts';
+import { RoomMemberRepository } from './room-member.repository.ts';
+import { RoomRepository } from './room.repository.ts';
 import { UserConsentRepository } from './user-consent.repository.ts';
 import { UserRepository } from './user.repository.ts';
 
@@ -8,6 +11,9 @@ export type TransactionRepositories = {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  roomRepository: RoomRepository;
+  roomMemberRepository: RoomMemberRepository;
+  messageRepository: MessageRepository;
 };
 
 // 서비스가 받는 트랜잭션 실행기 모양. 서비스는 필요한 저장소 메서드만 골라 R 로 적는다.
@@ -33,6 +39,9 @@ export class TransactionRepository {
         userRepository: new UserRepository({ db: tx }),
         refreshTokenRepository: new RefreshTokenRepository({ db: tx }),
         userConsentRepository: new UserConsentRepository({ db: tx }),
+        roomRepository: new RoomRepository({ db: tx }),
+        roomMemberRepository: new RoomMemberRepository({ db: tx }),
+        messageRepository: new MessageRepository({ db: tx }),
       }),
     );
   }

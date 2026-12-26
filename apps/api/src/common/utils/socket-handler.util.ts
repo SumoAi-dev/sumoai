@@ -24,11 +24,12 @@ function toErrorResponse(error: unknown): ApiErrorResponse {
 
 // 소켓 이벤트 핸들러를 감싸서 결과를 ack 로 알려 준다. HTTP 의 asyncHandler + errorHandler 역할이다.
 // 소켓 이벤트의 에러는 errorHandler 로 가지 않으므로, 여기서 잡지 않으면 서버가 꺼질 수 있다.
-export function socketHandler(handler: (payload: unknown) => Promise<void>) {
+// handler 가 돌려준 객체는 ack 에 함께 담는다. 예) { message } → { ok: true, message }
+export function socketHandler<T extends object>(handler: (payload: unknown) => Promise<T | void>) {
   const run = async (payload: unknown): Promise<SocketAck> => {
     try {
-      await handler(payload);
-      return { ok: true };
+      const result = await handler(payload);
+      return { ok: true, ...result };
     } catch (error) {
       return { ok: false, ...toErrorResponse(error) };
     }

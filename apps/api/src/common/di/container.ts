@@ -14,6 +14,7 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  MessageSocketController,
   RoomSocketController,
   UserController,
 } from '#controllers';
@@ -26,7 +27,7 @@ import {
   UserConsentRepository,
   UserRepository,
 } from '#repositories';
-import { AuthService, RoomService, UserService } from '#services';
+import { AuthService, MessageService, RoomService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { Db } from '#providers';
@@ -51,6 +52,7 @@ export interface Cradle {
   authService: AuthService;
   userService: UserService;
   roomService: RoomService;
+  messageService: MessageService;
 
   // middlewares
   requireAuth: RequestHandler;
@@ -62,6 +64,7 @@ export interface Cradle {
   userController: UserController;
   devAuthController: DevAuthController;
   roomSocketController: RoomSocketController;
+  messageSocketController: MessageSocketController;
   controller: Controller;
 }
 
@@ -119,6 +122,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    messageService: asClass(MessageService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     requireAuth: asFunction(createRequireAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -144,6 +151,10 @@ export const createContainer = () => {
     }),
 
     roomSocketController: asClass(RoomSocketController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageSocketController: asClass(MessageSocketController, {
       lifetime: Lifetime.SINGLETON,
     }),
 
