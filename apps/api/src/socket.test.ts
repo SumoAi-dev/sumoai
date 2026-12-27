@@ -7,10 +7,11 @@ import { createSocketServer } from './socket.ts';
 import { env } from '#common/config/env.ts';
 import { MessageSocketController, RoomSocketController } from '#controllers';
 import { createSocketAuth } from '#middlewares';
-import { TokenProvider } from '#providers';
+import { SocketProvider, TokenProvider } from '#providers';
 import { RoomService, type MessageService } from '#services';
 
 const USER_ID = '7';
+const OTHER_USER_ID = '8';
 const ROOM_ID = '1';
 const MESSAGE: ChatMessage = {
   id: '100',
@@ -48,10 +49,19 @@ function collectMessages(socket: Socket): Promise<ChatMessage[]> {
   });
 }
 
+// 서버가 끊을 때까지 기다린다. 서버가 끊으면 앱에는 이 이유가 오고, 자동으로 재연결되지 않는다.
+async function waitForServerDisconnect(socket: Socket) {
+  const reason = await new Promise((resolve) => {
+    socket.on('disconnect', resolve);
+  });
+  expect(reason).toBe('io server disconnect');
+}
+
 describe('createSocketServer', () => {
   const tokenProvider = new TokenProvider({ env });
   const isActiveMember = vi.fn<(roomId: number, userId: number) => Promise<boolean>>();
   const send = vi.fn<MessageService['send']>();
+  const socketProvider = new SocketProvider();
   let io: ReturnType<typeof createSocketServer>;
   let clients: Socket[] = [];
   let url: string;
@@ -65,6 +75,7 @@ describe('createSocketServer', () => {
     const roomService = new RoomService({ roomMemberRepository: { isActiveMember } });
     io = createSocketServer(server, {
       socketAuth: createSocketAuth({ tokenProvider }),
+      socketProvider,
       roomSocketController: new RoomSocketController({ roomService }),
       messageSocketController: new MessageSocketController({ messageService: { send } }),
     });
@@ -157,6 +168,57 @@ describe('createSocketServer', () => {
     const token = await tokenProvider.signAccessToken(USER_ID);
 
     await expect(connectWith({ token }, ['polling'])).rejects.toThrow('xhr poll error');
+  });
+
+  describe('서버가 끊기', () => {
+    it('토큰이 만료되면 연결을 끊는다', async () => {
+      const shortTokenProvider = new TokenProvider({ env: { ...env, accessTokenTtlSeconds: 2 } });
+      const token = await shortTokenProvider.signAccessToken(USER_ID);
+      const [expiring, other] = await Promise.all([connectWith({ token }), connectAsUser()]);
+
+      await waitForServerDisconnect(expiring);
+
+      expect(other.connected).toBe(true);
+    });
+
+    it('disconnectUser 는 그 사용자의 모든 기기를 끊고 다른 사용자는 그대로 둔다', async () => {
+      const otherToken = await tokenProvider.signAccessToken(OTHER_USER_ID);
+      const [phone, tablet, other] = await Promise.all([
+        connectAsUser(),
+        connectAsUser(),
+        connectWith({ token: otherToken }),
+      ]);
+      const disconnected = Promise.all([phone, tablet].map(waitForServerDisconnect));
+
+      socketProvider.disconnectUser(USER_ID);
+      await disconnected;
+
+      expect(other.connected).toBe(true);
+    });
+
+    it('removeUserFromRoom 은 그 방의 메시지만 막고 연결과 다른 방은 유지한다', async () => {
+      isActiveMember.mockResolvedValue(true);
+      const otherToken = await tokenProvider.signAccessToken(OTHER_USER_ID);
+      const [leaver, stayer] = await Promise.all([
+        connectAsUser(),
+        connectWith({ token: otherToken }),
+      ]);
+      await Promise.all([
+        join(leaver, { roomId: ROOM_ID }),
+        join(leaver, { roomId: '2' }),
+        join(stayer, { roomId: ROOM_ID }),
+      ]);
+      const arrivals = Promise.all([leaver, stayer].map(collectMessages));
+      const otherRoomMessage: ChatMessage = { ...MESSAGE, id: '101', roomId: '2' };
+
+      socketProvider.removeUserFromRoom(USER_ID, Number(ROOM_ID));
+      io.to(`room:${ROOM_ID}`).emit('message:new', MESSAGE);
+      io.to('room:2').emit('message:new', otherRoomMessage);
+      io.emit('message:new', LAST_MESSAGE);
+
+      expect(await arrivals).toEqual([[otherRoomMessage], [MESSAGE]]);
+      expect(leaver.connected).toBe(true);
+    });
   });
 
   describe('room:join', () => {

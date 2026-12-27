@@ -4,7 +4,7 @@ import type { TokenProvider } from '#providers';
 type Deps = { tokenProvider: TokenProvider };
 
 // 소켓이 연결될 때 한 번만 실행된다. 앱은 io(url, { auth: { token } }) 로 액세스 토큰을 보낸다.
-// 통과하면 socket.data.userId 에 사용자 id 를 넣고, 이후 이벤트에서는 이 값을 쓴다.
+// 통과하면 socket.data 에 사용자 id 와 토큰 만료 시각을 넣고, 이후에는 이 값을 쓴다.
 // 거부하면 앱의 connect_error 에 message 가 'AUTH_REQUIRED' 로 간다. 이때는 자동으로 재연결되지 않는다.
 export function createSocketAuth({ tokenProvider }: Deps): SocketMiddleware {
   const authenticate = async (...[socket, next]: Parameters<SocketMiddleware>) => {
@@ -15,7 +15,9 @@ export function createSocketAuth({ tokenProvider }: Deps): SocketMiddleware {
     }
 
     try {
-      socket.data.userId = await tokenProvider.verifyAccessToken(token);
+      const { userId, expiresAt } = await tokenProvider.readAccessToken(token);
+      socket.data.userId = userId;
+      socket.data.tokenExpiresAt = expiresAt;
     } catch {
       next(new Error('AUTH_REQUIRED'));
       return;

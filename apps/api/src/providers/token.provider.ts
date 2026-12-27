@@ -6,6 +6,7 @@ import { HttpError } from '#common/errors/http-error.util.ts';
 const ISSUER = 'sumo-ai-api';
 const ALGORITHM = 'HS256';
 const REFRESH_TOKEN_BYTES = 32;
+const MS_PER_SECOND = 1000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 type Deps = { env: Env };
@@ -15,6 +16,12 @@ type Deps = { env: Env };
 export type IssuedRefreshToken = {
   token: string;
   tokenHash: string;
+  expiresAt: Date;
+};
+
+// 액세스 토큰을 검사해서 꺼낸 값
+export type VerifiedAccessToken = {
+  userId: string;
   expiresAt: Date;
 };
 
@@ -48,15 +55,22 @@ export class TokenProvider {
 
   // 서명이 맞고 만료되지 않았으면 userId 를 돌려준다.
   async verifyAccessToken(token: string): Promise<string> {
+    const { userId } = await this.readAccessToken(token);
+    return userId;
+  }
+
+  // verifyAccessToken 과 같은 검사를 하고, 언제 만료되는지도 돌려준다.
+  // 요청마다 검사하는 HTTP 와 달리, 한 번만 검사하는 소켓은 만료 시각을 기억해 두어야 한다.
+  async readAccessToken(token: string): Promise<VerifiedAccessToken> {
     try {
       const { payload } = await jwtVerify(token, this.secret, {
         issuer: ISSUER,
         algorithms: [ALGORITHM],
       });
-      if (!payload.sub) {
-        throw new Error('sub 없음');
+      if (!payload.sub || payload.exp === undefined) {
+        throw new Error('sub 또는 exp 없음');
       }
-      return payload.sub;
+      return { userId: payload.sub, expiresAt: new Date(payload.exp * MS_PER_SECOND) };
     } catch {
       throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
     }

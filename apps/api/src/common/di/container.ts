@@ -20,7 +20,7 @@ import {
   UserController,
 } from '#controllers';
 import { createRequireAuth, createSocketAuth } from '#middlewares';
-import { createDb, GoogleAuthProvider, TokenProvider } from '#providers';
+import { createDb, GoogleAuthProvider, SocketProvider, TokenProvider } from '#providers';
 import {
   MessageRepository,
   RefreshTokenRepository,
@@ -42,6 +42,7 @@ export interface Cradle {
   db: Db;
   googleAuthProvider: GoogleAuthProvider;
   tokenProvider: TokenProvider;
+  socketProvider: SocketProvider;
 
   // repositories
   userRepository: UserRepository;
@@ -91,6 +92,10 @@ export const createContainer = () => {
     }),
 
     tokenProvider: asClass(TokenProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    socketProvider: asClass(SocketProvider, {
       lifetime: Lifetime.SINGLETON,
     }),
 

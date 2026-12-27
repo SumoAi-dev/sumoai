@@ -9,7 +9,7 @@ import {
   UserController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
-import { GoogleAuthProvider, TokenProvider } from '#providers';
+import { GoogleAuthProvider, SocketProvider, TokenProvider } from '#providers';
 import { AuthService, UserService, type MessageService } from '#services';
 import {
   MemoryRefreshTokenRepository,
@@ -29,6 +29,7 @@ export function createTestApp({
   listMessages = async () => ({ messages: [], nextCursor: null }),
 }: Options = {}) {
   const tokenProvider = new TokenProvider({ env });
+  const socketProvider = new SocketProvider();
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
@@ -53,7 +54,7 @@ export function createTestApp({
     env: { devLoginEnabled: isDevLoginEnabled },
     healthController: new HealthController(),
     authController: new AuthController({ authService, requireAuth }),
-    userController: new UserController({ userService, requireAuth }),
+    userController: new UserController({ userService, socketProvider, requireAuth }),
     messageController: new MessageController({
       messageService: { list: listMessages },
       requireAuth,
@@ -74,5 +75,10 @@ export function createTestApp({
     return { user, accessToken };
   }
 
-  return { app: createApp({ env, controller }), createLoggedInUser, userRepository };
+  return {
+    app: createApp({ env, controller }),
+    createLoggedInUser,
+    userRepository,
+    socketProvider,
+  };
 }
