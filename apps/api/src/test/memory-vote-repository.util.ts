@@ -3,6 +3,7 @@ import type {
   CreateVoteOptionInput,
   RoomMemberName,
   UpdateVoteInput,
+  VoteClosedPayload,
   VoteOptionRecord,
   VoteRecord,
   VoteResponseRecord,
@@ -27,9 +28,11 @@ type MemoryMember = {
 type MemoryMessage = {
   id: number;
   roomId: number;
-  senderId: number;
+  // 시스템 메시지(투표 마감 결과)는 비운다
+  senderId: number | null;
   type: string;
   content: string;
+  payload: VoteClosedPayload | null;
   createdAt: Date;
 };
 
@@ -104,6 +107,21 @@ export class MemoryVoteRepository {
       senderId: input.senderId,
       type: 'vote',
       content: input.topic,
+      payload: null,
+      createdAt: new Date(),
+    };
+    this.messages.set(message.id, message);
+    return { id: message.id, createdAt: message.createdAt };
+  }
+
+  async createClosedMessage(input: { roomId: number; topic: string; payload: VoteClosedPayload }) {
+    const message: MemoryMessage = {
+      id: this.takeId(),
+      roomId: input.roomId,
+      senderId: null,
+      type: 'vote_closed',
+      content: input.topic,
+      payload: input.payload,
       createdAt: new Date(),
     };
     this.messages.set(message.id, message);
@@ -153,6 +171,27 @@ export class MemoryVoteRepository {
     const vote = this.votes.get(voteId);
     if (vote) {
       Object.assign(vote, input);
+    }
+  }
+
+  async findExpiredOpenVoteIds(now: Date, limit: number): Promise<number[]> {
+    return [...this.votes.values()]
+      .filter(
+        (vote) =>
+          vote.status === 'open' &&
+          vote.deletedAt === null &&
+          vote.deadlineAt.getTime() <= now.getTime(),
+      )
+      .toSorted((a, b) => a.deadlineAt.getTime() - b.deadlineAt.getTime())
+      .slice(0, limit)
+      .map((vote) => vote.id);
+  }
+
+  async markClosed(voteId: number, closedAt: Date): Promise<void> {
+    const vote = this.votes.get(voteId);
+    if (vote) {
+      vote.status = 'closed';
+      vote.closedAt = closedAt;
     }
   }
 

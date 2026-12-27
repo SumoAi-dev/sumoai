@@ -81,5 +81,6 @@ export function createTestApp({ isDevLoginEnabled = false } = {}) {
     createLoggedInUser,
     userRepository,
     voteRepository,
+    voteService,
   };
 }

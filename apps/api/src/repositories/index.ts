@@ -17,6 +17,7 @@ export {
   type CreateVoteOptionInput,
   type RoomMemberName,
   type UpdateVoteInput,
+  type VoteClosedPayload,
   type VoteOptionRecord,
   type VoteRecord,
   type VoteResponseRecord,

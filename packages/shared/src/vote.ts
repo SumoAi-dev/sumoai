@@ -28,6 +28,9 @@ export type CreateVoteRequest = {
   // AI 초안으로 만들었으면 true 와 그 이유
   isAiGenerated?: boolean;
   reason?: string | null;
+  // AI 질문(정할 것) 카드의 「투표로 묻기」로 만들면 그 질문의 itemKey (AiQuestion.itemKey). 직접 만들면 비운다.
+  // 투표가 마감되면 AI 요약이 이 키로 어느 질문이 정해졌는지 찾는다.
+  itemKey?: string | null;
 };
 
 // 30. 투표하기 · 선택 바꾸기 PUT /votes/:voteId/ballot. 내 표를 이 목록으로 덮어쓴다.
@@ -72,6 +75,8 @@ export type VoteDetailResponse = {
   topic: string;
   isAiGenerated: boolean;
   reason: string | null;
+  // 어느 AI 질문에서 만든 투표인지 (없으면 null)
+  itemKey: string | null;
   isMultipleChoice: boolean;
   deadline: string;
   status: VoteStatus;

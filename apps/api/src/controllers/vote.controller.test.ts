@@ -132,7 +132,29 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
     expect(res.body).toMatchObject({
       isAiGenerated: true,
       reason: '교토 일정이 아직 정해지지 않았어요',
+      itemKey: null,
     });
+  });
+
+  it('AI 질문 카드에서 만들면 그 질문의 itemKey 를 저장하고, 마감 결과 메시지에도 넣는다', async () => {
+    const context = await setup();
+    const { voteId } = await createVote(context, { itemKey: 'universal-date' });
+
+    const detail = await request(context.app)
+      .get(`/votes/${voteId}`)
+      .set('Authorization', bearer(context.minji.accessToken));
+    expect(detail.body.itemKey).toBe('universal-date');
+
+    const vote = context.voteRepository.votes.get(Number(voteId));
+    if (vote) {
+      vote.deadlineAt = new Date(Date.now() - HOUR_MS);
+    }
+    await context.voteService.closeExpiredVotes();
+
+    const closed = [...context.voteRepository.messages.values()].find(
+      (message) => message.type === 'vote_closed',
+    );
+    expect(closed?.payload).toMatchObject({ voteId: Number(voteId), itemKey: 'universal-date' });
   });
 
   it('로그인하지 않았으면 401, 방 멤버가 아니면 403, 없는 방이면 404', async () => {
@@ -447,5 +469,118 @@ describe('회원 탈퇴와 투표', () => {
       votedCount: 1,
       options: [{ voteCount: 1 }, { voteCount: 0 }],
     });
+  });
+});
+
+// 마감 시각을 지난 시각으로 옮긴다 (스케줄러가 마감할 대상이 되게)
+function expireVote(context: Setup, voteId: string, hoursAgo = 1): Date {
+  const deadlineAt = new Date(Date.now() - hoursAgo * HOUR_MS);
+  const vote = context.voteRepository.votes.get(Number(voteId));
+  if (vote) {
+    vote.deadlineAt = deadlineAt;
+  }
+  return deadlineAt;
+}
+
+function closedMessages(context: Setup) {
+  return [...context.voteRepository.messages.values()].filter(
+    (message) => message.type === 'vote_closed',
+  );
+}
+
+describe('투표 마감 스케줄러 (closeExpiredVotes)', () => {
+  it('마감 시각이 지난 투표를 마감하고, 채팅방에 결과 메시지를 올린다', async () => {
+    const context = await setup();
+    const { voteId, optionIds } = await createVote(context);
+    await castBallot(context, context.jaeyoung.accessToken, voteId, [optionIds[0]]);
+    await castBallot(context, context.minji.accessToken, voteId, [optionIds[0]]);
+    const deadlineAt = expireVote(context, voteId);
+
+    const closedCount = await context.voteService.closeExpiredVotes();
+
+    expect(closedCount).toBe(1);
+    const vote = context.voteRepository.votes.get(Number(voteId));
+    // 처리한 시각이 아니라 실제 마감 시각을 적는다
+    expect(vote).toMatchObject({ status: 'closed', closedAt: deadlineAt });
+
+    const [message] = closedMessages(context);
+    expect(message).toMatchObject({
+      senderId: null,
+      content: '교토는 며칠째에 갈까요?',
+      payload: {
+        voteId: Number(voteId),
+        votedCount: 2,
+        winners: [{ optionId: Number(optionIds[0]), title: '2일차', voteCount: 2 }],
+      },
+    });
+    // 방 목록 미리보기도 결과 메시지로 바뀐다
+    expect(context.voteRepository.rooms.get(context.room.id)?.lastMessageId).toBe(message?.id);
+  });
+
+  it('동점이면 1위가 여러 개, 아무도 투표하지 않았으면 빈 목록', async () => {
+    const context = await setup();
+    const tied = await createVote(context);
+    const empty = await createVote(context);
+    await castBallot(context, context.jaeyoung.accessToken, tied.voteId, [tied.optionIds[0]]);
+    await castBallot(context, context.minji.accessToken, tied.voteId, [tied.optionIds[1]]);
+    expireVote(context, tied.voteId, 2);
+    expireVote(context, empty.voteId, 1);
+
+    await context.voteService.closeExpiredVotes();
+
+    const payloads = closedMessages(context).map((message) => message.payload);
+    expect(payloads).toEqual([
+      {
+        voteId: Number(tied.voteId),
+        itemKey: null,
+        votedCount: 2,
+        winners: [expect.anything(), expect.anything()],
+      },
+      { voteId: Number(empty.voteId), itemKey: null, votedCount: 0, winners: [] },
+    ]);
+  });
+
+  it('마감 전 투표와 지운 투표는 건드리지 않는다', async () => {
+    const context = await setup();
+    const open = await createVote(context);
+    const deleted = await createVote(context);
+    await request(context.app)
+      .delete(`/votes/${deleted.voteId}`)
+      .set('Authorization', bearer(context.jaeyoung.accessToken));
+    expireVote(context, deleted.voteId);
+
+    const closedCount = await context.voteService.closeExpiredVotes();
+
+    expect(closedCount).toBe(0);
+    expect(context.voteRepository.votes.get(Number(open.voteId))?.status).toBe('open');
+    expect(context.voteRepository.votes.get(Number(deleted.voteId))?.status).toBe('open');
+    expect(closedMessages(context)).toHaveLength(0);
+  });
+
+  it('여러 번 돌아도 한 번만 마감하고 결과 메시지도 하나만 올린다', async () => {
+    const context = await setup();
+    const { voteId } = await createVote(context);
+    expireVote(context, voteId);
+
+    const first = await context.voteService.closeExpiredVotes();
+    const second = await context.voteService.closeExpiredVotes();
+
+    expect([first, second]).toEqual([1, 0]);
+    expect(closedMessages(context)).toHaveLength(1);
+  });
+
+  it('마감된 뒤에는 상세가 closed 이고 투표하기는 409 VOTE_CLOSED', async () => {
+    const context = await setup();
+    const { voteId, optionIds } = await createVote(context);
+    expireVote(context, voteId);
+    await context.voteService.closeExpiredVotes();
+
+    const detail = await request(context.app)
+      .get(`/votes/${voteId}`)
+      .set('Authorization', bearer(context.minji.accessToken));
+    const ballot = await castBallot(context, context.minji.accessToken, voteId, [optionIds[0]]);
+
+    expect(detail.body).toMatchObject({ status: 'closed', canEdit: false });
+    expect(ballot.body.error.code).toBe('VOTE_CLOSED');
   });
 });

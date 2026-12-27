@@ -59,6 +59,7 @@ export const createVoteSchema = z.object({
   deadline: deadlineSchema,
   isAiGenerated: z.boolean().optional(),
   reason: z.string().trim().max(200).nullable().optional(),
+  itemKey: z.string().trim().min(1).max(100).nullable().optional(),
 }) satisfies z.ZodType<CreateVoteRequest>;
 
 export const castBallotSchema = z.object({

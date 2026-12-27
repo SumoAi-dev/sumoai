@@ -17,6 +17,8 @@ import type {
 
 // 경로의 id (방 · 투표). DB 의 숫자 id 를 문자열로 받는다.
 const RESOURCE_ID_PATTERN = /^\d+$/;
+// 마감 처리를 한 번에 몇 개까지 할지. 남은 투표는 다음 차례(1분 뒤)에 이어서 한다.
+const CLOSE_BATCH_SIZE = 50;
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type VoteTransactionRepositories = {
@@ -37,6 +39,8 @@ type VoteTransactionRepositories = {
     | 'deleteOptions'
     | 'findResponses'
     | 'replaceUserResponses'
+    | 'markClosed'
+    | 'createClosedMessage'
   >;
 };
 
@@ -50,6 +54,7 @@ type Deps = {
     | 'findActiveMembers'
     | 'findOptions'
     | 'findResponses'
+    | 'findExpiredOpenVoteIds'
   >;
   userRepository: Pick<UserRepository, 'findById'>;
   transactionRepository: TransactionRunner<VoteTransactionRepositories>;
@@ -163,6 +168,7 @@ export class VoteService {
         source: isAiGenerated ? 'ai' : 'manual',
         // 직접 만든 투표는 이유가 없다 (명세 28)
         reason: isAiGenerated ? (input.reason ?? null) : null,
+        itemKey: input.itemKey ?? null,
         title: input.topic,
         isMultiSelect: input.isMultipleChoice,
         deadlineAt,
@@ -303,6 +309,82 @@ export class VoteService {
     });
   }
 
+  // 마감 시각이 지난 투표를 마감하고, 채팅방에 결과 메시지를 올린다. 스케줄러가 1분마다 부른다.
+  // 투표마다 한 트랜잭션에서 줄을 잠근 뒤 아직 open 인지 다시 보므로, 서버가 여러 대여도 한 번만 처리된다.
+  // 한 투표가 실패해도 나머지는 계속 처리한다. 마감한 개수를 돌려준다.
+  async closeExpiredVotes(now = new Date()): Promise<number> {
+    const voteIds = await this.voteRepository.findExpiredOpenVoteIds(now, CLOSE_BATCH_SIZE);
+    let closedCount = 0;
+    for (const voteId of voteIds) {
+      try {
+        const hasClosed = await this.transactionRepository.run(({ voteRepository }) =>
+          this.closeVote(voteRepository, voteId, now),
+        );
+        if (hasClosed) {
+          closedCount += 1;
+        }
+      } catch (error) {
+        console.error('[vote] 투표 마감 처리 실패', { voteId }, error);
+      }
+    }
+    return closedCount;
+  }
+
+  private async closeVote(
+    voteRepository: VoteTransactionRepositories['voteRepository'],
+    voteId: number,
+    now: Date,
+  ): Promise<boolean> {
+    const vote = await voteRepository.lockById(voteId);
+    // 잠그는 사이 다른 서버가 이미 마감했거나, 지워졌거나, 마감이 연장됐으면 건너뛴다.
+    if (
+      !vote ||
+      vote.status !== 'open' ||
+      vote.deletedAt !== null ||
+      vote.deadlineAt.getTime() > now.getTime()
+    ) {
+      return false;
+    }
+    // 처리한 시각은 최대 1분 늦을 수 있어서, 실제 마감 시각을 적는다.
+    await voteRepository.markClosed(vote.id, vote.deadlineAt);
+
+    const room = await voteRepository.findRoom(vote.roomId);
+    if (!room) {
+      // 방이 지워졌으면 결과를 올릴 곳이 없다. 마감만 한다.
+      return true;
+    }
+    const [options, responses] = await Promise.all([
+      voteRepository.findOptions(vote.id),
+      voteRepository.findResponses(vote.id),
+    ]);
+    const countByOptionId = new Map<number, number>();
+    for (const response of responses) {
+      countByOptionId.set(response.optionId, (countByOptionId.get(response.optionId) ?? 0) + 1);
+    }
+    const maxCount = Math.max(0, ...countByOptionId.values());
+    const message = await voteRepository.createClosedMessage({
+      roomId: room.id,
+      topic: vote.title,
+      payload: {
+        voteId: vote.id,
+        itemKey: vote.itemKey,
+        votedCount: new Set(responses.map((response) => response.userId)).size,
+        winners:
+          maxCount === 0
+            ? []
+            : options
+                .filter((option) => countByOptionId.get(option.id) === maxCount)
+                .map((option) => ({
+                  optionId: option.id,
+                  title: option.label,
+                  voteCount: maxCount,
+                })),
+      },
+    });
+    await voteRepository.touchRoomLastMessage(room.id, message);
+    return true;
+  }
+
   // 투표 줄을 잠그고, 있는 투표인지 · 내가 그 방 멤버인지 · 지워지지 않았는지 확인한다.
   private async lockVisibleVote(
     voteRepository: VoteTransactionRepositories['voteRepository'],
@@ -408,6 +490,7 @@ export class VoteService {
       topic: vote.title,
       isAiGenerated: vote.source === 'ai',
       reason: vote.reason,
+      itemKey: vote.itemKey,
       isMultipleChoice: vote.isMultiSelect,
       deadline: vote.deadlineAt.toISOString(),
       status,

@@ -8,6 +8,8 @@ export type VoteRecord = {
   createdBy: number;
   source: 'manual' | 'ai';
   reason: string | null;
+  // AI 질문(정할 것)에서 만든 투표면 그 항목 키
+  itemKey: string | null;
   title: string;
   isMultiSelect: boolean;
   deadlineAt: Date;
@@ -40,6 +42,18 @@ export type RoomMemberName = {
   nickname: string | null;
 };
 
+// 투표가 마감될 때 채팅방에 올리는 결과 메시지의 내용 (messages.payload).
+// 임시 모양: 채팅 담당과 카드 메시지 모양(type · payload)을 정하면 맞춘다.
+export type VoteClosedPayload = {
+  voteId: number;
+  // AI 질문에서 만든 투표면 그 항목 키. AI 요약이 어느 질문이 정해졌는지 찾을 때 쓴다.
+  itemKey: string | null;
+  // 투표한 사람 수 (여러 개를 골라도 한 명)
+  votedCount: number;
+  // 가장 많이 받은 선택지. 동점이면 여러 개, 아무도 투표하지 않았으면 빈 목록
+  winners: { optionId: number; title: string; voteCount: number }[];
+};
+
 export type CreateVoteInput = Pick<
   VoteRecord,
   | 'roomId'
@@ -47,6 +61,7 @@ export type CreateVoteInput = Pick<
   | 'createdBy'
   | 'source'
   | 'reason'
+  | 'itemKey'
   | 'title'
   | 'isMultiSelect'
   | 'deadlineAt'
@@ -66,6 +81,7 @@ function toVote(row: VoteRecord): VoteRecord {
     createdBy: row.createdBy,
     source: row.source,
     reason: row.reason,
+    itemKey: row.itemKey,
     title: row.title,
     isMultiSelect: row.isMultiSelect,
     deadlineAt: row.deadlineAt,
@@ -154,6 +170,22 @@ export class VoteRepository {
     return { id: row.id, createdAt: row.createdAt };
   }
 
+  // 투표 마감 결과. 사람이 아닌 시스템이 보낸 메시지라 senderId 는 비운다 (ERD: messages.sender_id).
+  async createClosedMessage(input: {
+    roomId: number;
+    topic: string;
+    payload: VoteClosedPayload;
+  }): Promise<{ id: number; createdAt: Date }> {
+    const row = await this.db.orm.public.Message.create({
+      roomId: input.roomId,
+      senderType: 'system',
+      type: 'vote_closed',
+      content: input.topic,
+      payload: input.payload,
+    });
+    return { id: row.id, createdAt: row.createdAt };
+  }
+
   async updateCardMessageContent(messageId: number, topic: string): Promise<void> {
     await this.db.orm.public.Message.where({ id: messageId }).update({ content: topic });
   }
@@ -190,6 +222,21 @@ export class VoteRepository {
 
   async update(voteId: number, input: UpdateVoteInput): Promise<void> {
     await this.db.orm.public.Vote.where({ id: voteId }).update(input);
+  }
+
+  // 마감 시각이 지났는데 아직 open 으로 저장된 투표 (지운 투표는 뺀다). 먼저 마감된 것부터 limit 개.
+  async findExpiredOpenVoteIds(now: Date, limit: number): Promise<number[]> {
+    const rows = await this.db.orm.public.Vote.where({ status: 'open' })
+      .where((vote) => vote.deadlineAt.lte(now))
+      .where((vote) => vote.deletedAt.isNull())
+      .orderBy((vote) => vote.deadlineAt.asc())
+      .limit(limit)
+      .all();
+    return rows.map((row) => row.id);
+  }
+
+  async markClosed(voteId: number, closedAt: Date): Promise<void> {
+    await this.db.orm.public.Vote.where({ id: voteId }).update({ status: 'closed', closedAt });
   }
 
   // 지우지 않고 deletedAt 만 찍는다. 채팅의 투표 카드는 "삭제된 투표예요"로 보인다.
