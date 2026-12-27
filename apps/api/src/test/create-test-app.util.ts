@@ -1,6 +1,7 @@
 import { createApp } from '../app.ts';
 import { env } from '#common/config/env.ts';
 import {
+  AiController,
   AuthController,
   Controller,
   DevAuthController,
@@ -10,8 +11,19 @@ import {
   UserController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
-import { GoogleAuthProvider, SocketProvider, TokenProvider } from '#providers';
-import { AuthService, UserService, type MessageService, type RoomService } from '#services';
+import {
+  GoogleAuthProvider,
+  SocketProvider,
+  TokenProvider,
+  type AnthropicClient,
+} from '#providers';
+import {
+  AiService,
+  AuthService,
+  UserService,
+  type MessageService,
+  type RoomService,
+} from '#services';
 import {
   MemoryRefreshTokenRepository,
   MemoryTransactionRepository,
@@ -59,6 +71,12 @@ export function createTestApp({
   const controller = new Controller({
     env: { devLoginEnabled: isDevLoginEnabled },
     healthController: new HealthController(),
+    // 로그인 테스트는 /ai 를 부르지 않는다. AI 흐름은 ai.controller.test.ts 에서 본다.
+    aiController: new AiController({
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      aiService: new AiService({ anthropic: {} as unknown as AnthropicClient }),
+      requireAuth,
+    }),
     authController: new AuthController({ authService, requireAuth }),
     userController: new UserController({ userService, socketProvider, requireAuth }),
     roomController: new RoomController({

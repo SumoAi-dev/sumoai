@@ -10,6 +10,7 @@ import {
 import type { RequestHandler } from 'express';
 import { env } from '#common/config/env.ts';
 import {
+  AiController,
   AuthController,
   Controller,
   DevAuthController,
@@ -21,7 +22,13 @@ import {
   UserController,
 } from '#controllers';
 import { createRequireAuth, createSocketAuth } from '#middlewares';
-import { createDb, GoogleAuthProvider, SocketProvider, TokenProvider } from '#providers';
+import {
+  createAnthropic,
+  createDb,
+  GoogleAuthProvider,
+  SocketProvider,
+  TokenProvider,
+} from '#providers';
 import {
   MessageRepository,
   RefreshTokenRepository,
@@ -30,10 +37,10 @@ import {
   UserConsentRepository,
   UserRepository,
 } from '#repositories';
-import { AuthService, MessageService, RoomService, UserService } from '#services';
+import { AiService, AuthService, MessageService, RoomService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { SocketMiddleware } from '#common/types/socket.type.ts';
-import type { Db } from '#providers';
+import type { AnthropicClient, Db } from '#providers';
 
 export interface Cradle {
   // config
@@ -41,6 +48,7 @@ export interface Cradle {
 
   // providers
   db: Db;
+  anthropic: AnthropicClient;
   googleAuthProvider: GoogleAuthProvider;
   tokenProvider: TokenProvider;
   socketProvider: SocketProvider;
@@ -54,6 +62,7 @@ export interface Cradle {
   transactionRepository: TransactionRepository;
 
   // services
+  aiService: AiService;
   authService: AuthService;
   userService: UserService;
   roomService: RoomService;
@@ -65,6 +74,7 @@ export interface Cradle {
 
   // controllers
   healthController: HealthController;
+  aiController: AiController;
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
@@ -86,6 +96,10 @@ export const createContainer = () => {
 
     // 처음 db를 만드는 상황도 있을 수 있기 때문에 function 구조로 제작.
     db: asFunction(createDb, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    anthropic: asFunction(createAnthropic, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -125,6 +139,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    aiService: asClass(AiService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     authService: asClass(AuthService, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -150,6 +168,10 @@ export const createContainer = () => {
     }),
 
     healthController: asClass(HealthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    aiController: asClass(AiController, {
       lifetime: Lifetime.SINGLETON,
     }),
 
