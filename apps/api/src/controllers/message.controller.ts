@@ -3,7 +3,8 @@ import { Router, type RequestHandler } from 'express';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
 import type { MessageService } from '#services';
-import { messageListParamsSchema, messageListQuerySchema } from './message.dto.ts';
+import { messageListQuerySchema } from './message.dto.ts';
+import { roomParamsSchema } from './room.dto.ts';
 
 type Deps = {
   messageService: Pick<MessageService, 'list'>;
@@ -20,7 +21,7 @@ export class MessageController {
       '/:roomId/messages',
       requireAuth,
       asyncHandler(async (req, res) => {
-        const { roomId } = messageListParamsSchema.parse(req.params);
+        const { roomId } = roomParamsSchema.parse(req.params);
         const { before, limit } = messageListQuerySchema.parse(req.query);
         const body: MessageListResponse = await messageService.list(getAuthUserId(res), {
           roomId,

@@ -72,7 +72,10 @@ describe('createSocketServer', () => {
     isActiveMember.mockImplementation(
       async (roomId, userId) => roomId === Number(ROOM_ID) && userId === Number(USER_ID),
     );
-    const roomService = new RoomService({ roomMemberRepository: { isActiveMember } });
+    const roomService = new RoomService({
+      roomMemberRepository: { isActiveMember },
+      transactionRepository: { run: () => Promise.reject(new Error('쓰지 않음')) },
+    });
     io = createSocketServer(server, {
       socketAuth: createSocketAuth({ tokenProvider }),
       socketProvider,
@@ -242,6 +245,17 @@ describe('createSocketServer', () => {
         error: { code: 'ROOM_NOT_FOUND' },
       });
       expect(io.sockets.adapter.rooms.has('room:2')).toBe(false);
+    });
+
+    it('멤버 확인과 입장 사이에 방을 나갔으면 방에 남지 않는다', async () => {
+      const socket = await connectAsUser();
+      isActiveMember.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+      expect(await join(socket, { roomId: ROOM_ID })).toMatchObject({
+        ok: false,
+        error: { code: 'ROOM_NOT_FOUND' },
+      });
+      expect(io.sockets.adapter.rooms.has(`room:${ROOM_ID}`)).toBe(false);
     });
 
     it.each([undefined, {}, { roomId: 1 }, { roomId: 'abc' }, { roomId: '0' }])(

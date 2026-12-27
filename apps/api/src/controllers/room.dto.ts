@@ -13,3 +13,6 @@ export const roomIdSchema = z
 export const roomJoinSchema = z.object({
   roomId: roomIdSchema,
 }) satisfies z.ZodType<{ roomId: number }, RoomJoinRequest>;
+
+// 주소의 방 id. 예) /rooms/1/members/me
+export const roomParamsSchema = z.object({ roomId: roomIdSchema });

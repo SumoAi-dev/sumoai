@@ -27,4 +27,16 @@ export class RoomRepository {
       lastMessageAt: message.createdAt,
     });
   }
+
+  // fromUserId 가 방장일 때만 toUserId 로 바꾼다. 방장이 아니면 아무 일도 하지 않는다.
+  async transferOwner(id: number, fromUserId: number, toUserId: number): Promise<void> {
+    await this.db.orm.public.Room.where({ id, ownerId: fromUserId }).updateAll({
+      ownerId: toUserId,
+    });
+  }
+
+  // 방을 지운 것으로 표시한다. 메시지는 남는다.
+  async softDelete(id: number, now = new Date()): Promise<void> {
+    await this.db.orm.public.Room.where({ id }).update({ deletedAt: now });
+  }
 }

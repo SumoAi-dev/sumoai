@@ -20,8 +20,6 @@ export const messageSendSchema = z.object({
   MessageSendRequest
 >;
 
-export const messageListParamsSchema = z.object({ roomId: roomIdSchema });
-
 // 주소의 ? 뒤 값은 모두 문자열로 온다. 예) ?before=120&limit=30
 export const messageListQuerySchema = z.object({
   before: messageIdSchema.optional(),

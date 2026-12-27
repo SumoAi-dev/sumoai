@@ -19,4 +19,21 @@ export class RoomMemberRepository {
       .first();
     return row !== null;
   }
+
+  // 방에서 나간 것으로 표시한다. 다시 들어올 수 있고 기록도 남도록 줄은 지우지 않는다.
+  async leave(roomId: number, userId: number, now = new Date()): Promise<void> {
+    await this.db.orm.public.RoomMember.where({ roomId, userId })
+      .where((member) => member.leftAt.isNull())
+      .updateAll({ leftAt: now });
+  }
+
+  // 방에 남아 있는 멤버 중 가장 먼저 들어온 사용자. 아무도 없으면 null. 탈퇴한 사용자는 뺀다.
+  async findOldestActiveUserId(roomId: number): Promise<number | null> {
+    const row = await this.db.orm.public.RoomMember.where({ roomId })
+      .where((member) => member.leftAt.isNull())
+      .where((member) => member.user.some((user) => user.deletedAt.isNull()))
+      .orderBy([(member) => member.joinedAt.asc(), (member) => member.id.asc()])
+      .first();
+    return row?.userId ?? null;
+  }
 }

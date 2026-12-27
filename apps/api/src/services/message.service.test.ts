@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CreateTextMessageInput, FindMessagesInput, MessageRecord } from '#repositories';
 import { MessageService } from './message.service.ts';
-import { RoomService } from './room.service.ts';
+import { roomNotFound } from './room.service.ts';
 
 const INPUT = { roomId: 1, content: '안녕', clientMessageId: 'client-1' };
 const CREATED_AT = new Date('2026-12-24T03:00:00.000Z');
@@ -42,7 +42,13 @@ function setup() {
       .slice(0, limit),
   );
   const messageService = new MessageService({
-    roomService: new RoomService(repositories),
+    roomService: {
+      assertMember: async (userId) => {
+        if (userId !== '7') {
+          throw roomNotFound();
+        }
+      },
+    },
     messageRepository: { findByRoomId },
     transactionRepository: { run: (work) => work(repositories) },
   });
