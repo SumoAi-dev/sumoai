@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import useNow from '@/hooks/common/useNow';
@@ -17,6 +17,7 @@ import { goBackOrReplace } from '@/utils/goBackOrReplace';
 export default function VoteRoute() {
   const router = useRouter();
   const { showToast } = useToast();
+  const isFocused = useIsFocused();
   const now = useNow();
   const params = useLocalSearchParams<{ voteId: string; roomId?: string }>();
   const voteId = toServerVoteId(params.voteId);
@@ -33,7 +34,8 @@ export default function VoteRoute() {
 
   // 삭제된 투표를 열었거나, 보는 사이 삭제됐으면 안내하고 돌아간다.
   // 내가 지운 직후에는 아래 handleDelete 가 이미 안내했으니 하지 않는다.
-  const shouldLeave = isGone && !removeVote.isSuccess;
+  // 위에 수정 화면이 떠 있으면 그 화면이 안내하므로, 이 화면으로 돌아왔을 때 한다.
+  const shouldLeave = isGone && isFocused && !removeVote.isSuccess;
   const hasLeft = useRef(false);
   useEffect(() => {
     if (shouldLeave && !hasLeft.current) {

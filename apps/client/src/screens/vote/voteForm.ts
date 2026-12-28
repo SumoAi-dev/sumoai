@@ -76,6 +76,72 @@ export function validateDraft(draft: Pick<VoteDraft, 'topic' | 'options'>): Vote
   };
 }
 
+export function toDraft(vote: VoteDetailResponse): VoteDraft {
+  return {
+    topic: vote.topic,
+    options: toFormOptions(vote),
+    isMultipleChoice: vote.isMultipleChoice,
+    deadline: new Date(vote.deadline),
+  };
+}
+
+// 수정하는 사이 투표가 다른 기기에서 바뀌었을 때, 새 투표에 내가 바꾼 것만 얹는다.
+// before: 지금 입력값이 출발한 투표 · latest: 새로 받은 투표
+// 내가 건드리지 않은 칸까지 옛 값으로 저장하면, 다른 기기에서 고친 내용이 되돌아간다.
+export function mergeLatestVote(
+  before: VoteDetailResponse,
+  latest: VoteDetailResponse,
+  input: VoteDraft,
+): VoteDraft {
+  const base = toDraft(before);
+  const next = toDraft(latest);
+  return {
+    topic: input.topic === base.topic ? next.topic : input.topic,
+    options: mergeOptions(base.options, next.options, input.options),
+    isMultipleChoice:
+      input.isMultipleChoice === base.isMultipleChoice
+        ? next.isMultipleChoice
+        : input.isMultipleChoice,
+    deadline: input.deadline.getTime() === base.deadline.getTime() ? next.deadline : input.deadline,
+  };
+}
+
+function mergeOptions(
+  base: readonly VoteFormOption[],
+  latest: readonly VoteFormOption[],
+  input: readonly VoteFormOption[],
+): VoteFormOption[] {
+  const findSaved = (options: readonly VoteFormOption[], savedId: string | null) =>
+    options.find((option) => option.savedId === savedId);
+  const isEdited = (option: VoteFormOption) =>
+    option.text !== findSaved(base, option.savedId)?.text;
+
+  const saved = latest.flatMap((option) => {
+    const mine = findSaved(input, option.savedId);
+    if (mine) {
+      return [isEdited(mine) ? { ...option, text: mine.text } : option];
+    }
+    // 내 입력에 없는 선택지: 처음부터 있었으면 내가 지운 것, 없었으면 다른 기기에서 더한 것
+    return findSaved(base, option.savedId) ? [] : [option];
+  });
+
+  // 다른 기기에서 지운 선택지는 같이 뺀다. 내가 글을 고치던 칸이면 새 선택지로 남긴다.
+  const added = input
+    .filter((option) =>
+      option.savedId === null ? true : !findSaved(latest, option.savedId) && isEdited(option),
+    )
+    .map((option) => ({ ...option, savedId: null }))
+    // 방금 저장된 내 새 선택지, 또는 다른 기기에서 똑같이 더한 선택지가 두 번 나오지 않게 한다
+    .filter(
+      (option) =>
+        !latest.some(
+          (other) => !findSaved(base, other.savedId) && other.text === option.text.trim(),
+        ),
+    );
+
+  return [...saved, ...added];
+}
+
 export type VoteEditMode = 'full' | 'limited';
 
 // 아무도 투표하지 않았으면 전부, 한 명이라도 투표했으면 선택지 추가 · 마감 연장만 (시안 4)

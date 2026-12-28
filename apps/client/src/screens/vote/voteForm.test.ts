@@ -5,6 +5,8 @@ import {
   buildUpdateBody,
   createEmptyOption,
   getEditMode,
+  mergeLatestVote,
+  toDraft as toSavedDraft,
   toFormOptions,
   validateDraft,
   type VoteDraft,
@@ -42,16 +44,11 @@ function createVote(changes: Partial<VoteDetailResponse> = {}): VoteDetailRespon
 }
 
 function toDraft(vote: VoteDetailResponse, changes: Partial<VoteDraft> = {}): VoteDraft {
-  return {
-    topic: vote.topic,
-    options: toFormOptions(vote),
-    isMultipleChoice: vote.isMultipleChoice,
-    deadline: new Date(vote.deadline),
-    ...changes,
-  };
+  return { ...toSavedDraft(vote), ...changes };
 }
 
 const newOption = (text: string) => ({ ...createEmptyOption(), text });
+const texts = (draft: VoteDraft) => draft.options.map((option) => option.text);
 
 describe('buildUpdateBody', () => {
   it('바꾼 게 없거나 빈 선택지 칸만 더했으면 null', () => {
@@ -76,6 +73,72 @@ describe('buildUpdateBody', () => {
       ],
       deadline: LATER.toISOString(),
     });
+  });
+});
+
+describe('mergeLatestVote: 수정하는 사이 다른 기기에서 투표를 고쳤을 때', () => {
+  const first = { id: '6', title: '2일차', description: '유니버설 다음 날', voteCount: 0 };
+  const second = { id: '7', title: '3일차', description: '', voteCount: 0 };
+  const added = { id: '8', title: '4일차', description: '', voteCount: 0 };
+  const before = createVote({ options: [first, second] });
+
+  it('내가 바꾼 게 없으면 새 투표 그대로이고, 저장할 것도 없다', () => {
+    const latest = createVote({
+      topic: '새 주제',
+      options: [first, { ...second, title: '셋째 날' }, added],
+      isMultipleChoice: true,
+      deadline: LATER.toISOString(),
+    });
+    const merged = mergeLatestVote(before, latest, toDraft(before));
+    expect(merged).toEqual(toDraft(latest));
+    expect(buildUpdateBody(latest, merged)).toBeNull();
+  });
+
+  it('내가 바꾼 칸만 보내고, 다른 기기에서 더한 선택지와 바꾼 주제는 지킨다', () => {
+    const latest = createVote({ topic: '새 주제', options: [first, second, added] });
+    const input = toDraft(before, {
+      options: [
+        ...toFormOptions(before).map((option) =>
+          option.savedId === '7' ? { ...option, text: '마지막 날' } : option,
+        ),
+        newOption('5일차'),
+      ],
+    });
+    expect(buildUpdateBody(latest, mergeLatestVote(before, latest, input))).toEqual({
+      options: [
+        { id: '6', title: '2일차', description: '유니버설 다음 날' },
+        { id: '7', title: '마지막 날', description: '' },
+        { id: '8', title: '4일차', description: '' },
+        { title: '5일차', description: '' },
+      ],
+    });
+  });
+
+  it('내가 지운 선택지는 되살리지 않고, 다른 기기에서 지운 선택지는 같이 뺀다', () => {
+    const start = createVote({ options: [first, second, added] });
+    const latest = createVote({ options: [first, added] });
+    const input = toDraft(start, { options: toFormOptions(start).slice(1) });
+    expect(texts(mergeLatestVote(start, latest, input))).toEqual(['4일차']);
+  });
+
+  it('다른 기기에서 지운 선택지라도 내가 고치던 칸이면 새 선택지로 남긴다', () => {
+    const start = createVote({ options: [first, second, added] });
+    const latest = createVote({ options: [first, second] });
+    const input = toDraft(start, {
+      options: toFormOptions(start).map((option) =>
+        option.savedId === '8' ? { ...option, text: '5일차' } : option,
+      ),
+    });
+    expect(buildUpdateBody(latest, mergeLatestVote(start, latest, input))?.options?.[2]).toEqual({
+      title: '5일차',
+      description: '',
+    });
+  });
+
+  it('내가 더한 선택지가 저장돼 돌아오면 두 번 나오지 않는다', () => {
+    const latest = createVote({ options: [first, second, added] });
+    const input = toDraft(before, { options: [...toFormOptions(before), newOption('4일차 ')] });
+    expect(texts(mergeLatestVote(before, latest, input))).toEqual(['2일차', '3일차', '4일차']);
   });
 });
 

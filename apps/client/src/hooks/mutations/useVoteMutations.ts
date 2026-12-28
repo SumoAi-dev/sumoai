@@ -9,8 +9,12 @@ import { useAuth } from '@/providers/AuthProvider';
 function useVoteCacheUpdate() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  return (vote: VoteDetailResponse) =>
-    queryClient.setQueryData(queryKeys.votes.detail(user?.id ?? '', vote.id), vote);
+  return async (vote: VoteDetailResponse) => {
+    const queryKey = queryKeys.votes.detail(user?.id ?? '', vote.id);
+    // 저장하기 전에 출발한 새로고침이 늦게 도착해 방금 저장한 값을 옛 값으로 덮지 않게 멈춘다
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, vote);
+  };
 }
 
 export function useCreateVoteMutation(roomId: string) {

@@ -21,7 +21,8 @@ import {
   createEmptyOption,
   getEditMode,
   NO_FORM_ERRORS,
-  toFormOptions,
+  mergeLatestVote,
+  toDraft,
   validateDraft,
   type VoteDraft,
   type VoteFormErrors,
@@ -62,12 +63,13 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [errors, setErrors] = useState(NO_FORM_ERRORS);
   // 사용자가 입력한 값. 화면에는 지금 모드에 맞게 거른 draft 를 보여 준다.
-  const [input, setInput] = useState<VoteDraft>(() => ({
-    topic: vote.topic,
-    options: toFormOptions(vote),
-    isMultipleChoice: vote.isMultipleChoice,
-    deadline: new Date(vote.deadline),
-  }));
+  const [input, setInput] = useState<VoteDraft>(() => toDraft(vote));
+  // input 이 출발한 투표. 새 투표가 오면 내가 바꾼 칸만 새 투표 위에 옮긴다.
+  const [baseVote, setBaseVote] = useState(vote);
+  if (baseVote !== vote) {
+    setBaseVote(vote);
+    setInput(mergeLatestVote(baseVote, vote, input));
+  }
 
   const mode = getEditMode(vote);
   const isLimited = mode === 'limited';
