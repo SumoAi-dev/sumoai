@@ -1,6 +1,6 @@
 import type { VoteDetailResponse } from '@sumo-ai/shared';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../test/create-test-app.util.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -634,6 +634,40 @@ describe('투표 마감 스케줄러 (closeExpiredVotes)', () => {
 
     expect([first, second]).toEqual([1, 0]);
     expect(closedMessages(context)).toHaveLength(1);
+  });
+
+  it('오래된 투표 50개가 계속 실패해도 그 뒤의 투표는 마감한다', async () => {
+    const context = await setup();
+    const { voteId } = await createVote(context);
+    expireVote(context, voteId, 1);
+    const [saved] = context.voteRepository.votes.values();
+    if (!saved) {
+      throw new Error('투표가 저장되지 않았다');
+    }
+    const brokenIds = new Set(Array.from({ length: 50 }, (_, index) => 1000 + index));
+    for (const id of brokenIds) {
+      context.voteRepository.votes.set(id, {
+        ...saved,
+        id,
+        deadlineAt: new Date(Date.now() - 2 * HOUR_MS),
+      });
+    }
+    const lockById = context.voteRepository.lockById.bind(context.voteRepository);
+    const lockSpy = vi.spyOn(context.voteRepository, 'lockById').mockImplementation(async (id) => {
+      if (brokenIds.has(id)) {
+        throw new Error('마감 실패');
+      }
+      return lockById(id);
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const closedCount = await context.voteService.closeExpiredVotes();
+    errorSpy.mockRestore();
+
+    expect(closedCount).toBe(1);
+    expect(context.voteRepository.votes.get(Number(voteId))?.status).toBe('closed');
+    // 실패한 투표를 같은 차례에 되풀이하지 않는다
+    expect(lockSpy).toHaveBeenCalledTimes(51);
   });
 
   it('마감된 뒤에는 상세가 closed 이고 투표하기는 409 VOTE_CLOSED', async () => {

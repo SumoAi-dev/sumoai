@@ -323,23 +323,41 @@ export class VoteService {
 
   // 마감 시각이 지난 투표를 마감하고, 채팅방에 결과 메시지를 올린다. 스케줄러가 1분마다 부른다.
   // 투표마다 한 트랜잭션에서 줄을 잠근 뒤 아직 open 인지 다시 보므로, 서버가 여러 대여도 한 번만 처리된다.
-  // 한 투표가 실패해도 나머지는 계속 처리한다. 마감한 개수를 돌려준다.
+  // CLOSE_BATCH_SIZE 개씩, 밀린 투표가 없을 때까지 이어서 처리한다. 마감한 개수를 돌려준다.
+  // 한 투표가 실패해도 나머지는 계속 처리한다. 실패한 투표는 이번 차례에서 빼고 다음 차례에 다시 해 본다.
   async closeExpiredVotes(now = new Date()): Promise<number> {
-    const voteIds = await this.voteRepository.findExpiredOpenVoteIds(now, CLOSE_BATCH_SIZE);
+    // 이번 차례에 해 봤지만 마감하지 못한 투표
+    const skippedIds = new Set<number>();
     let closedCount = 0;
-    for (const voteId of voteIds) {
-      try {
-        const hasClosed = await this.transactionRepository.run(({ voteRepository }) =>
-          this.closeVote(voteRepository, voteId, now),
-        );
-        if (hasClosed) {
+    while (true) {
+      // 마감하지 못한 투표는 오래된 순서의 앞자리에 계속 남는다. 그 수만큼 더 가져와야 뒤의 투표까지 닿는다.
+      const expiredIds = await this.voteRepository.findExpiredOpenVoteIds(
+        now,
+        CLOSE_BATCH_SIZE + skippedIds.size,
+      );
+      const voteIds = expiredIds.filter((voteId) => !skippedIds.has(voteId));
+      if (voteIds.length === 0) {
+        return closedCount;
+      }
+      for (const voteId of voteIds) {
+        if (await this.tryCloseVote(voteId, now)) {
           closedCount += 1;
+        } else {
+          skippedIds.add(voteId);
         }
-      } catch (error) {
-        console.error('[vote] 투표 마감 처리 실패', { voteId }, error);
       }
     }
-    return closedCount;
+  }
+
+  private async tryCloseVote(voteId: number, now: Date): Promise<boolean> {
+    try {
+      return await this.transactionRepository.run(({ voteRepository }) =>
+        this.closeVote(voteRepository, voteId, now),
+      );
+    } catch (error) {
+      console.error('[vote] 투표 마감 처리 실패', { voteId }, error);
+      return false;
+    }
   }
 
   private async closeVote(
