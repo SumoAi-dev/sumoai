@@ -49,6 +49,7 @@ type VoteTransactionRepositories = {
     | 'replaceUserResponses'
     | 'markClosed'
     | 'createClosedMessage'
+    | 'clearClosedMessage'
   >;
 };
 
@@ -315,6 +316,7 @@ export class VoteService {
   }
 
   // 32. 투표 삭제. 만든 사람만 할 수 있고, 마감된 투표도 지울 수 있다. 실제로는 deletedAt 만 찍는다.
+  // 마감된 투표면 채팅방에 올라간 결과도 지운다.
   async deleteVote(userId: string, voteId: string): Promise<void> {
     const viewerId = parseUserId(userId);
     const voteNumber = parseResourceId(voteId);
@@ -326,6 +328,7 @@ export class VoteService {
         throw notVoteCreator();
       }
       await voteRepository.softDelete(vote.id);
+      await voteRepository.clearClosedMessage(vote.roomId, vote.id);
     });
   }
 

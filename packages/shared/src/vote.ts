@@ -121,3 +121,9 @@ export type VoteClosedPayload = {
   // 가장 많이 받은 선택지. 동점이면 여러 개, 아무도 투표하지 않았으면 빈 목록
   winners: { optionId: number; title: string; voteCount: number }[];
 };
+
+// 마감된 투표를 삭제하면 'vote_closed' 메시지의 내용이 이것으로 바뀐다. 결과는 지우고 메시지 줄만 남긴다.
+export type VoteDeletedPayload = {
+  voteId: number;
+  isDeleted: true;
+};

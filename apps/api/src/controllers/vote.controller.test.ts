@@ -456,6 +456,25 @@ describe('DELETE /votes/:voteId 투표 삭제', () => {
     expect(detail.status).toBe(410);
     expect(detail.body.error.code).toBe('VOTE_DELETED');
   });
+
+  it('마감된 투표를 지우면 그 투표의 결과 메시지에서만 결과를 지운다', async () => {
+    const context = await setup();
+    const deleted = await createVote(context);
+    const kept = await createVote(context);
+    for (const { voteId, optionIds } of [deleted, kept]) {
+      await castBallot(context, context.jaeyoung.accessToken, voteId, [optionIds[0]]);
+      await closeVoteNow(context, context.jaeyoung.accessToken, voteId);
+    }
+
+    await request(context.app)
+      .delete(`/votes/${deleted.voteId}`)
+      .set('Authorization', bearer(context.jaeyoung.accessToken));
+
+    const [deletedMessage, keptMessage] = closedMessages(context);
+    // 메시지 줄은 남고 결과만 사라진다
+    expect(deletedMessage?.payload).toEqual({ voteId: Number(deleted.voteId), isDeleted: true });
+    expect(keptMessage?.payload).toMatchObject({ voteId: Number(kept.voteId), votedCount: 1 });
+  });
 });
 
 describe('회원 탈퇴와 투표', () => {

@@ -25,12 +25,13 @@ export default function VoteRoute() {
   const now = useNow();
   const params = useLocalSearchParams<{ voteId: string; roomId?: string }>();
   const voteId = toServerVoteId(params.voteId);
-  const chatRoomId = getRouteParam(params.roomId);
+  const { data: vote, error, isFetching, refetch } = useVoteQuery(voteId);
+  // 주소에 방 id 가 없으면(링크로 바로 연 경우) 투표가 속한 방으로 돌아간다
+  const chatRoomId = getRouteParam(params.roomId) ?? vote?.roomId;
   const chatHref = chatRoomId
     ? ({ pathname: '/rooms/[id]', params: { id: chatRoomId } } as const)
     : '/rooms';
 
-  const { data: vote, error, isFetching, refetch } = useVoteQuery(voteId);
   const castBallot = useCastBallotMutation(voteId);
   const removeVote = useDeleteVoteMutation(voteId);
   const closeVote = useCloseVoteMutation(voteId);

@@ -1,4 +1,4 @@
-import type { VoteClosedPayload, VoteCloseReason } from '@sumo-ai/shared';
+import type { VoteClosedPayload, VoteCloseReason, VoteDeletedPayload } from '@sumo-ai/shared';
 import type { DbQuery } from '#providers';
 
 // votes 테이블의 한 줄. 서비스는 이 모양만 안다. DB 칸 이름이 바뀌면 아래 to... 함수만 고친다.
@@ -95,6 +95,13 @@ function toOption(row: VoteOptionRecord): VoteOptionRecord {
 
 // 투표 · 선택지 · 표, 그리고 투표에 필요한 만큼의 방 · 투표 카드 메시지를 다룬다.
 // 방 멤버 확인 · 카드 메시지는 채팅방 저장소가 생기면 그쪽으로 옮길 수 있다.
+// messages.payload 는 어떤 모양이든 올 수 있는 JSON 이라 확인하고 꺼낸다
+function getPayloadVoteId(payload: unknown): unknown {
+  return typeof payload === 'object' && payload !== null && 'voteId' in payload
+    ? payload.voteId
+    : null;
+}
+
 export class VoteRepository {
   private readonly db: DbQuery;
 
@@ -175,6 +182,17 @@ export class VoteRepository {
       payload: input.payload,
     });
     return { id: row.id, createdAt: row.createdAt };
+  }
+
+  // 삭제한 투표의 결과 메시지에서 결과를 지운다. 방의 마지막 메시지 · 읽은 위치가 메시지 id 를 기억하므로 줄은 남긴다.
+  async clearClosedMessage(roomId: number, voteId: number): Promise<void> {
+    const messages = await this.db.orm.public.Message.where({ roomId, type: 'vote_closed' }).all();
+    const payload: VoteDeletedPayload = { voteId, isDeleted: true };
+    for (const message of messages) {
+      if (getPayloadVoteId(message.payload) === voteId) {
+        await this.db.orm.public.Message.where({ id: message.id }).update({ payload });
+      }
+    }
   }
 
   async updateCardMessageContent(messageId: number, topic: string): Promise<void> {

@@ -1,4 +1,4 @@
-import type { VoteClosedPayload, VoteCloseReason } from '@sumo-ai/shared';
+import type { VoteClosedPayload, VoteCloseReason, VoteDeletedPayload } from '@sumo-ai/shared';
 import type {
   CreateVoteInput,
   CreateVoteOptionInput,
@@ -32,7 +32,7 @@ type MemoryMessage = {
   senderId: number | null;
   type: string;
   content: string;
-  payload: VoteClosedPayload | null;
+  payload: VoteClosedPayload | VoteDeletedPayload | null;
   createdAt: Date;
 };
 
@@ -130,6 +130,18 @@ export class MemoryVoteRepository {
     };
     this.messages.set(message.id, message);
     return { id: message.id, createdAt: message.createdAt };
+  }
+
+  async clearClosedMessage(roomId: number, voteId: number): Promise<void> {
+    for (const message of this.messages.values()) {
+      if (
+        message.roomId === roomId &&
+        message.type === 'vote_closed' &&
+        message.payload?.voteId === voteId
+      ) {
+        message.payload = { voteId, isDeleted: true };
+      }
+    }
   }
 
   async updateCardMessageContent(messageId: number, topic: string): Promise<void> {
