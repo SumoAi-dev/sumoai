@@ -25,7 +25,7 @@ export type TransactionRunner<R> = {
 type Deps = { db: Db };
 
 // 여러 저장 작업을 하나의 트랜잭션으로 묶는다. work 가 끝나면 커밋하고, 에러를 던지면 모두 되돌린다.
-// 예: 탈퇴(개인정보 비우기 + 토큰 폐기), 리프레시(옛 토큰 폐기 + 새 토큰 저장)
+// 예: 탈퇴(방 나가기 + 개인정보 비우기 + 토큰 폐기), 리프레시(옛 토큰 폐기 + 새 토큰 저장)
 export class TransactionRepository {
   private readonly db: Db;
 

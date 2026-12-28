@@ -30,6 +30,7 @@ import {
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from './memory-auth-repositories.util.ts';
+import { createMemoryRoomRepositories } from './memory-room-repositories.util.ts';
 
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
 // isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
@@ -51,10 +52,13 @@ export function createTestApp({
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
+  const { roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
   const transactionRepository = new MemoryTransactionRepository({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    roomRepository,
+    roomMemberRepository,
   });
   const requireAuth = createRequireAuth({ tokenProvider });
 

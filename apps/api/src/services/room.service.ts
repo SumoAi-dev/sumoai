@@ -11,6 +11,12 @@ type RoomTransactionRepositories = {
   >;
 };
 
+// leaveLockedRoom 이 쓰는 저장소 메서드
+export type LeaveRoomRepositories = {
+  roomRepository: Pick<RoomRepository, 'transferOwner' | 'softDelete'>;
+  roomMemberRepository: Pick<RoomMemberRepository, 'leave' | 'findOldestActiveUserId'>;
+};
+
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
   roomMemberRepository: Pick<RoomMemberRepository, 'isActiveMember'>;
@@ -20,6 +26,22 @@ type Deps = {
 // 방이 없는 것과 멤버가 아닌 것을 구분해 주지 않는다. 구분하면 남의 방이 있는지 알아낼 수 있다.
 export function roomNotFound() {
   return new HttpError(404, 'ROOM_NOT_FOUND', '채팅방을 찾을 수 없습니다.');
+}
+
+// 방을 잠근 트랜잭션 안에서만 쓴다. 방 나가기와 회원 탈퇴가 같이 쓴다.
+// 방장이 나가면 가장 먼저 들어온 멤버가 방장이 되고, 마지막 사람이 나가면 방을 지운다.
+export async function leaveLockedRoom(
+  { roomRepository, roomMemberRepository }: LeaveRoomRepositories,
+  roomId: number,
+  userId: number,
+): Promise<void> {
+  await roomMemberRepository.leave(roomId, userId);
+  const nextOwnerId = await roomMemberRepository.findOldestActiveUserId(roomId);
+  if (nextOwnerId === null) {
+    await roomRepository.softDelete(roomId);
+  } else {
+    await roomRepository.transferOwner(roomId, userId, nextOwnerId);
+  }
 }
 
 export class RoomService {
@@ -53,7 +75,7 @@ export class RoomService {
     });
   }
 
-  // 방에서 나간다. 방장이 나가면 가장 먼저 들어온 멤버가 방장이 되고, 마지막 사람이 나가면 방을 지운다.
+  // 방에서 나간다. 방장 넘기기와 빈 방 지우기는 leaveLockedRoom 이 한다.
   // 메시지를 보낼 때처럼 방을 잠가서, 여러 명이 동시에 나가도 하나씩 처리한다.
   // 그래야 이미 나간 사람이 방장이 되는 일이 없다.
   async leave(userId: string, roomId: number): Promise<void> {
@@ -64,13 +86,7 @@ export class RoomService {
         throw roomNotFound();
       }
 
-      await roomMemberRepository.leave(roomId, id);
-      const nextOwnerId = await roomMemberRepository.findOldestActiveUserId(roomId);
-      if (nextOwnerId === null) {
-        await roomRepository.softDelete(roomId);
-      } else {
-        await roomRepository.transferOwner(roomId, id, nextOwnerId);
-      }
+      await leaveLockedRoom({ roomRepository, roomMemberRepository }, roomId, id);
     });
   }
 }
