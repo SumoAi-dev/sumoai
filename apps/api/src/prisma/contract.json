@@ -116,6 +116,31 @@
               }
             ]
           },
+          "ReportReason": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "abuse",
+                "value": "abuse"
+              },
+              {
+                "name": "spam",
+                "value": "spam"
+              },
+              {
+                "name": "harassment",
+                "value": "harassment"
+              },
+              {
+                "name": "sexual",
+                "value": "sexual"
+              },
+              {
+                "name": "other",
+                "value": "other"
+              }
+            ]
+          },
           "ReportStatus": {
             "codecId": "pg/text@1",
             "members": [
@@ -1008,6 +1033,26 @@
                   "kind": "scalar"
                 }
               },
+              "reason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "ReportReason",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "reportedUserId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int8number@1",
+                  "kind": "scalar"
+                }
+              },
               "reporterId": {
                 "nullable": false,
                 "type": {
@@ -1074,6 +1119,22 @@
               }
             },
             "relations": {
+              "reportedUser": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "reportedUserId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              },
               "reporter": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -1114,6 +1175,12 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "reason": {
+                  "column": "reason"
+                },
+                "reportedUserId": {
+                  "column": "reported_user_id"
                 },
                 "reporterId": {
                   "column": "reporter_id"
@@ -1709,6 +1776,16 @@
                   "kind": "scalar"
                 }
               },
+              "suspendedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -1857,6 +1934,21 @@
                   "namespace": "public"
                 }
               },
+              "reportedReports": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "reportedUserId"
+                  ]
+                },
+                "to": {
+                  "model": "Report",
+                  "namespace": "public"
+                }
+              },
               "reports": {
                 "cardinality": "1:N",
                 "on": {
@@ -1943,6 +2035,9 @@
                 },
                 "providerUserId": {
                   "column": "provider_user_id"
+                },
+                "suspendedAt": {
+                  "column": "suspended_at"
                 },
                 "updatedAt": {
                   "column": "updated_at"
@@ -3380,6 +3475,11 @@
             "reports": {
               "checks": [
                 {
+                  "expression": "\"reason\" IN ('abuse', 'spam', 'harassment', 'sexual', 'other')",
+                  "name": "reports_reason_check_c46ad6c2",
+                  "prefix": "reports_reason_check"
+                },
+                {
                   "expression": "\"status\" IN ('open', 'reviewed')",
                   "name": "reports_status_check_b1aee3fe",
                   "prefix": "reports_status_check"
@@ -3407,6 +3507,22 @@
                     "kind": "function"
                   },
                   "nullable": false
+                },
+                "reason": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "ReportReason",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "reported_user_id": {
+                  "codecId": "pg/int8number@1",
+                  "dataType": "pg/int8",
+                  "nullable": true
                 },
                 "reporter_id": {
                   "codecId": "pg/int8number@1",
@@ -3466,6 +3582,26 @@
               "foreignKeys": [
                 {
                   "index": {
+                    "name": "reports_reported_user_id_idx_df628ae6"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "reported_user_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "reports"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "users"
+                  }
+                },
+                {
+                  "index": {
                     "name": "reports_reporter_id_idx_3eeed9a0"
                   },
                   "onDelete": "restrict",
@@ -3506,6 +3642,14 @@
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "reported_user_id"
+                  ],
+                  "name": "reports_reported_user_id_idx_df628ae6",
+                  "prefix": "reports_reported_user_id_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "reporter_id"
@@ -4118,6 +4262,14 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "suspended_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "updated_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -4632,6 +4784,16 @@
                 "none"
               ]
             },
+            "ReportReason": {
+              "kind": "valueSet",
+              "values": [
+                "abuse",
+                "spam",
+                "harassment",
+                "sexual",
+                "other"
+              ]
+            },
             "ReportStatus": {
               "kind": "valueSet",
               "values": [
@@ -4683,7 +4845,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9077e77893674a4be5a6452561facd8b344d5da69367f26cc4998b7f43223984"
+    "storageHash": "fa7649fec7028092d8cc2cfea0f23c5ad02507a2862161f650ef10264718c29f"
   },
   "execution": {
     "executionHash": "0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c",

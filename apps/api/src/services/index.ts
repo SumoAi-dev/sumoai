@@ -4,3 +4,4 @@ export { AuthService } from './auth.service.ts';
 export { MessageService } from './message.service.ts';
 export { RoomService } from './room.service.ts';
 export { UserService } from './user.service.ts';
+export { ReportService } from './report.service.ts';

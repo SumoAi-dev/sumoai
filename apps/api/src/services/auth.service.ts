@@ -136,6 +136,9 @@ export class AuthService {
     if (!user || user.deletedAt !== null || !isDevUser(user)) {
       throw userNotFound();
     }
+    if (user.suspendedAt !== null) {
+      throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
     return this.issueLogin(user);
   }
 
@@ -155,7 +158,7 @@ export class AuthService {
         }
 
         const user = await userRepository.lockActive(record.userId);
-        if (!user) {
+        if (!user || user.suspendedAt !== null) {
           return { kind: 'rejected' };
         }
 
@@ -201,6 +204,9 @@ export class AuthService {
     if (!user || user.deletedAt !== null) {
       throw userNotFound();
     }
+    if (user.suspendedAt !== null) {
+      throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
     return { user: toAuthUser(user), hasAgreedTerms: await this.hasAgreedTerms(user.id) };
   }
 
@@ -234,9 +240,15 @@ export class AuthService {
     const tokens = await this.transactionRepository.run(
       async ({ userRepository, refreshTokenRepository }) => {
         const activeUser = await userRepository.lockActive(user.id);
+        if (activeUser?.suspendedAt !== null && activeUser?.suspendedAt !== undefined) {
+          return 'suspended';
+        }
         return activeUser ? this.createTokens(refreshTokenRepository, activeUser.id) : null;
       },
     );
+    if (tokens === 'suspended') {
+      throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
     if (!tokens) {
       throw userNotFound();
     }

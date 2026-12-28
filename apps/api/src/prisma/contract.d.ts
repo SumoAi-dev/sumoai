@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'9077e77893674a4be5a6452561facd8b344d5da69367f26cc4998b7f43223984'>;
+  StorageHashBase<'fa7649fec7028092d8cc2cfea0f23c5ad02507a2862161f650ef10264718c29f'>;
 export type ExecutionHash =
   ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
@@ -295,6 +295,10 @@ type FieldTypeOverrides = {
         };
       };
       readonly Report: {
+        readonly reason: {
+          readonly output: 'abuse' | 'spam' | 'harassment' | 'sexual' | 'other';
+          readonly input: 'abuse' | 'spam' | 'harassment' | 'sexual' | 'other';
+        };
         readonly status: {
           readonly output: 'open' | 'reviewed';
           readonly input: 'open' | 'reviewed';
@@ -357,6 +361,10 @@ type ColumnTypeOverrides = {
       };
     };
     readonly reports: {
+      readonly reason: {
+        readonly output: 'abuse' | 'spam' | 'harassment' | 'sexual' | 'other';
+        readonly input: 'abuse' | 'spam' | 'harassment' | 'sexual' | 'other';
+      };
       readonly status: {
         readonly output: 'open' | 'reviewed';
         readonly input: 'open' | 'reviewed';
@@ -474,6 +482,8 @@ export namespace Models {
   export type public_Report = {
     createdAt: FieldOutputTypes['public']['Report']['createdAt'];
     id: FieldOutputTypes['public']['Report']['id'];
+    reason: FieldOutputTypes['public']['Report']['reason'];
+    reportedUserId: FieldOutputTypes['public']['Report']['reportedUserId'];
     reporterId: FieldOutputTypes['public']['Report']['reporterId'];
     reviewedAt: FieldOutputTypes['public']['Report']['reviewedAt'];
     roomId: FieldOutputTypes['public']['Report']['roomId'];
@@ -481,9 +491,10 @@ export namespace Models {
     status: FieldOutputTypes['public']['Report']['status'];
     targetId: FieldOutputTypes['public']['Report']['targetId'];
     targetType: FieldOutputTypes['public']['Report']['targetType'];
+    reportedUser: public_User | null;
     reporter: public_User;
     room: public_Room | null;
-    readonly [RelationKeys]?: 'reporter' | 'room';
+    readonly [RelationKeys]?: 'reportedUser' | 'reporter' | 'room';
   };
   export type public_Room = {
     createdAt: FieldOutputTypes['public']['Room']['createdAt'];
@@ -549,6 +560,7 @@ export namespace Models {
     profileImageUrl: FieldOutputTypes['public']['User']['profileImageUrl'];
     provider: FieldOutputTypes['public']['User']['provider'];
     providerUserId: FieldOutputTypes['public']['User']['providerUserId'];
+    suspendedAt: FieldOutputTypes['public']['User']['suspendedAt'];
     updatedAt: FieldOutputTypes['public']['User']['updatedAt'];
     aiMessages: public_AiMessage[];
     aiUsageLogs: public_AiUsageLog[];
@@ -559,6 +571,7 @@ export namespace Models {
     notificationSetting: public_UserNotificationSetting | null;
     ownedRooms: public_Room[];
     refreshTokens: public_RefreshToken[];
+    reportedReports: public_Report[];
     reports: public_Report[];
     roomMembers: public_RoomMember[];
     voteResponses: public_VoteResponse[];
@@ -573,6 +586,7 @@ export namespace Models {
       | 'notificationSetting'
       | 'ownedRooms'
       | 'refreshTokens'
+      | 'reportedReports'
       | 'reports'
       | 'roomMembers'
       | 'voteResponses'
@@ -1296,6 +1310,18 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly reason: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly reported_user_id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8number@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly reporter_id: {
                   readonly dataType: 'pg/int8';
                   readonly codecId: 'pg/int8number@1';
@@ -1350,6 +1376,12 @@ type ContractBase = Omit<
               ];
               indexes: readonly [
                 {
+                  readonly name: 'reports_reported_user_id_idx_df628ae6';
+                  readonly prefix: 'reports_reported_user_id_idx';
+                  readonly columns: readonly ['reported_user_id'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'reports_reporter_id_idx_3eeed9a0';
                   readonly prefix: 'reports_reporter_id_idx';
                   readonly columns: readonly ['reporter_id'];
@@ -1369,6 +1401,18 @@ type ContractBase = Omit<
                 },
               ];
               foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'reports';
+                    readonly columns: readonly ['reported_user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                },
                 {
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
@@ -1866,6 +1910,13 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly suspended_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
                 readonly updated_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -2228,6 +2279,10 @@ type ContractBase = Omit<
             readonly DateStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly ['fixed', 'undecided', 'none'];
+            };
+            readonly ReportReason: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['abuse', 'spam', 'harassment', 'sexual', 'other'];
             };
             readonly ReportStatus: {
               readonly kind: 'valueSet';
@@ -2779,6 +2834,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
               };
+              readonly reason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly reportedUserId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
+              };
               readonly reporterId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
@@ -2813,6 +2876,15 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly reportedUser: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['reportedUserId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly reporter: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
                 readonly cardinality: 'N:1';
@@ -2838,6 +2910,8 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly id: { readonly column: 'id' };
+                readonly reason: { readonly column: 'reason' };
+                readonly reportedUserId: { readonly column: 'reported_user_id' };
                 readonly reporterId: { readonly column: 'reporter_id' };
                 readonly reviewedAt: { readonly column: 'reviewed_at' };
                 readonly roomId: { readonly column: 'room_id' };
@@ -3209,6 +3283,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly suspendedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -3316,6 +3398,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
+              readonly reportedReports: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Report';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['reportedUserId'];
+                };
+              };
               readonly reports: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -3370,6 +3463,7 @@ type ContractBase = Omit<
                 readonly profileImageUrl: { readonly column: 'profile_image_url' };
                 readonly provider: { readonly column: 'provider' };
                 readonly providerUserId: { readonly column: 'provider_user_id' };
+                readonly suspendedAt: { readonly column: 'suspended_at' };
                 readonly updatedAt: { readonly column: 'updated_at' };
               };
             };
@@ -3776,6 +3870,16 @@ type ContractBase = Omit<
               { readonly name: 'none'; readonly value: 'none' },
             ];
           };
+          readonly ReportReason: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'abuse'; readonly value: 'abuse' },
+              { readonly name: 'spam'; readonly value: 'spam' },
+              { readonly name: 'harassment'; readonly value: 'harassment' },
+              { readonly name: 'sexual'; readonly value: 'sexual' },
+              { readonly name: 'other'; readonly value: 'other' },
+            ];
+          };
           readonly ReportStatus: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -3835,6 +3939,13 @@ type ContractBase = Omit<
             { readonly name: 'fixed'; readonly value: 'fixed' },
             { readonly name: 'undecided'; readonly value: 'undecided' },
             { readonly name: 'none'; readonly value: 'none' },
+          ];
+          readonly ReportReason: readonly [
+            { readonly name: 'abuse'; readonly value: 'abuse' },
+            { readonly name: 'spam'; readonly value: 'spam' },
+            { readonly name: 'harassment'; readonly value: 'harassment' },
+            { readonly name: 'sexual'; readonly value: 'sexual' },
+            { readonly name: 'other'; readonly value: 'other' },
           ];
           readonly ReportStatus: readonly [
             { readonly name: 'open'; readonly value: 'open' },

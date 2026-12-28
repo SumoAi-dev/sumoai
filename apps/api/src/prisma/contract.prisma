@@ -64,6 +64,15 @@ enum ReportStatus {
   reviewed = "reviewed"
 }
 
+enum ReportReason {
+  @@type("pg/text@1")
+  abuse = "abuse"
+  spam = "spam"
+  harassment = "harassment"
+  sexual = "sexual"
+  other = "other"
+}
+
 // 가입한 사람. 탈퇴하면 줄은 남기고 providerUserId · nickname · profileImageUrl · email 을 비운다.
 model User {
   id                  BigInt(as: number)       @id @default(autoincrement())
@@ -75,6 +84,8 @@ model User {
   createdAt           temporal.CreatedAt       @map("created_at")
   updatedAt           temporal.UpdatedAt       @map("updated_at")
   deletedAt           DateTime?                @map("deleted_at")
+  // 관리자가 신고를 보고 일시 정지하면 시각이 찍힌다. 로그인 · 토큰 갱신이 막힌다.
+  suspendedAt         DateTime?                @map("suspended_at")
 
   refreshTokens       RefreshToken[]
   consents            UserConsent[]
@@ -88,7 +99,8 @@ model User {
   votes               Vote[]
   voteResponses       VoteResponse[]
   confirmations       Confirmation[]
-  reports             Report[]
+  reports             Report[]                 @relation("ReportReporter")
+  reportedReports     Report[]                 @relation("ReportedUser")
 
   @@unique([provider, providerUserId])
   @@map("users")
@@ -371,16 +383,22 @@ model Report {
   targetType ReportTargetType     @map("target_type")
   targetId   BigInt(as: number)   @map("target_id")
   snapshot   Json(storage: jsonb) // 신고한 내용과 앞뒤 대화
+  // 시드로 넣은 옛 신고는 비어 있을 수 있다. 앱에서 새로 넣는 신고는 반드시 고른다.
+  reason     ReportReason?
+  // 처분할 사람. AI 답변 신고처럼 사람이 없으면 비운다.
+  reportedUserId BigInt(as: number)? @map("reported_user_id")
   status     ReportStatus         @default(open)
   createdAt  temporal.CreatedAt   @map("created_at")
   reviewedAt DateTime?            @map("reviewed_at")
 
-  reporter   User                 @relation(fields: [reporterId], references: [id], onDelete: Restrict)
+  reporter   User                 @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  reportedUser User?              @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
   room       Room?                @relation(fields: [roomId], references: [id], onDelete: SetNull)
 
   // 한 사람이 같은 대상을 한 번만 신고한다
   @@unique([reporterId, targetType, targetId])
   @@index([roomId])
+  @@index([reportedUserId])
   @@index([status, createdAt])
   @@map("reports")
 }

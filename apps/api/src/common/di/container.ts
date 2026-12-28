@@ -19,6 +19,7 @@ import {
   MessageSocketController,
   RoomController,
   RoomSocketController,
+  ReportController,
   UserController,
 } from '#controllers';
 import { createRequireAuth, createSocketAuth } from '#middlewares';
@@ -35,9 +36,17 @@ import {
   RoomMemberRepository,
   TransactionRepository,
   UserConsentRepository,
+  ReportRepository,
   UserRepository,
 } from '#repositories';
-import { AiService, AuthService, MessageService, RoomService, UserService } from '#services';
+import {
+  AiService,
+  AuthService,
+  MessageService,
+  ReportService,
+  RoomService,
+  UserService,
+} from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { AnthropicClient, Db } from '#providers';
@@ -55,6 +64,7 @@ export interface Cradle {
 
   // repositories
   userRepository: UserRepository;
+  reportRepository: ReportRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
   roomMemberRepository: RoomMemberRepository;
@@ -67,6 +77,7 @@ export interface Cradle {
   userService: UserService;
   roomService: RoomService;
   messageService: MessageService;
+  reportService: ReportService;
 
   // middlewares
   requireAuth: RequestHandler;
@@ -77,6 +88,7 @@ export interface Cradle {
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
+  reportController: ReportController;
   devAuthController: DevAuthController;
   roomController: RoomController;
   messageController: MessageController;
@@ -119,6 +131,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    reportRepository: asClass(ReportRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     refreshTokenRepository: asClass(RefreshTokenRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -151,6 +167,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    reportService: asClass(ReportService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     roomService: asClass(RoomService, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -180,6 +200,10 @@ export const createContainer = () => {
     }),
 
     userController: asClass(UserController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    reportController: asClass(ReportController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

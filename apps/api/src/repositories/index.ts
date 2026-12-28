@@ -19,3 +19,8 @@ export {
 } from './transaction.repository.ts';
 export { UserConsentRepository, type AgreedConsent } from './user-consent.repository.ts';
 export { UserRepository, type CreateUserInput, type User } from './user.repository.ts';
+export {
+  ReportRepository,
+  type CreateReportInput,
+  type ReportRecord,
+} from './report.repository.ts';

@@ -7,6 +7,7 @@ import {
   DevAuthController,
   HealthController,
   MessageController,
+  ReportController,
   RoomController,
   UserController,
 } from '#controllers';
@@ -22,6 +23,7 @@ import {
   AuthService,
   UserService,
   type MessageService,
+  type ReportService,
   type RoomService,
 } from '#services';
 import {
@@ -60,7 +62,7 @@ export function createTestApp({
     roomRepository,
     roomMemberRepository,
   });
-  const requireAuth = createRequireAuth({ tokenProvider });
+  const requireAuth = createRequireAuth({ tokenProvider, userRepository });
 
   const authService = new AuthService({
     googleAuthProvider: new GoogleAuthProvider({ env }),
@@ -83,6 +85,12 @@ export function createTestApp({
     }),
     authController: new AuthController({ authService, requireAuth }),
     userController: new UserController({ userService, socketProvider, requireAuth }),
+    // 로그인 테스트는 신고 API 를 부르지 않는다. 저장소는 DB 가 필요해서 빈 값으로 둔다.
+    reportController: new ReportController({
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment
+      reportService: {} as ReportService,
+      requireAuth,
+    }),
     roomController: new RoomController({
       roomService: { leave: leaveRoom },
       socketProvider,

@@ -12,6 +12,8 @@ export type User = {
   profileImageUrl: string | null;
   // 탈퇴하면 시각이 찍힌다
   deletedAt: Date | null;
+  // 관리자가 일시 정지하면 시각이 찍힌다
+  suspendedAt: Date | null;
 };
 
 export type CreateUserInput = Pick<
@@ -30,6 +32,7 @@ function toUser(row: User): User {
     email: row.email,
     profileImageUrl: row.profileImageUrl,
     deletedAt: row.deletedAt,
+    suspendedAt: row.suspendedAt,
   };
 }
 
@@ -67,6 +70,16 @@ export class UserRepository {
     return rows.map(toUser);
   }
 
+  // 닉네임이 같은 탈퇴하지 않은 사용자. 앱 채팅의 보낸 사람 이름으로 피신고자를 찾을 때 쓴다.
+  // ponytail: 닉네임은 유일하지 않다. 같은 이름이 여럿이면 먼저 만들어진 사람을 고른다.
+  async findActiveByNickname(nickname: string): Promise<User | null> {
+    const row = await this.db.orm.public.User.where({ nickname })
+      .where((user) => user.deletedAt.isNull())
+      .orderBy((user) => user.id.asc())
+      .first();
+    return row ? toUser(row) : null;
+  }
+
   // 탈퇴하지 않은 사용자만 찾는다
   async findByProvider(provider: string, providerUserId: string): Promise<User | null> {
     const row = await this.db.orm.public.User.where({ provider, providerUserId })
@@ -99,5 +112,13 @@ export class UserRepository {
       profileImageUrl: null,
       deletedAt: now,
     });
+  }
+
+  // 일시 정지. 이미 탈퇴한 사람은 바꾸지 않는다.
+  async suspend(id: number, now = new Date()): Promise<User | null> {
+    const row = await this.db.orm.public.User.where({ id })
+      .where((user) => user.deletedAt.isNull())
+      .update({ suspendedAt: now });
+    return row ? toUser(row) : null;
   }
 }

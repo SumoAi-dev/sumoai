@@ -31,7 +31,7 @@ export class MemoryUserRepository {
   }
 
   async create(input: CreateUserInput): Promise<User> {
-    const user: User = { id: this.nextId, ...input, deletedAt: null };
+    const user: User = { id: this.nextId, ...input, deletedAt: null, suspendedAt: null };
     this.nextId += 1;
     this.users.set(user.id, user);
     return user;
