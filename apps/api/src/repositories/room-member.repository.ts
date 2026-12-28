@@ -1,3 +1,4 @@
+import { or } from '@prisma/orm-postgres/orm-client';
 import type { DbQuery } from '#providers';
 
 // 사용자가 들어가 있는 방과, 그 방에서 어디까지 읽었는지
@@ -62,5 +63,16 @@ export class RoomMemberRepository {
       createdAt: room.createdAt,
       lastReadMessageId,
     }));
+  }
+
+  // messageId 까지 읽었다고 저장한다. 이미 더 뒤까지 읽었으면 그대로 둔다.
+  // 여러 기기에서 보낸 요청이 순서가 바뀌어 도착해도 읽은 곳이 뒤로 가지 않는다.
+  async markRead(roomId: number, userId: number, messageId: number): Promise<void> {
+    await this.db.orm.public.RoomMember.where({ roomId, userId })
+      .where((member) => member.leftAt.isNull())
+      .where((member) =>
+        or(member.lastReadMessageId.isNull(), member.lastReadMessageId.lt(messageId)),
+      )
+      .updateAll({ lastReadMessageId: messageId });
   }
 }

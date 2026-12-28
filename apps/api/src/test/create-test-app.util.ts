@@ -37,7 +37,7 @@ import {
 // 메시지 · 채팅방 API 는 가짜 함수를 넘겨서 확인한다. 서비스의 흐름은 각 service.test.ts 에서 본다.
 type Options = {
   isDevLoginEnabled?: boolean;
-  roomService?: Partial<Pick<RoomService, 'list' | 'get' | 'leave'>>;
+  roomService?: Partial<Pick<RoomService, 'list' | 'get' | 'markRead' | 'leave'>>;
   listMessages?: MessageService['list'];
 };
 
@@ -83,6 +83,7 @@ export function createTestApp({
       roomService: {
         list: async () => ({ rooms: [] }),
         get: async () => ({ id: '1', title: '', createdAt: '', members: [] }),
+        markRead: async () => {},
         leave: async () => {},
         ...roomService,
       },

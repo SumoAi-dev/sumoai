@@ -21,7 +21,10 @@ type RoomTransactionRepositories = {
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
   roomRepository: Pick<RoomRepository, 'findWithMembers'>;
-  roomMemberRepository: Pick<RoomMemberRepository, 'isActiveMember' | 'findJoinedRooms'>;
+  roomMemberRepository: Pick<
+    RoomMemberRepository,
+    'isActiveMember' | 'findJoinedRooms' | 'markRead'
+  >;
   messageRepository: Pick<MessageRepository, 'findByIds' | 'countUnread'>;
   transactionRepository: TransactionRunner<RoomTransactionRepositories>;
 };
@@ -107,6 +110,17 @@ export class RoomService {
         photoUrl: member.profileImageUrl,
       })),
     };
+  }
+
+  // messageId 까지 읽었다고 저장한다. 다른 방의 메시지 id 는 받지 않는다.
+  // 받아 주면 그 뒤에 올 메시지까지 읽은 것이 되어 안 읽은 개수가 틀어진다.
+  async markRead(userId: string, roomId: number, messageId: number): Promise<void> {
+    await this.assertMember(userId, roomId);
+    const [message] = await this.messageRepository.findByIds([messageId]);
+    if (message?.roomId !== roomId) {
+      throw new HttpError(404, 'MESSAGE_NOT_FOUND', '메시지를 찾을 수 없습니다.');
+    }
+    await this.roomMemberRepository.markRead(roomId, parseUserId(userId), messageId);
   }
 
   // 방에서 나간다. 방장이 나가면 가장 먼저 들어온 멤버가 방장이 되고, 마지막 사람이 나가면 방을 지운다.
