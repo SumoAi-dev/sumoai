@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoomService } from './room.service.ts';
 
 const ROOM_ID = 1;
@@ -25,9 +25,17 @@ function setup(userIds: number[]) {
       room.isDeleted = true;
     },
   };
+  // 방 잠금처럼, 앞선 트랜잭션이 끝난 뒤 다음 것을 실행한다.
+  let last: Promise<unknown> = Promise.resolve();
   const roomService = new RoomService({
     roomMemberRepository,
-    transactionRepository: { run: (work) => work({ roomRepository, roomMemberRepository }) },
+    transactionRepository: {
+      run: (work) => {
+        const result = last.then(() => work({ roomRepository, roomMemberRepository }));
+        last = result.catch(() => {});
+        return result;
+      },
+    },
   });
   return { roomService, room };
 }
@@ -67,5 +75,42 @@ describe('RoomService 방 나가기', () => {
       code: 'ROOM_NOT_FOUND',
     });
     expect(room.members).toEqual([7, 8]);
+  });
+});
+
+describe('RoomService 입장', () => {
+  it('입장하는 도중에 나가면 입장이 끝난 뒤 나간다', async () => {
+    const { roomService, room } = setup([7, 8]);
+    const membersOnEnter: number[][] = [];
+
+    const entering = roomService.enter('8', ROOM_ID, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      membersOnEnter.push(room.members);
+    });
+    await Promise.all([entering, roomService.leave('8', ROOM_ID)]);
+
+    expect(membersOnEnter).toEqual([[7, 8]]);
+    expect(room.members).toEqual([7]);
+  });
+
+  it('먼저 나갔으면 onEnter 를 실행하지 않는다', async () => {
+    const { roomService } = setup([7, 8]);
+    const onEnter = vi.fn(async () => {});
+
+    const leaving = roomService.leave('8', ROOM_ID);
+    await expect(roomService.enter('8', ROOM_ID, onEnter)).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
+    await leaving;
+
+    expect(onEnter).not.toHaveBeenCalled();
+  });
+
+  it('방이 없으면 ROOM_NOT_FOUND', async () => {
+    const { roomService } = setup([7]);
+
+    await expect(roomService.enter('7', 2, async () => {})).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
   });
 });

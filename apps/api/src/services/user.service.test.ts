@@ -36,6 +36,22 @@ async function expectHttpError(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
 }
 
+describe('UserService 탈퇴 여부', () => {
+  it('탈퇴하기 전에는 true, 탈퇴한 뒤에는 false', async () => {
+    const { userService, userId } = await setup();
+
+    expect(await userService.isActive(userId)).toBe(true);
+    await userService.withdraw(userId);
+    expect(await userService.isActive(userId)).toBe(false);
+  });
+
+  it('없는 사용자면 false', async () => {
+    const { userService } = await setup();
+
+    expect(await userService.isActive('999')).toBe(false);
+  });
+});
+
 describe('UserService 약관 동의', () => {
   it('필수 약관의 현재 버전에 모두 동의하면 hasAgreedTerms 가 true', async () => {
     const { userService, userId } = await setup();

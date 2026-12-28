@@ -24,7 +24,7 @@ type UserTransactionRepositories = {
 
 // 테스트에서 메모리 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  userRepository: Pick<UserRepository, 'updateNickname'>;
+  userRepository: Pick<UserRepository, 'findById' | 'updateNickname'>;
   transactionRepository: TransactionRunner<UserTransactionRepositories>;
 };
 
@@ -90,6 +90,12 @@ export class UserService {
       throw userNotFound();
     }
     return { user: toAuthUser(updated) };
+  }
+
+  // 탈퇴하지 않은 사용자인지. 탈퇴해도 이미 받은 액세스 토큰은 만료될 때까지 통과하므로, 소켓을 연결할 때 확인한다.
+  async isActive(userId: string): Promise<boolean> {
+    const user = await this.userRepository.findById(parseUserId(userId));
+    return user !== null && user.deletedAt === null;
   }
 
   // 회원 탈퇴: 개인정보를 비우고, 모든 기기의 리프레시 토큰을 폐기한다.

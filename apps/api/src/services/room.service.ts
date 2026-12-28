@@ -39,6 +39,20 @@ export class RoomService {
     }
   }
 
+  // 멤버인지 확인하고, 방을 잠근 채로 onEnter(실시간 메시지를 받기 시작하는 일)를 실행한다.
+  // 나가기도 같은 방을 잠그므로 확인과 onEnter 사이에 끼어들 수 없다.
+  // 먼저 나갔으면 여기서 거부되고, 나중에 나가면 onEnter 가 끝난 뒤라 room.controller.ts 가 소켓을 뺀다.
+  async enter(userId: string, roomId: number, onEnter: () => Promise<void>): Promise<void> {
+    const id = parseUserId(userId);
+    await this.transactionRepository.run(async ({ roomRepository, roomMemberRepository }) => {
+      const isLocked = await roomRepository.lockActive(roomId);
+      if (!isLocked || !(await roomMemberRepository.isActiveMember(roomId, id))) {
+        throw roomNotFound();
+      }
+      await onEnter();
+    });
+  }
+
   // 방에서 나간다. 방장이 나가면 가장 먼저 들어온 멤버가 방장이 되고, 마지막 사람이 나가면 방을 지운다.
   // 메시지를 보낼 때처럼 방을 잠가서, 여러 명이 동시에 나가도 하나씩 처리한다.
   // 그래야 이미 나간 사람이 방장이 되는 일이 없다.
