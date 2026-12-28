@@ -12,10 +12,6 @@ import {
   VoteController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
-<<<<<<< HEAD
-import { GoogleAuthProvider, TokenProvider, type AnthropicClient } from '#providers';
-import { AiService, AuthService, UserService, VoteService } from '#services';
-=======
 import {
   GoogleAuthProvider,
   SocketProvider,
@@ -26,21 +22,18 @@ import {
   AiService,
   AuthService,
   UserService,
+  VoteService,
   type MessageService,
   type RoomService,
 } from '#services';
->>>>>>> origin/develop
 import {
   MemoryRefreshTokenRepository,
   MemoryTransactionRepository,
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from './memory-auth-repositories.util.ts';
-<<<<<<< HEAD
-import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
-=======
 import { createMemoryRoomRepositories } from './memory-room-repositories.util.ts';
->>>>>>> origin/develop
+import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
 
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
 // isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
@@ -62,21 +55,15 @@ export function createTestApp({
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
-<<<<<<< HEAD
   const voteRepository = new MemoryVoteRepository(userRepository);
-=======
   const { roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
->>>>>>> origin/develop
   const transactionRepository = new MemoryTransactionRepository({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
-<<<<<<< HEAD
     voteRepository,
-=======
     roomRepository,
     roomMemberRepository,
->>>>>>> origin/develop
   });
   const requireAuth = createRequireAuth({ tokenProvider });
 
@@ -132,11 +119,8 @@ export function createTestApp({
     app: createApp({ env, controller }),
     createLoggedInUser,
     userRepository,
-<<<<<<< HEAD
     voteRepository,
     voteService,
-=======
     socketProvider,
->>>>>>> origin/develop
   };
 }

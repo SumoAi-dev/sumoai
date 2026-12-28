@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import {
@@ -8,6 +8,7 @@ import {
   MemoryUserRepository,
 } from '../test/memory-auth-repositories.util.ts';
 import { createMemoryRoomRepositories } from '../test/memory-room-repositories.util.ts';
+import { MemoryVoteRepository } from '../test/memory-vote-repository.util.ts';
 import { UserService } from './user.service.ts';
 
 async function setup() {
@@ -15,12 +16,14 @@ async function setup() {
   const userConsentRepository = new MemoryUserConsentRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const { rooms, roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
+  const voteRepository = new MemoryVoteRepository(userRepository);
   const userService = new UserService({
     userRepository,
     transactionRepository: new MemoryTransactionRepository({
       userRepository,
       refreshTokenRepository,
       userConsentRepository,
+      voteRepository,
       roomRepository,
       roomMemberRepository,
     }),
@@ -36,6 +39,8 @@ async function setup() {
     userService,
     userRepository,
     refreshTokenRepository,
+    voteRepository,
+    roomRepository,
     rooms,
     userId: user.id.toString(),
   };
@@ -142,6 +147,18 @@ describe('UserService 회원 탈퇴', () => {
       3: { ownerId: id, memberIds: [], isDeleted: true },
       4: { ownerId: 8, memberIds: [8, 9], isDeleted: false },
     });
+  });
+
+  it('투표 마감과 같은 순서로 잠그도록, 방을 잠그기 전에 투표의 표를 먼저 지운다', async () => {
+    const { userService, voteRepository, roomRepository, rooms, userId } = await setup();
+    const id = Number(userId);
+    rooms.set(1, { ownerId: id, memberIds: [id, 8], isDeleted: false });
+    const deleteVotes = vi.spyOn(voteRepository, 'deleteOpenResponsesByUser');
+    const lockRoom = vi.spyOn(roomRepository, 'lockActive');
+
+    await userService.withdraw(userId);
+
+    expect(deleteVotes).toHaveBeenCalledBefore(lockRoom);
   });
 
   it('탈퇴한 뒤 같은 구글 계정으로 찾으면 없다 (다시 가입할 수 있다)', async () => {

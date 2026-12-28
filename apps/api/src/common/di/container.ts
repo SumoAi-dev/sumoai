@@ -39,11 +39,14 @@ import {
   UserRepository,
   VoteRepository,
 } from '#repositories';
-<<<<<<< HEAD
-import { AiService, AuthService, UserService, VoteService } from '#services';
-=======
-import { AiService, AuthService, MessageService, RoomService, UserService } from '#services';
->>>>>>> origin/develop
+import {
+  AiService,
+  AuthService,
+  MessageService,
+  RoomService,
+  UserService,
+  VoteService,
+} from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { AnthropicClient, Db } from '#providers';
@@ -63,24 +66,18 @@ export interface Cradle {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
-<<<<<<< HEAD
   voteRepository: VoteRepository;
-=======
   roomMemberRepository: RoomMemberRepository;
   messageRepository: MessageRepository;
->>>>>>> origin/develop
   transactionRepository: TransactionRepository;
 
   // services
   aiService: AiService;
   authService: AuthService;
   userService: UserService;
-<<<<<<< HEAD
   voteService: VoteService;
-=======
   roomService: RoomService;
   messageService: MessageService;
->>>>>>> origin/develop
 
   // middlewares
   requireAuth: RequestHandler;
@@ -92,14 +89,11 @@ export interface Cradle {
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
-<<<<<<< HEAD
   voteController: VoteController;
-=======
   roomController: RoomController;
   messageController: MessageController;
   roomSocketController: RoomSocketController;
   messageSocketController: MessageSocketController;
->>>>>>> origin/develop
   controller: Controller;
 }
 
@@ -145,11 +139,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
-<<<<<<< HEAD
     voteRepository: asClass(VoteRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
-=======
+
     roomMemberRepository: asClass(RoomMemberRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -158,7 +151,6 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
->>>>>>> origin/develop
     transactionRepository: asClass(TransactionRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -175,11 +167,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
-<<<<<<< HEAD
     voteService: asClass(VoteService, {
       lifetime: Lifetime.SINGLETON,
     }),
-=======
+
     roomService: asClass(RoomService, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -188,7 +179,6 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
->>>>>>> origin/develop
     requireAuth: asFunction(createRequireAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -217,11 +207,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
-<<<<<<< HEAD
     voteController: asClass(VoteController, {
       lifetime: Lifetime.SINGLETON,
     }),
-=======
+
     roomController: asClass(RoomController, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -238,7 +227,6 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
->>>>>>> origin/develop
     controller: asClass(Controller, {
       lifetime: Lifetime.SINGLETON,
     }),

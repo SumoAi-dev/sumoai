@@ -44,12 +44,9 @@ export class Controller {
       this.router.use('/auth', devAuthController.router);
     }
     this.router.use('/users', userController.router);
-<<<<<<< HEAD
     // /rooms/:roomId/votes 와 /votes/:voteId 를 모두 가져서 맨 앞(/)에 붙인다.
     this.router.use(voteController.router);
-=======
     this.router.use('/rooms', roomController.router);
     this.router.use('/rooms', messageController.router);
->>>>>>> origin/develop
   }
 }
