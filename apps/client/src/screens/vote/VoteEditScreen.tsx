@@ -20,6 +20,7 @@ import {
   buildUpdateBody,
   createEmptyOption,
   getEditMode,
+  getTooManyOptionsError,
   NO_FORM_ERRORS,
   mergeLatestVote,
   toDraft,
@@ -74,6 +75,7 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
   const mode = getEditMode(vote);
   const isLimited = mode === 'limited';
   const draft = applyEditMode(vote, input, mode);
+  const tooManyOptionsError = getTooManyOptionsError(draft.options);
   const hasChanges = buildUpdateBody(vote, draft) !== null;
   const savedDeadline = new Date(vote.deadline);
   const selectedExtensionKey =
@@ -181,7 +183,7 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
             />
           );
         })}
-        <FieldErrorText message={errors.options} />
+        <FieldErrorText message={tooManyOptionsError ?? errors.options} />
         <AddOptionButton
           isMaxReached={draft.options.length >= VOTE_RULES.maxOptionCount}
           maxOptionCount={VOTE_RULES.maxOptionCount}
@@ -230,7 +232,7 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
         <Button
           label="수정 완료"
           onPress={() => void handleSubmitPress()}
-          isDisabled={!hasChanges || isSubmitting}
+          isDisabled={!hasChanges || isSubmitting || tooManyOptionsError !== null}
         />
       </View>
     </SafeAreaView>

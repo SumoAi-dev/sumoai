@@ -76,6 +76,15 @@ export function validateDraft(draft: Pick<VoteDraft, 'topic' | 'options'>): Vote
   };
 }
 
+// 최대 개수를 넘었으면 몇 개를 지워야 하는지 알려 준다. 빈 칸은 저장하지 않으므로 세지 않는다.
+// 추가 버튼은 5개에서 막히지만, 수정하는 사이 투표가 바뀌면 합친 결과가 넘칠 수 있다.
+export function getTooManyOptionsError(options: readonly VoteFormOption[]): string | null {
+  const extraCount = options.filter(isFilled).length - VOTE_RULES.maxOptionCount;
+  return extraCount > 0
+    ? `선택지는 ${VOTE_RULES.maxOptionCount}개까지예요. ${extraCount}개를 지워 주세요.`
+    : null;
+}
+
 export function toDraft(vote: VoteDetailResponse): VoteDraft {
   return {
     topic: vote.topic,
@@ -150,7 +159,7 @@ export function getEditMode(vote: Pick<VoteDetailResponse, 'votedCount'>): VoteE
 }
 
 // 화면에 보여 주고 저장할 값. limited 면 잠긴 칸은 서버 값으로 되돌리고,
-// 새로 더한 선택지와 늘린 마감만 남긴다. 수정하는 사이 누가 투표해 full → limited 로 바뀌어도
+// 새로 더한 선택지와 늘린 마감만 남긴다. 최대 개수를 넘어도 자르지 않고 사용자가 고르게 한다 (getTooManyOptionsError). 수정하는 사이 누가 투표해 full → limited 로 바뀌어도
 // 이 계산만 다시 하면 되므로 입력하던 값을 잃지 않는다.
 export function applyEditMode(
   vote: VoteDetailResponse,
@@ -163,10 +172,7 @@ export function applyEditMode(
   const savedDeadline = new Date(vote.deadline);
   return {
     topic: vote.topic,
-    options: [
-      ...toFormOptions(vote),
-      ...draft.options.filter((option) => option.savedId === null),
-    ].slice(0, Math.max(VOTE_RULES.maxOptionCount, vote.options.length)),
+    options: [...toFormOptions(vote), ...draft.options.filter((option) => option.savedId === null)],
     isMultipleChoice: vote.isMultipleChoice,
     deadline: draft.deadline.getTime() > savedDeadline.getTime() ? draft.deadline : savedDeadline,
   };
