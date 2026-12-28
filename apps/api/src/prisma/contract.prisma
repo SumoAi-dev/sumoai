@@ -43,6 +43,13 @@ enum VoteStatus {
   closed = "closed"
 }
 
+enum VoteCloseReason {
+  @@type("pg/text@1")
+  deadline = "deadline"
+  owner = "owner"
+  allVoted = "all_voted"
+}
+
 // 2차에 있을 캘린더 및 개인 일정을 위해 존재
 enum DateStatus {
   @@type("pg/text@1")
@@ -294,6 +301,7 @@ model Vote {
   deadlineAt    DateTime           @map("deadline_at")
   status        VoteStatus         @default(open)
   closedAt      DateTime?          @map("closed_at")
+  closeReason   VoteCloseReason?   @map("close_reason") // 마감 이유: 시간이 지남 · 만든 사람이 마감 · 모두 투표. 진행 중이면 비운다
   createdAt     temporal.CreatedAt @map("created_at")
   deletedAt     DateTime?          @map("deleted_at")
 

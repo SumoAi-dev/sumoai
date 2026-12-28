@@ -1,3 +1,4 @@
+import type { VoteClosedPayload, VoteCloseReason } from '@sumo-ai/shared';
 import type { DbQuery } from '#providers';
 
 // votes 테이블의 한 줄. 서비스는 이 모양만 안다. DB 칸 이름이 바뀌면 아래 to... 함수만 고친다.
@@ -15,6 +16,7 @@ export type VoteRecord = {
   deadlineAt: Date;
   status: 'open' | 'closed';
   closedAt: Date | null;
+  closeReason: VoteCloseReason | null;
   createdAt: Date;
   deletedAt: Date | null;
 };
@@ -40,18 +42,6 @@ export type VoteRoom = {
 export type RoomMemberName = {
   userId: number;
   nickname: string | null;
-};
-
-// 투표가 마감될 때 채팅방에 올리는 결과 메시지의 내용 (messages.payload).
-// 임시 모양: 채팅 담당과 카드 메시지 모양(type · payload)을 정하면 맞춘다.
-export type VoteClosedPayload = {
-  voteId: number;
-  // AI 질문에서 만든 투표면 그 항목 키. AI 요약이 어느 질문이 정해졌는지 찾을 때 쓴다.
-  itemKey: string | null;
-  // 투표한 사람 수 (여러 개를 골라도 한 명)
-  votedCount: number;
-  // 가장 많이 받은 선택지. 동점이면 여러 개, 아무도 투표하지 않았으면 빈 목록
-  winners: { optionId: number; title: string; voteCount: number }[];
 };
 
 export type CreateVoteInput = Pick<
@@ -87,6 +77,7 @@ function toVote(row: VoteRecord): VoteRecord {
     deadlineAt: row.deadlineAt,
     status: row.status,
     closedAt: row.closedAt,
+    closeReason: row.closeReason,
     createdAt: row.createdAt,
     deletedAt: row.deletedAt,
   };
@@ -242,8 +233,12 @@ export class VoteRepository {
     return rows.map((row) => row.id);
   }
 
-  async markClosed(voteId: number, closedAt: Date): Promise<void> {
-    await this.db.orm.public.Vote.where({ id: voteId }).update({ status: 'closed', closedAt });
+  async markClosed(voteId: number, closedAt: Date, closeReason: VoteCloseReason): Promise<void> {
+    await this.db.orm.public.Vote.where({ id: voteId }).update({
+      status: 'closed',
+      closedAt,
+      closeReason,
+    });
   }
 
   // 지우지 않고 deletedAt 만 찍는다. 채팅의 투표 카드는 "삭제된 투표예요"로 보인다.
@@ -328,14 +323,14 @@ export class VoteRepository {
 
   // 마감할 때의 안전망: 마감 전에 탈퇴한 사람의 표가 남아 있으면 지운다.
   // 보통은 탈퇴할 때 이미 지워져 있다. 마감 뒤에 탈퇴한 사람의 표는 남긴다.
-  async deleteResponsesOfWithdrawnUsers(voteId: number, deadlineAt: Date): Promise<void> {
+  async deleteResponsesOfWithdrawnUsers(voteId: number, closedAt: Date): Promise<void> {
     const responses = await this.findResponses(voteId);
     const voterIds = [...new Set(responses.map((response) => response.userId))];
     if (voterIds.length === 0) {
       return;
     }
     const withdrawnUsers = await this.db.orm.public.User.where((user) => user.id.in(voterIds))
-      .where((user) => user.deletedAt.lte(deadlineAt))
+      .where((user) => user.deletedAt.lte(closedAt))
       .all();
     if (withdrawnUsers.length === 0) {
       return;

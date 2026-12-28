@@ -245,6 +245,7 @@ class Seeder {
       createdBy: creator.id,
       status: isClosed ? 'closed' : 'open',
       closedAt: isClosed ? input.deadlineAt : null,
+      closeReason: isClosed ? 'deadline' : null,
     });
     for (const [position, { voters, ...option }] of options.entries()) {
       const { id: optionId } = await this.#orm.VoteOption.create({
