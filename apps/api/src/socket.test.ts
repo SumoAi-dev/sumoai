@@ -5,10 +5,11 @@ import { io as connect, type ManagerOptions, type Socket } from 'socket.io-clien
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSocketServer } from './socket.ts';
 import { env } from '#common/config/env.ts';
+import { HttpError } from '#common/errors/http-error.util.ts';
 import { MessageSocketController, RoomSocketController } from '#controllers';
 import { createSocketAuth } from '#middlewares';
 import { SocketProvider, TokenProvider } from '#providers';
-import { RoomService, type MessageService } from '#services';
+import type { MessageService } from '#services';
 
 const USER_ID = '7';
 const OTHER_USER_ID = '8';
@@ -72,10 +73,13 @@ describe('createSocketServer', () => {
     isActiveMember.mockImplementation(
       async (roomId, userId) => roomId === Number(ROOM_ID) && userId === Number(USER_ID),
     );
-    const roomService = new RoomService({
-      roomMemberRepository: { isActiveMember },
-      transactionRepository: { run: () => Promise.reject(new Error('쓰지 않음')) },
-    });
+    const roomService = {
+      assertMember: async (userId: string, roomId: number) => {
+        if (!(await isActiveMember(roomId, Number(userId)))) {
+          throw new HttpError(404, 'ROOM_NOT_FOUND', '채팅방을 찾을 수 없습니다.');
+        }
+      },
+    };
     io = createSocketServer(server, {
       socketAuth: createSocketAuth({ tokenProvider }),
       socketProvider,

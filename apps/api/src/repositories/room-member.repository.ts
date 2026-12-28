@@ -1,5 +1,15 @@
 import type { DbQuery } from '#providers';
 
+// 사용자가 들어가 있는 방과, 그 방에서 어디까지 읽었는지
+export type JoinedRoom = {
+  id: number;
+  title: string;
+  lastMessageId: number | null;
+  createdAt: Date;
+  // 한 번도 읽지 않았으면 null
+  lastReadMessageId: number | null;
+};
+
 type Deps = { db: DbQuery };
 
 export class RoomMemberRepository {
@@ -35,5 +45,22 @@ export class RoomMemberRepository {
       .orderBy([(member) => member.joinedAt.asc(), (member) => member.id.asc()])
       .first();
     return row?.userId ?? null;
+  }
+
+  // 사용자가 지금 들어가 있는 방. isActiveMember 와 같은 조건이다.
+  async findJoinedRooms(userId: number): Promise<JoinedRoom[]> {
+    const rows = await this.db.orm.public.RoomMember.where({ userId })
+      .where((member) => member.leftAt.isNull())
+      .where((member) => member.room.some((room) => room.deletedAt.isNull()))
+      .where((member) => member.user.some((user) => user.deletedAt.isNull()))
+      .include('room')
+      .all();
+    return rows.map(({ room, lastReadMessageId }) => ({
+      id: room.id,
+      title: room.title,
+      lastMessageId: room.lastMessageId,
+      createdAt: room.createdAt,
+      lastReadMessageId,
+    }));
   }
 }
