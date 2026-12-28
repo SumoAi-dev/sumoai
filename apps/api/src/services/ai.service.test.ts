@@ -65,6 +65,35 @@ describe('AiService.summarize', () => {
     expect(prompt).toContain('경포(바다 앞)');
   });
 
+  it('대화가 그대로여도 고른 답이 바뀌면 직접 누른 요약은 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const parse = client.beta.messages.parse;
+    const messages = tenMessages();
+    const lodging = { itemKey: 'lodging', chip: '숙소는?', label: '경포' };
+    const dinner = { itemKey: 'dinner', chip: '저녁은?', label: '회' };
+    const request = { ...chat, messages };
+
+    await service.summarize(USER_ID, request);
+    // 자동 요약은 답만 바뀌었을 때 AI 를 부르지 않는다
+    await expect(
+      service.summarize(USER_ID, { ...request, trigger: 'auto', decisions: [lodging] }),
+    ).resolves.toMatchObject({ skipReason: 'unchanged' });
+    expect(parse).toHaveBeenCalledTimes(1);
+
+    await service.summarize(USER_ID, { ...request, decisions: [lodging, dinner] });
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(parse.mock.calls.at(-1))).toContain('lodging (숙소는?): 경포');
+
+    // 이미 반영한 답이면 순서가 달라도 다시 부르지 않는다
+    await service.summarize(USER_ID, { ...request, decisions: [dinner, lodging] });
+    // 늦게 도착한 옛 대화는 답이 달라도 최신 정리를 되돌리지 않는다
+    await service.summarize(USER_ID, { ...request, messages: messages.slice(0, 5) });
+    expect(parse).toHaveBeenCalledTimes(2);
+
+    await service.summarize(USER_ID, { ...request, decisions: [{ ...lodging, label: '안목' }] });
+    expect(parse).toHaveBeenCalledTimes(3);
+  });
+
   it('세 줄까지만 남기고 질문에 id 를 붙인다', async () => {
     const option = { label: 'A', description: '' };
     const { service } = fakeAnthropic({

@@ -103,6 +103,8 @@ type RoomSummaryState = {
   analyzedCount: number;
   // 분석한 대화 한 줄씩의 키. 바뀐 게 있는지 · 새 메시지만 넣어도 되는지 볼 때 쓴다.
   analyzedKeys: string[];
+  // 이 정리에 반영한 고른 답. 대화가 그대로여도 답이 바뀌었는지 볼 때 쓴다.
+  decisionsKey: string;
   lastAutoAt: number;
   dailyCount: number;
   dailyKey: string;
@@ -163,11 +165,18 @@ export class AiService {
       return skipSummary(previous, 'too_few');
     }
     const analyzedKeys = analyzable.map(analyzableMessageKey);
+    const decisionsKey = toDecisionsKey(decisions);
+    // 직접 누른 요약은 대화가 그대로여도 고른 답이 바뀌었으면 다시 정리한다. 자동 요약은 비용 때문에 건너뛴다.
+    const hasNewDecisions =
+      trigger === 'manual' &&
+      analyzedKeys.length === previous?.analyzedKeys.length &&
+      decisionsKey !== previous.decisionsKey;
     // 마지막 메시지만 보면 끝 문장이 같을 때 중간의 새 결정을 놓친다. 대화 전체를 비교한다.
     // 이미 정리한 대화의 앞부분뿐인 요청(늦게 차례가 온 옛 요청)도 최신 정리를 되돌리지 않게 건너뛴다.
     // ponytail: 300개 창이 밀린 뒤의 옛 요청은 앞부분이 달라 못 걸러낸다. 필요하면 메시지 id 로 비교한다.
     if (
       previous &&
+      !hasNewDecisions &&
       analyzedKeys.length <= previous.analyzedKeys.length &&
       startsWith(previous.analyzedKeys, analyzedKeys)
     ) {
@@ -230,6 +239,7 @@ export class AiService {
       questions: summary.questions,
       analyzedCount: analyzable.length,
       analyzedKeys,
+      decisionsKey,
       lastAutoAt: trigger === 'auto' ? now : (previous?.lastAutoAt ?? 0),
       dailyCount:
         trigger === 'auto' ? this.dailyCount(previous, now) + 1 : this.dailyCount(previous, now),
@@ -419,6 +429,13 @@ function formatPreviousQuestion({ question, evidence, options }: AiQuestion) {
     .map(({ label, description }) => (description ? `${label}(${description})` : label))
     .join(', ');
   return `- ${question} / 근거: ${evidence} / 선택지: ${choices}`;
+}
+
+// 고른 순서가 달라도 답이 같으면 같은 키가 된다.
+function toDecisionsKey(decisions: AiDecision[]) {
+  return JSON.stringify(
+    decisions.map(({ itemKey, label }) => JSON.stringify([itemKey, label])).toSorted(),
+  );
 }
 
 function formatDecisions(decisions: AiDecision[]) {
