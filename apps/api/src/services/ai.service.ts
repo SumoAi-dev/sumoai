@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type {
   AiChatLogMessage,
+  AiDecision,
   AiMessageSuggestion,
   AiQuestion,
   AiReplyRequest,
@@ -149,7 +150,7 @@ export class AiService {
 
   private async summarizeInTurn(
     key: string,
-    { roomTitle, messages, trigger = 'manual' }: AiSummaryRequest,
+    { roomTitle, messages, trigger = 'manual', decisions = [] }: AiSummaryRequest,
   ): Promise<AiSummaryResponse> {
     const analyzable = keepAnalyzableMessages(toAiRequestMessages(messages));
     const previous = this.rooms.get(key);
@@ -198,7 +199,7 @@ export class AiService {
       messages: [
         {
           role: 'user',
-          content: buildSummaryPrompt(roomTitle, previous, fresh, isIncremental),
+          content: buildSummaryPrompt(roomTitle, previous, fresh, isIncremental, decisions),
         },
       ],
     });
@@ -336,9 +337,10 @@ function buildSummaryPrompt(
   previous: RoomSummaryState | undefined,
   messages: AiChatLogMessage[],
   isIncremental: boolean,
+  decisions: AiDecision[],
 ) {
   // 이전 정리가 있으면 늘 같이 넣는다. 창이 밀려 앞부분 대화가 빠져도 거기서 정한 내용이 이전 정리에 남아 있다.
-  const items = formatKnownItems(previous?.knownItems ?? []);
+  const items = `${formatKnownItems(previous?.knownItems ?? [])}${formatDecisions(decisions)}`;
   if (!previous || previous.lines.length === 0) {
     return `${formatChat(roomTitle, messages)}${items}\n\n위 대화를 세 줄로 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
   }
@@ -346,7 +348,7 @@ function buildSummaryPrompt(
   const questions =
     previous.questions.length === 0
       ? '없음'
-      : previous.questions.map((question) => `- ${question.question}`).join('\n');
+      : previous.questions.map(formatPreviousQuestion).join('\n');
 
   return `채팅방 「${roomTitle}」
 이전 정리:
@@ -409,6 +411,22 @@ function formatKnownItems(items: KnownItem[]) {
   if (items.length === 0) return '';
   const list = items.map((item) => `- ${item.itemKey}: ${item.question}`).join('\n');
   return `\n\n지금까지 나온 항목 (itemKey: 질문). 같은 항목을 다시 물으면 이 itemKey 를 그대로 써:\n${list}`;
+}
+
+// 근거 · 선택지도 같이 넣는다. 질문 문장만 넣으면 다음 요약에서 누가 뭐라고 했는지 사라진다.
+function formatPreviousQuestion({ question, evidence, options }: AiQuestion) {
+  const choices = options
+    .map(({ label, description }) => (description ? `${label}(${description})` : label))
+    .join(', ');
+  return `- ${question} / 근거: ${evidence} / 선택지: ${choices}`;
+}
+
+function formatDecisions(decisions: AiDecision[]) {
+  if (decisions.length === 0) return '';
+  const list = decisions
+    .map(({ itemKey, chip, label }) => `- ${itemKey} (${chip}): ${label}`)
+    .join('\n');
+  return `\n\n사용자가 질문 카드에서 이미 고른 답이야. 정해진 것으로 정리하고 다시 묻지 마. 고른 뒤 새 대화에서 의견이 바뀐 것만 다시 물어:\n${list}`;
 }
 
 function startsWith(keys: string[], prefix: string[]) {

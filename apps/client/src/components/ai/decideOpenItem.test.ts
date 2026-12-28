@@ -47,4 +47,45 @@ describe('linesWithDecision', () => {
       }),
     ).toEqual(['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽']);
   });
+
+  it('요약 줄의 미정을 고른 답으로 바꾼다', () => {
+    expect(
+      linesWithDecision(['날짜는 16~17일', '예산 15만 원', '저녁: 미정'], {
+        itemKey: 'dinner',
+        chip: '저녁은 뭘로?',
+        label: '고기',
+      }),
+    ).toEqual(['날짜는 16~17일', '예산 15만 원', '저녁: 고기']);
+  });
+
+  it('여러 미정이 한 줄에 있으면 고른 항목만 반영하고 나머지는 미정으로 둔다', () => {
+    expect(
+      linesWithDecision(['날짜 확정', '예산 15만 원', '숙소 위치, 저녁 메뉴, 이동 수단은 미정'], {
+        itemKey: 'dinner',
+        chip: '저녁 메뉴는?',
+        label: '고기',
+      }),
+    ).toEqual(['날짜 확정', '예산 15만 원', '숙소 위치, 이동 수단은 미정 · 저녁 메뉴는 고기']);
+  });
+
+  it('이미 고른 답이 있는 줄의 다른 미정은 덮지 않는다', () => {
+    const lines = ['날짜 확정', '예산 15만 원', '저녁: 고기로 정함 / 숙소 위치·이동 수단은 미정'];
+    expect(
+      linesWithDecision(lines, {
+        itemKey: 'dinner',
+        chip: '저녁 메뉴는?',
+        label: '고기',
+      }),
+    ).toBe(lines);
+  });
+
+  it('이미 반영한 답을 바꾸면 그 줄만 새 답으로 고친다', () => {
+    expect(
+      linesWithDecision(
+        ['날짜는 16~17일', '예산 15만 원', '저녁: 고기'],
+        { itemKey: 'dinner', chip: '저녁은 뭘로?', label: '회' },
+        { itemKey: 'dinner', chip: '저녁은 뭘로?', label: '고기' },
+      ),
+    ).toEqual(['날짜는 16~17일', '예산 15만 원', '저녁: 회']);
+  });
 });

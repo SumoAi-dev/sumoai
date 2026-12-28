@@ -42,6 +42,29 @@ function questionWithChip(chip: string, text: string, itemKey = text) {
 }
 
 describe('AiService.summarize', () => {
+  it('고른 답과 이전 질문의 근거 · 선택지를 다음 요약에 넘긴다', async () => {
+    const question = {
+      ...questionWithChip('숙소는?', '숙소는 어디로 할까요?', 'lodging-area'),
+      evidence: '민지님은 경포, 수환님은 안목',
+      options: [{ label: '경포', description: '바다 앞' }],
+    };
+    const { client, service } = fakeAnthropic({
+      parse: { stop_reason: 'end_turn', parsed_output: { lines: ['강릉'], questions: [question] } },
+    });
+
+    await service.summarize(USER_ID, chat);
+    await service.summarize(USER_ID, {
+      ...chat,
+      messages: [...chat.messages, { author: '나', text: 'KTX 타자' }],
+      decisions: [{ itemKey: 'lodging-area', chip: '숙소는?', label: '경포' }],
+    });
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('lodging-area (숙소는?): 경포');
+    expect(prompt).toContain('민지님은 경포, 수환님은 안목');
+    expect(prompt).toContain('경포(바다 앞)');
+  });
+
   it('세 줄까지만 남기고 질문에 id 를 붙인다', async () => {
     const option = { label: 'A', description: '' };
     const { service } = fakeAnthropic({

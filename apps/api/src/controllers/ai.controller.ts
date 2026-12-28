@@ -22,11 +22,18 @@ const chatMessage = z.object({ author: text, text });
 const chatLog = z.array(chatMessage).transform((messages) => messages.slice(-MAX_AI_CHAT_MESSAGES));
 const filledChatLog = chatLog.pipe(z.array(chatMessage).min(1));
 
+// 요약에 넣는 고른 답 수. 넘으면 오래된 것부터 뺀다.
+const MAX_DECISIONS = 50;
+
 const SummaryBody = z.object({
   roomTitle,
   messages: filledChatLog,
   roomId: z.string().trim().min(1).max(100).optional(),
   trigger: z.enum(['manual', 'auto']).optional(),
+  decisions: z
+    .array(z.object({ itemKey: text, chip: text, label: text }))
+    .transform((decisions) => decisions.slice(-MAX_DECISIONS))
+    .optional(),
 });
 
 const ReplyBody = z.object({
