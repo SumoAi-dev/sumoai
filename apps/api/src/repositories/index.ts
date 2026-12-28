@@ -19,3 +19,15 @@ export {
 } from './transaction.repository.ts';
 export { UserConsentRepository, type AgreedConsent } from './user-consent.repository.ts';
 export { UserRepository, type CreateUserInput, type User } from './user.repository.ts';
+export {
+  VoteRepository,
+  type CreateVoteInput,
+  type CreateVoteOptionInput,
+  type RoomMemberName,
+  type UpdateVoteInput,
+  type VoteClosedPayload,
+  type VoteOptionRecord,
+  type VoteRecord,
+  type VoteResponseRecord,
+  type VoteRoom,
+} from './vote.repository.ts';
