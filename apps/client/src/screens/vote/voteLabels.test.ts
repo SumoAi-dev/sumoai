@@ -1,29 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { getQuickChipDeadline } from './quickDeadline';
+import { getQuickChipDeadline, getTooEarlyChipKeys } from './quickDeadline';
 import { getDeadlineLabel, getSourceLabel, isVoteClosed } from './voteLabels';
 
 // 2026년 12월 14일 (월) 16:03
 const NOW = new Date(2026, 11, 14, 16, 3);
 
+const openVote = (deadline: Date) => ({
+  status: 'open' as const,
+  deadline: deadline.toISOString(),
+  closedAt: null,
+  closeReason: null,
+});
+
 describe('getDeadlineLabel', () => {
   it('오늘 · 내일 · 그 뒤 날짜와 남은 시간을 보여 준다', () => {
-    expect(getDeadlineLabel(new Date(2026, 11, 14, 23, 0), NOW, false)).toBe(
+    expect(getDeadlineLabel(openVote(new Date(2026, 11, 14, 23, 0)), NOW)).toBe(
       '오늘 23:00 마감 · 6시간 남음',
     );
-    expect(getDeadlineLabel(new Date(2026, 11, 15, 0, 0), NOW, false)).toBe(
+    expect(getDeadlineLabel(openVote(new Date(2026, 11, 15, 0, 0)), NOW)).toBe(
       '내일 00:00 마감 · 7시간 남음',
     );
-    expect(getDeadlineLabel(new Date(2026, 11, 17, 16, 10), NOW, false)).toBe(
+    expect(getDeadlineLabel(openVote(new Date(2026, 11, 17, 16, 10)), NOW)).toBe(
       '12월 17일 (목) 16:10 마감 · 3일 남음',
     );
-    expect(getDeadlineLabel(new Date(2026, 11, 14, 16, 3, 20), NOW, false)).toBe(
+    expect(getDeadlineLabel(openVote(new Date(2026, 11, 14, 16, 3, 20)), NOW)).toBe(
       '오늘 16:03 마감 · 1분 남음',
     );
   });
 
   it('끝난 투표는 종료 문구로 바뀐다', () => {
-    expect(getDeadlineLabel(new Date(2026, 11, 14, 12, 0), NOW, true)).toBe(
-      '투표 종료 · 오늘 12:00',
+    const deadline = new Date(2026, 11, 14, 12, 0);
+    expect(getDeadlineLabel(openVote(deadline), NOW)).toBe('투표 종료 · 오늘 12:00');
+  });
+
+  it('일찍 마감했으면 실제 마감 시각을, 모두 투표했으면 그 이유도 보여 준다', () => {
+    const closed = {
+      ...openVote(new Date(2026, 11, 15, 0, 0)),
+      status: 'closed' as const,
+      closedAt: new Date(2026, 11, 14, 15, 40).toISOString(),
+    };
+    expect(getDeadlineLabel({ ...closed, closeReason: 'owner' }, NOW)).toBe(
+      '투표 종료 · 오늘 15:40',
+    );
+    expect(getDeadlineLabel({ ...closed, closeReason: 'all_voted' }, NOW)).toBe(
+      '투표 종료 · 오늘 15:40 · 모두 투표',
     );
   });
 });
@@ -56,5 +76,19 @@ describe('getQuickChipDeadline', () => {
     expect(getQuickChipDeadline('threeHours', NOW)).toEqual(new Date(2026, 11, 14, 19, 10));
     expect(getQuickChipDeadline('tonight', NOW)).toEqual(new Date(2026, 11, 15, 0, 0));
     expect(getQuickChipDeadline('tomorrow', NOW)).toEqual(new Date(2026, 11, 15, 16, 10));
+  });
+});
+
+describe('getTooEarlyChipKeys', () => {
+  it('지금 마감보다 이르거나 같은 칩만 막는다', () => {
+    expect(getTooEarlyChipKeys(new Date(2026, 11, 14, 23, 0), NOW)).toEqual([
+      'oneHour',
+      'threeHours',
+    ]);
+    expect(getTooEarlyChipKeys(new Date(2026, 11, 15, 0, 0), NOW)).toEqual([
+      'oneHour',
+      'threeHours',
+      'tonight',
+    ]);
   });
 });

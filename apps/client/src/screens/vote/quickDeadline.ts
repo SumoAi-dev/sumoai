@@ -1,7 +1,7 @@
 import type { Chip } from '@/screens/vote/components/form/ChipGroup';
 import { addHours, withTime } from '@/screens/vote/deadlineFormat';
 
-// 마감 빠른 선택 칩. 만들기와 수정(전부 수정)이 같이 쓴다.
+// 마감 빠른 선택 칩. 만들기와 수정(전부 · 일부)이 같이 쓴다.
 export type QuickChipKey = 'oneHour' | 'threeHours' | 'tonight' | 'tomorrow';
 
 export const QUICK_CHIPS: readonly Chip<QuickChipKey>[] = [
@@ -26,5 +26,12 @@ export function getQuickChipDeadline(key: QuickChipKey, now: Date): Date {
     later,
     later.getHours(),
     Math.ceil(later.getMinutes() / MINUTE_STEP) * MINUTE_STEP,
+  );
+}
+
+// 마감을 늘리기만 할 수 있을 때 못 누르는 칩: 지금 마감보다 이르거나 같은 것
+export function getTooEarlyChipKeys(savedDeadline: Date, now: Date): QuickChipKey[] {
+  return QUICK_CHIPS.map((chip) => chip.key).filter(
+    (key) => getQuickChipDeadline(key, now).getTime() <= savedDeadline.getTime(),
   );
 }

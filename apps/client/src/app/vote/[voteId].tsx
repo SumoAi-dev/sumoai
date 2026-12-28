@@ -2,7 +2,11 @@ import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import useNow from '@/hooks/common/useNow';
-import { useCastBallotMutation, useDeleteVoteMutation } from '@/hooks/mutations/useVoteMutations';
+import {
+  useCastBallotMutation,
+  useCloseVoteMutation,
+  useDeleteVoteMutation,
+} from '@/hooks/mutations/useVoteMutations';
 import useVoteQuery from '@/hooks/queries/useVoteQuery';
 import { toAppError } from '@/lib/appError';
 import { useToast } from '@/providers/ToastProvider';
@@ -29,6 +33,7 @@ export default function VoteRoute() {
   const { data: vote, error, isFetching, refetch } = useVoteQuery(voteId);
   const castBallot = useCastBallotMutation(voteId);
   const removeVote = useDeleteVoteMutation(voteId);
+  const closeVote = useCloseVoteMutation(voteId);
   const loadError = error ? toAppError(error) : null;
   const isGone = loadError?.kind === 'gone';
 
@@ -81,6 +86,21 @@ export default function VoteRoute() {
     }
   };
 
+  const handleClose = async () => {
+    try {
+      await closeVote.mutateAsync();
+      router.dismissTo(chatHref);
+    } catch (closeError) {
+      const { code, kind } = toAppError(closeError);
+      // 그사이 이미 마감 · 삭제됐으면 안내 없이 최신 상태로 다시 그린다
+      if (code === 'VOTE_CLOSED' || kind === 'gone') {
+        void refetch();
+        return;
+      }
+      showToast(ERROR_MESSAGES.voteCloseFailed);
+    }
+  };
+
   if (!vote || isGone) {
     return (
       <VoteMessageScreen
@@ -109,7 +129,9 @@ export default function VoteRoute() {
       }
       onToChatPress={() => router.dismissTo(chatHref)}
       onSubmit={handleSubmit}
+      isClosing={closeVote.isPending}
       onDelete={handleDelete}
+      onClose={handleClose}
     />
   );
 }

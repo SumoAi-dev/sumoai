@@ -34,12 +34,20 @@ function formatRemaining(ms: number): string {
   return `${Math.max(1, Math.floor(ms / MINUTE_MS))}분 남음`;
 }
 
-// 예) "오늘 23:00 마감 · 7시간 남음", 끝났으면 "투표 종료 · 오늘 23:00"
-export function getDeadlineLabel(deadline: Date, now: Date, isClosed: boolean): string {
-  const moment = formatDeadlineMoment(deadline, now);
-  return isClosed
-    ? `투표 종료 · ${moment}`
-    : `${moment} 마감 · ${formatRemaining(deadline.getTime() - now.getTime())}`;
+// 예) "오늘 23:00 마감 · 7시간 남음"
+// 끝났으면 실제로 마감된 시각으로 "투표 종료 · 오늘 16:20", 모두 투표해 끝났으면 뒤에 "· 모두 투표"
+export function getDeadlineLabel(
+  vote: Pick<VoteDetailResponse, 'status' | 'deadline' | 'closedAt' | 'closeReason'>,
+  now: Date,
+): string {
+  const deadline = new Date(vote.deadline);
+  if (!isVoteClosed(vote, now)) {
+    return `${formatDeadlineMoment(deadline, now)} 마감 · ${formatRemaining(deadline.getTime() - now.getTime())}`;
+  }
+  // 방금 마감 시각이 지나 아직 서버 값을 새로 받지 못했으면 closedAt 이 없다
+  const closedAt = vote.closedAt === null ? deadline : new Date(vote.closedAt);
+  const suffix = vote.closeReason === 'all_voted' ? ' · 모두 투표' : '';
+  return `투표 종료 · ${formatDeadlineMoment(closedAt, now)}${suffix}`;
 }
 
 // 하루 안에 끝나면 마감 문구를 강조한다
