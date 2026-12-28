@@ -4,6 +4,8 @@ import {
   toAiRequestMessages,
   type AiChatLogMessage,
   type AiReplyTurn,
+  type ReportReason,
+  type ReportSnapshotLine,
 } from '@sumo-ai/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -21,8 +23,11 @@ import {
 import { decideOpenItem, linesWithDecision } from '@/components/ai/decideOpenItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
 import { useRoomAi } from '@/hooks/useRoomAi';
+import { postAiReply, postReport } from '@/lib/api';
+import { toAppError } from '@/lib/appError';
+import { loadAiRoomSession, saveAiRoomSession } from '@/lib/roomSession';
 import { useAuth } from '@/providers/AuthProvider';
-import { postAiReply } from '@/lib/api';
+import { useToast } from '@/providers/ToastProvider';
 import { SAMPLE_AI_CHAT_LOG, type AiChatMessage, type OpenItem } from '@/mocks/aiMock';
 
 interface AiRoomPanelProps {
@@ -33,6 +38,8 @@ interface AiRoomPanelProps {
   chatLog?: AiChatLogMessage[];
   onClose: () => void;
   onAskVote: () => void;
+  // 있으면 공유 창의 보내기가 채팅방에 글을 올린다. 없으면 창만 닫는다.
+  onShareToRoom?: (text: string) => void;
 }
 
 const SUMMARY_THINKING_ID = 'thinking-summary';
@@ -43,14 +50,31 @@ const MAX_HISTORY = 50;
 const withoutSummaryThinking = (messages: AiChatMessage[]) =>
   messages.filter((message) => message.id !== SUMMARY_THINKING_ID);
 
+function aiReportLine(message: AiChatMessage): ReportSnapshotLine | null {
+  if (message.kind === 'user') {
+    return { author: '나', content: message.text };
+  }
+  if (message.kind === 'ai' || message.kind === 'confirm') {
+    return { author: 'AI', content: message.text };
+  }
+  return null;
+}
+
+function aiReportLines(messages: AiChatMessage[]) {
+  return messages.map(aiReportLine).filter((line): line is ReportSnapshotLine => line !== null);
+}
+
 function greeting(questionCount: number) {
   return questionCount > 0
     ? `대화를 정리했어요. 아직 정하지 않은 게 **${questionCount}개** 있어요. 아래에서 하나씩 골라 볼까요?`
     : '대화를 정리했어요. 지금은 더 정할 게 없어요.';
 }
 
+function sessionKey(roomId: string | undefined, roomName: string) {
+  return roomId ?? roomName;
+}
+
 // 채팅방 위에 올리는 AI 창. 저장된 정리본을 보여 주고, 요약 버튼 · 입력으로 다시 정리한다.
-// 보내기 · 신고 전송은 아직 기능이 없어 확인 창까지만 뜬다.
 function AiRoomPanel({
   roomId,
   roomName,
@@ -58,20 +82,35 @@ function AiRoomPanel({
   chatLog = SAMPLE_AI_CHAT_LOG,
   onClose,
   onAskVote,
+  onShareToRoom,
 }: AiRoomPanelProps) {
-  const [messages, setMessages] = useState<AiChatMessage[]>([]);
+  const saved = loadAiRoomSession(sessionKey(roomId, roomName));
+  const restoredSummary =
+    saved?.summary.status === 'analyzing'
+      ? { ...saved.summary, status: 'idle' as const }
+      : saved?.summary;
+  const [messages, setMessages] = useState<AiChatMessage[]>(
+    (saved?.messages ?? []).filter((message) => message.kind !== 'thinking'),
+  );
   const [shareText, setShareText] = useState<string | null>(null);
-  const [reportText, setReportText] = useState<string | null>(null);
-  const nextId = useRef(0);
-  const announcedQuestions = useRef<OpenItem[] | null>(null);
-  const decisions = useRef<Decision[]>([]);
+  const [reportTarget, setReportTarget] = useState<{ id: string; text: string } | null>(null);
+  const [isReporting, setIsReporting] = useState(false);
+  const { showToast } = useToast();
+  const nextId = useRef(saved?.nextId ?? 0);
+  const announcedQuestions = useRef<OpenItem[] | null>(saved?.announcedQuestions ?? null);
+  const decisions = useRef<Decision[]>(saved?.decisions ?? []);
   const { accessToken } = useAuth();
   const roomAi = useRoomAi({
     roomId: roomId ?? roomName,
     roomTitle: roomName || '채팅방',
     chatLog,
     accessToken,
-    // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 붙인다.
+    getDecisions: () => decisions.current,
+    initialSummary: restoredSummary,
+    initialSummaryId: saved?.summaryId,
+    initialAnalyzedCount: saved?.analyzedCount,
+    initialAnalyzedKey: saved?.analyzedKey,
+    // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 반영한다.
     onNewSummary: (questionCount) => {
       setMessages((current) => messagesAfterNewSummary(current, questionCount));
       if (decisions.current.length === 0) return;
@@ -82,6 +121,61 @@ function AiRoomPanel({
     },
   });
   const hasChat = chatLog.length > 0;
+  const roomSessionId = sessionKey(roomId, roomName);
+
+  useEffect(() => {
+    saveAiRoomSession(roomSessionId, {
+      messages: withoutSummaryThinking(messages).filter((message) => message.kind !== 'thinking'),
+      decisions: decisions.current,
+      summary:
+        roomAi.summary.status === 'analyzing'
+          ? { ...roomAi.summary, status: 'idle' }
+          : roomAi.summary,
+      summaryId: roomAi.summaryId,
+      analyzedCount: roomAi.analyzedCount,
+      analyzedKey: roomAi.analyzedKey,
+      announcedQuestions: announcedQuestions.current,
+      nextId: nextId.current,
+    });
+  }, [
+    messages,
+    roomAi.analyzedCount,
+    roomAi.analyzedKey,
+    roomAi.summary,
+    roomAi.summaryId,
+    roomSessionId,
+  ]);
+
+  const handleReportConfirm = async (reason: ReportReason) => {
+    if (!reportTarget || !accessToken || isReporting) {
+      return;
+    }
+    setIsReporting(true);
+    try {
+      const index = messages.findIndex((message) => message.id === reportTarget.id);
+      await postReport(accessToken, {
+        targetType: 'ai_message',
+        reason,
+        roomTitle: roomName || '채팅방',
+        clientTargetId: reportTarget.id,
+        author: 'AI',
+        content: reportTarget.text,
+        before: index < 0 ? [] : aiReportLines(messages.slice(Math.max(0, index - 3), index)),
+        after: index < 0 ? [] : aiReportLines(messages.slice(index + 1, index + 4)),
+      });
+      setReportTarget(null);
+      showToast('신고를 접수했어요');
+    } catch (error) {
+      const appError = toAppError(error);
+      showToast(
+        appError.code === 'REPORT_ALREADY_EXISTS'
+          ? '이미 신고한 메시지예요'
+          : '신고하지 못했어요. 다시 시도해 주세요.',
+      );
+    } finally {
+      setIsReporting(false);
+    }
+  };
 
   const announceSummary = useCallback((questions: OpenItem[]) => {
     if (!shouldAnnounceSummary(announcedQuestions.current, questions)) return;
@@ -167,6 +261,11 @@ function AiRoomPanel({
       lines: current.lines.map((line, lineIndex) => (lineIndex === index ? text : line)),
     }));
 
+  const handleShareConfirm = (text: string) => {
+    onShareToRoom?.(text);
+    setShareText(null);
+  };
+
   return (
     <View style={styles.overlay}>
       <AiPanel onClose={onClose}>
@@ -211,7 +310,7 @@ function AiRoomPanel({
           onChangeLine={handleChangeLine}
           onRetrySummary={handleRetrySummary}
           onShareMessage={setShareText}
-          onReportMessage={setReportText}
+          onReportMessage={(messageId, text) => setReportTarget({ id: messageId, text })}
           onConfirm={() => setShareText(roomAi.summary.lines.join('\n'))}
         />
       </AiPanel>
@@ -221,12 +320,14 @@ function AiRoomPanel({
         memberCount={memberCount}
         text={shareText ?? ''}
         onCancel={() => setShareText(null)}
-        onConfirm={() => setShareText(null)}
+        onConfirm={handleShareConfirm}
       />
       <ReportDialog
-        target={reportText === null ? null : { author: 'AI', text: reportText }}
-        onCancel={() => setReportText(null)}
-        onConfirm={() => setReportText(null)}
+        key={reportTarget?.id ?? 'closed'}
+        target={reportTarget === null ? null : { author: 'AI', text: reportTarget.text }}
+        isSubmitting={isReporting}
+        onCancel={() => setReportTarget(null)}
+        onConfirm={(reason) => void handleReportConfirm(reason)}
       />
     </View>
   );

@@ -54,6 +54,7 @@ export default function MyInfoRoute() {
         myInfo={MY_INFO_MOCK}
         onEditProfilePress={() => router.push('/profile-edit')}
         onTermsPress={() => router.push('/terms')}
+        onAdminPress={() => router.push('/report-admin')}
         onLogout={() => void handleLogout()}
         onWithdraw={() => void handleWithdraw()}
         onTabPress={(tab) => {

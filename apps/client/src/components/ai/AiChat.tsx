@@ -38,7 +38,7 @@ type AiChatProps = {
   onChangeLine: (index: number, text: string) => void;
   onRetrySummary: () => void;
   onShareMessage: (text: string) => void;
-  onReportMessage: (text: string) => void;
+  onReportMessage: (messageId: string, text: string) => void;
   onConfirm: () => void;
 };
 
@@ -101,11 +101,11 @@ function AiChat({
     onAskAbout(openItemId);
   };
 
-  const renderTools = (text: string) => (
+  const renderTools = (messageId: string, text: string) => (
     <MessageTools
       onShare={() => onShareMessage(text)}
       onCopy={handleCopy}
-      onReport={() => onReportMessage(text)}
+      onReport={() => onReportMessage(messageId, text)}
     />
   );
 
@@ -127,7 +127,7 @@ function AiChat({
         const item = summary.questions.find((open) => open.id === message.openItemId);
         if (!item) return null;
         return (
-          <AiRow key={message.id} tools={renderTools(item.question)}>
+          <AiRow key={message.id} tools={renderTools(message.id, item.question)}>
             <AiQuestionCard
               item={item}
               position={summary.questions.indexOf(item) + 1}
@@ -154,7 +154,7 @@ function AiChat({
         );
       case 'ai':
         return (
-          <AiRow key={message.id} tools={renderTools(message.text)}>
+          <AiRow key={message.id} tools={renderTools(message.id, message.text)}>
             <EmphasisText text={message.text} style={[styles.bubbleText, styles.aiBubble]} />
           </AiRow>
         );

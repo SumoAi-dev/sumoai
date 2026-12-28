@@ -1,5 +1,6 @@
+import type { ReportReason, ReportSnapshotLine } from '@sumo-ai/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AiRoomPanel from '@/components/ai/AiRoomPanel';
@@ -8,10 +9,14 @@ import MessageComposer from '@/components/chat-room/MessageComposer';
 import MessageItem from '@/components/chat-room/MessageItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
 import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
+import { postReport } from '@/lib/api';
+import { toAppError } from '@/lib/appError';
+import { loadChatMessages, saveChatMessages } from '@/lib/roomSession';
 import { toAiChatLog } from '@/mocks/aiMock';
 import { useAuth } from '@/providers/AuthProvider';
+import { useToast } from '@/providers/ToastProvider';
 import {
-  sampleMessages,
+  findSampleMessages,
   findSampleRoom,
   sampleMembers,
   type ChatMessage,
@@ -19,30 +24,96 @@ import {
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
 
-type ReportTarget = { author: string; time: string; text: string };
+type ReportTarget = {
+  id: string;
+  author: string;
+  time: string;
+  text: string;
+  targetType: 'message' | 'ai_message';
+};
 
 function toReportTarget(message: ChatMessage): ReportTarget | null {
   if (message.type === 'member') {
-    return { author: message.author, time: message.time, text: message.text };
+    return {
+      id: message.id,
+      author: message.author,
+      time: message.time,
+      text: message.text,
+      targetType: 'message',
+    };
   }
   if (message.type === 'ai') {
-    return { author: 'AI', time: message.time, text: message.text };
+    return {
+      id: message.id,
+      author: 'AI',
+      time: message.time,
+      text: message.text,
+      targetType: 'ai_message',
+    };
   }
   return null;
 }
 
+function chatLine(message: ChatMessage): ReportSnapshotLine | null {
+  if (message.type === 'member') {
+    return { author: message.author, content: message.text };
+  }
+  if (message.type === 'mine') {
+    return { author: '나', content: message.text };
+  }
+  if (message.type === 'ai') {
+    return { author: 'AI', content: message.text };
+  }
+  return null;
+}
+
+function chatLines(messages: ChatMessage[]) {
+  return messages.map(chatLine).filter((line): line is ReportSnapshotLine => line !== null);
+}
+
+function nearbyLines(messages: ChatMessage[], messageId: string) {
+  const index = messages.findIndex((message) => message.id === messageId);
+  if (index < 0) {
+    return { before: [], after: [] };
+  }
+  return {
+    before: chatLines(messages.slice(Math.max(0, index - 3), index)),
+    after: chatLines(messages.slice(index + 1, index + 4)),
+  };
+}
+
 const handleBackPress = () => goBackOrReplace('/rooms');
 
-// 채팅방. 메시지는 아직 이 화면에만 쌓인다. 복사 · 신고 전송은 확인 창까지만 뜬다.
+function nowTime() {
+  return new Date().toLocaleTimeString('ko-KR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function nextSeq(messages: ChatMessage[], prefix: string) {
+  return messages.reduce((max, message) => {
+    const match = new RegExp(`^${prefix}-(\\d+)$`).exec(message.id);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+}
+
+// 채팅방. 메시지는 이 앱이 켜져 있는 동안 방마다 기억한다. 복사 · 신고 전송은 확인 창까지만 뜬다.
 export default function ChatRoomScreen() {
   const router = useRouter();
   const { id, ai } = useLocalSearchParams<{ id: string; ai?: string }>();
   const room = findSampleRoom(id);
-  const [messages, setMessages] = useState<ChatMessage[]>(sampleMessages);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    () => loadChatMessages(room.id) ?? findSampleMessages(room.id),
+  );
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
-  const nextMineId = useRef(0);
+  const nextMineId = useRef(nextSeq(messages, 'mine'));
+  const nextShareId = useRef(nextSeq(messages, 'share'));
   const chatLog = useMemo(() => toAiChatLog(messages), [messages]);
   const { accessToken } = useAuth();
+  const { showToast } = useToast();
+  const [isReporting, setIsReporting] = useState(false);
   const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
     roomTitle: room.title,
     chatLog,
@@ -55,6 +126,36 @@ export default function ChatRoomScreen() {
     router.push({ pathname: '/rooms/[id]/info', params: { id: room.id } });
   const handleReportPress = (message: ChatMessage) => setReportTarget(toReportTarget(message));
   const handleReportClose = () => setReportTarget(null);
+  const handleReportConfirm = async (reason: ReportReason) => {
+    if (!reportTarget || !accessToken || isReporting) {
+      return;
+    }
+    setIsReporting(true);
+    try {
+      const nearby = nearbyLines(messages, reportTarget.id);
+      await postReport(accessToken, {
+        targetType: reportTarget.targetType,
+        reason,
+        roomTitle: room.title,
+        clientTargetId: reportTarget.id,
+        author: reportTarget.author,
+        content: reportTarget.text,
+        before: nearby.before,
+        after: nearby.after,
+      });
+      setReportTarget(null);
+      showToast('신고를 접수했어요');
+    } catch (error) {
+      const appError = toAppError(error);
+      showToast(
+        appError.code === 'REPORT_ALREADY_EXISTS'
+          ? '이미 신고한 메시지예요'
+          : '신고하지 못했어요. 다시 시도해 주세요.',
+      );
+    } finally {
+      setIsReporting(false);
+    }
+  };
   const handleAiOpen = () => router.setParams({ ai: '1' });
   const handleAiClose = () => router.setParams({ ai: undefined });
   const handleVoteCreatePress = () =>
@@ -66,6 +167,24 @@ export default function ChatRoomScreen() {
       { id: `mine-${nextMineId.current}`, type: 'mine', text },
     ]);
   };
+  const handleShareToRoom = (text: string) => {
+    nextShareId.current += 1;
+    setMessages((current) => [
+      ...current,
+      {
+        id: `share-${nextShareId.current}`,
+        type: 'ai',
+        time: nowTime(),
+        text: text.replaceAll('**', ''),
+        actionLabel: 'AI 창 열기',
+      },
+    ]);
+    handleAiClose();
+  };
+
+  useEffect(() => {
+    saveChatMessages(room.id, messages);
+  }, [messages, room.id]);
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
@@ -101,9 +220,11 @@ export default function ChatRoomScreen() {
       </KeyboardAvoidingView>
 
       <ReportDialog
+        key={reportTarget?.id ?? 'closed'}
         target={reportTarget}
+        isSubmitting={isReporting}
         onCancel={handleReportClose}
-        onConfirm={handleReportClose}
+        onConfirm={(reason) => void handleReportConfirm(reason)}
       />
 
       {/* 닫아도 요약 · 대화를 유지하려고 패널을 지우지 않고 숨긴다. */}
@@ -119,6 +240,7 @@ export default function ChatRoomScreen() {
           chatLog={chatLog}
           onClose={handleAiClose}
           onAskVote={handleVoteCreatePress}
+          onShareToRoom={handleShareToRoom}
         />
       </View>
     </SafeAreaView>
