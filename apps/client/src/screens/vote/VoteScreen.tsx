@@ -19,6 +19,7 @@ import {
   isDeadlineSoon,
   isVoteClosed,
 } from '@/screens/vote/voteLabels';
+import { getSelectedOptionIds, toggleOptionId } from '@/screens/vote/voteSelection';
 import { theme } from '@/styles/theme';
 
 const SELECT_GUIDE_MESSAGE =
@@ -37,7 +38,7 @@ interface VoteScreenProps {
   onEditPress: () => void;
   onToChatPress: () => void;
   // 저장에 성공하면 true
-  onSubmit: (optionId: string) => Promise<boolean>;
+  onSubmit: (optionIds: string[]) => Promise<boolean>;
   onDelete: () => Promise<void>;
 }
 
@@ -58,22 +59,16 @@ function VoteScreen({
   const isClosed = isVoteClosed(vote, now);
   const hasVoted = vote.myOptionIds.length > 0;
 
-  // 사용자가 누른 선택지. 아직 안 눌렀으면 내 표, 그것도 없으면 시안대로 첫 번째 선택지가 골라져 있다.
-  const [pressedOptionId, setPressedOptionId] = useState<string | null>(null);
+  // 사용자가 누른 선택지. 아직 안 눌렀으면 null
+  const [pressedOptionIds, setPressedOptionIds] = useState<readonly string[] | null>(null);
   // 「선택 바꾸기」를 눌러 다시 고르는 중인지
   const [isChangingChoice, setIsChangingChoice] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
-  // 고르는 사이 투표가 수정돼 그 선택지가 없어졌으면 처음 상태로 본다
-  const selectedOptionId =
-    vote.options.find((option) => option.id === pressedOptionId)?.id ??
-    vote.myOptionIds[0] ??
-    vote.options[0]?.id ??
-    null;
+  const selectedOptionIds = getSelectedOptionIds(vote, pressedOptionIds);
   const isSelecting = !isClosed && (!hasVoted || isChangingChoice);
 
   const voteCounts = vote.options.map((option) => option.voteCount);
-  const totalVoteCount = voteCounts.reduce((sum, count) => sum + count, 0);
   const maxVoteCount = Math.max(0, ...voteCounts);
 
   const getGuideMessage = () => {
@@ -94,16 +89,16 @@ function VoteScreen({
   };
 
   const handleSubmitPress = async () => {
-    if (selectedOptionId === null) {
+    if (selectedOptionIds.length === 0) {
       return;
     }
-    if (await onSubmit(selectedOptionId)) {
+    if (await onSubmit(selectedOptionIds)) {
       setIsChangingChoice(false);
     }
   };
 
   const handleChangeChoicePress = () => {
-    setPressedOptionId(null);
+    setPressedOptionIds(null);
     setIsChangingChoice(true);
   };
 
@@ -154,8 +149,11 @@ function VoteScreen({
                 key={option.id}
                 title={option.title}
                 description={option.description}
-                isSelected={selectedOptionId === option.id}
-                onPress={() => setPressedOptionId(option.id)}
+                isMultiple={vote.isMultipleChoice}
+                isSelected={selectedOptionIds.includes(option.id)}
+                onPress={() =>
+                  setPressedOptionIds(toggleOptionId(vote, selectedOptionIds, option.id))
+                }
               />
             );
           }
@@ -166,7 +164,9 @@ function VoteScreen({
               title={option.title}
               description={option.description}
               voteCount={voteCount}
-              percent={totalVoteCount > 0 ? Math.round((voteCount / totalVoteCount) * 100) : 0}
+              // 참여한 사람 중 몇 %가 골랐는지. 여러 개 고르는 투표는 합이 100%를 넘을 수 있다.
+              percent={vote.votedCount > 0 ? Math.round((voteCount / vote.votedCount) * 100) : 0}
+              isMultiple={vote.isMultipleChoice}
               isMine={vote.myOptionIds.includes(option.id)}
               isWinner={maxVoteCount > 0 && voteCount === maxVoteCount}
               isClosed={isClosed}
@@ -182,11 +182,16 @@ function VoteScreen({
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.space.md) }]}>
         {isSelecting ? (
-          <Button
-            label="투표하기"
-            onPress={() => void handleSubmitPress()}
-            isDisabled={isSubmitting}
-          />
+          <>
+            {vote.isMultipleChoice && selectedOptionIds.length > 0 ? (
+              <Text style={styles.selectedCount}>{selectedOptionIds.length}개 선택함</Text>
+            ) : null}
+            <Button
+              label="투표하기"
+              onPress={() => void handleSubmitPress()}
+              isDisabled={isSubmitting || selectedOptionIds.length === 0}
+            />
+          </>
         ) : null}
         {!isSelecting && !isClosed ? (
           <View style={styles.footerRow}>
@@ -251,6 +256,12 @@ const styles = StyleSheet.create({
   footer: {
     paddingTop: theme.space.md,
     paddingHorizontal: theme.space.xl,
+  },
+  selectedCount: {
+    ...theme.typography.caption13Medium,
+    color: theme.color.brand.primary,
+    textAlign: 'center',
+    marginBottom: theme.space.sm,
   },
   footerRow: {
     flexDirection: 'row',

@@ -8,6 +8,8 @@ interface VoteOptionResultCardProps {
   voteCount: number;
   // 0 ~ 100
   percent: number;
+  // 여러 개 고르는 투표면 표 대신 고른 사람 수로 보여 준다
+  isMultiple: boolean;
   isMine: boolean;
   // 종료 화면에서 가장 많이 받은 선택지
   isWinner: boolean;
@@ -28,6 +30,7 @@ function VoteOptionResultCard({
   description,
   voteCount,
   percent,
+  isMultiple,
   isMine,
   isWinner,
   isClosed,
@@ -35,7 +38,8 @@ function VoteOptionResultCard({
   const isWinnerCard = isClosed && isWinner;
   const isMutedCard = isClosed && !isWinner;
   const isHighlightedCard = !isClosed && isMine;
-  const countLabel = isClosed ? `${voteCount}표 · ${percent}%` : `${voteCount}표`;
+  const count = `${voteCount}${isMultiple ? '명' : '표'}`;
+  const countLabel = isMultiple || isClosed ? `${count} · ${percent}%` : count;
 
   return (
     <View

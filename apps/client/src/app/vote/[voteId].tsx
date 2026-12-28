@@ -45,9 +45,9 @@ export default function VoteRoute() {
     }
   }, [shouldLeave, showToast]);
 
-  const handleSubmit = async (optionId: string) => {
+  const handleSubmit = async (optionIds: string[]) => {
     try {
-      await castBallot.mutateAsync([optionId]);
+      await castBallot.mutateAsync(optionIds);
       return true;
     } catch (submitError) {
       const { code, kind } = toAppError(submitError);
