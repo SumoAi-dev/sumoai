@@ -1,6 +1,6 @@
 import { NICKNAME_MAX_LENGTH, NICKNAME_PROBLEM_MESSAGES } from '@sumo-ai/shared';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { createTestApp } from '../test/create-test-app.util.ts';
 
@@ -102,5 +102,19 @@ describe('/users', () => {
 
     expect(withdrawn.status).toBe(204);
     expect(me.status).toBe(404);
+  });
+
+  it('탈퇴하면 그 사용자의 소켓을 끊는다. 탈퇴에 실패하면 끊지 않는다', async () => {
+    const { app, createLoggedInUser, socketProvider } = createTestApp();
+    const { user, accessToken } = await createLoggedInUser();
+    const disconnectUser = vi.spyOn(socketProvider, 'disconnectUser');
+    const withdraw = () =>
+      request(app).delete('/users/me').set('Authorization', `Bearer ${accessToken}`);
+
+    const first = await withdraw();
+    const second = await withdraw();
+
+    expect([first.status, second.status]).toEqual([204, 404]);
+    expect(disconnectUser.mock.calls).toEqual([[user.id.toString()]]);
   });
 });
