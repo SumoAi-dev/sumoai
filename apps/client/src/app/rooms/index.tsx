@@ -1,18 +1,46 @@
-import { useRouter } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BottomNav from '@/components/chat-room/BottomNav';
 import RoomListItem from '@/components/chat-room/RoomListItem';
 import { ChatBubbleIcon, SearchIcon } from '@/components/icons/Icons';
-import { sampleRooms } from '@/mocks/chatRoomMock';
+import ErrorBanner from '@/components/ui/ErrorBanner';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
+import useRoomsQuery from '@/hooks/queries/useRoomsQuery';
+import { toAppError } from '@/lib/appError';
+import { queryKeys } from '@/lib/queryKeys';
 import { theme } from '@/styles/theme';
+
+function toErrorMessage(error: unknown): string {
+  switch (toAppError(error).kind) {
+    case 'network':
+      return ERROR_MESSAGES.network;
+    case 'auth':
+      return ERROR_MESSAGES.sessionExpired;
+    default:
+      return ERROR_MESSAGES.server;
+  }
+}
 
 // 채팅방 목록. 방이 없으면 처음 화면(새 채팅방 만들기 안내)을 보여 준다.
 export default function RoomsScreen() {
   const router = useRouter();
-  const rooms = sampleRooms;
+  const queryClient = useQueryClient();
+  const { data, dataUpdatedAt, error, isLoading, refetch } = useRoomsQuery();
+  const rooms = data?.rooms ?? [];
+  const listedAt = new Date(dataUpdatedAt); // 목록을 받은 시각. 다시 받을 때마다 "5분 전" 도 새로 센다
   const hasRooms = rooms.length > 0; // 방 있는지 없는지
 
+  // 채팅방에서 돌아오면 마지막 메시지와 안 읽은 개수가 바뀌었을 수 있어서 다시 받는다.
+  useFocusEffect(
+    useCallback(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.all() });
+    }, [queryClient]),
+  );
+
+  const handleRetry = () => void refetch();
   const handleNewRoomPress = () => router.push('/rooms/new'); // 버튼 누르면 실행될 것
   // 방 하나를 누르면 그 방의 채팅방으로 이동
   const handleRoomPress = (roomId: string) =>
@@ -44,14 +72,34 @@ export default function RoomsScreen() {
         </View>
       </View>
 
-      {hasRooms ? (
+      {error && (
+        <View style={styles.error}>
+          <ErrorBanner message={toErrorMessage(error)} onRetry={handleRetry} />
+        </View>
+      )}
+
+      {isLoading && (
+        <View style={styles.empty}>
+          <ActivityIndicator
+            accessibilityLabel="채팅방 불러오는 중"
+            color={theme.color.brand.primary}
+          />
+        </View>
+      )}
+
+      {hasRooms && (
         <FlatList
           data={rooms}
           keyExtractor={(room) => room.id}
-          renderItem={({ item }) => <RoomListItem room={item} onPress={handleRoomPress} />}
+          renderItem={({ item }) => (
+            <RoomListItem room={item} now={listedAt} onPress={handleRoomPress} />
+          )}
           contentContainerStyle={styles.list}
         />
-      ) : (
+      )}
+
+      {/* 불러오는 중이거나 실패했을 때는 방이 없다고 보여 주지 않는다. */}
+      {!hasRooms && !isLoading && !error && (
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
             <ChatBubbleIcon />
@@ -71,6 +119,9 @@ export default function RoomsScreen() {
           </Text>
         </View>
       )}
+
+      {/* 방 목록이 없는 동안에도 탭 바를 화면 아래에 둔다. */}
+      {!hasRooms && error && <View style={styles.spacer} />}
 
       <BottomNav onMyInfoPress={handleMyInfoPress} />
     </SafeAreaView>
@@ -118,6 +169,13 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 24,
     color: theme.color.text.onDark,
+  },
+  error: {
+    paddingTop: theme.space.md,
+    paddingHorizontal: theme.space.xl,
+  },
+  spacer: {
+    flex: 1,
   },
   list: {
     paddingTop: theme.space.sm,

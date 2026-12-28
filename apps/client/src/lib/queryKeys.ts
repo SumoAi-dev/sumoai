@@ -6,4 +6,9 @@ export const queryKeys = {
   devUsers: {
     all: () => ['devUsers'] as const,
   },
+  rooms: {
+    all: () => ['rooms'] as const,
+    // 사람마다 방이 달라서 사용자 id 를 넣는다. 다른 계정으로 로그인하면 새로 받는다.
+    list: (userId: string | null) => ['rooms', 'list', userId] as const,
+  },
 };
