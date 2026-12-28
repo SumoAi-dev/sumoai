@@ -36,7 +36,7 @@ export class NetworkError extends Error {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   // 로그인이 필요한 요청은 액세스 토큰을 넘긴다 → Authorization: Bearer <토큰>
   accessToken?: string | null;

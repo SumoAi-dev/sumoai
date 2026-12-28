@@ -3,8 +3,8 @@ import AiMarkIcon from '@/components/ui/icons/AiMarkIcon';
 import LockIcon from '@/components/ui/icons/LockIcon';
 import { theme } from '@/styles/theme';
 
-// ai: AI 가 만들었다는 안내 (연파랑) · locked: 이미 투표가 시작돼 못 바꾼다는 안내 (회색)
-type FormNoticeTone = 'ai' | 'locked';
+// ai: AI 가 만들었다는 안내 · info: 수정 화면의 「i」 안내 (둘 다 연파랑) · locked: 이미 투표가 시작돼 못 바꾼다는 안내 (회색)
+type FormNoticeTone = 'ai' | 'info' | 'locked';
 
 interface FormNoticeBoxProps {
   tone: FormNoticeTone;
@@ -13,15 +13,19 @@ interface FormNoticeBoxProps {
 }
 
 function FormNoticeBox({ tone, title, description }: FormNoticeBoxProps) {
-  const isAi = tone === 'ai';
+  const isLocked = tone === 'locked';
 
   return (
-    <View style={[styles.box, isAi ? styles.boxAi : styles.boxLocked]}>
-      <View style={styles.icon}>
-        {isAi ? <AiMarkIcon /> : <LockIcon color={theme.color.text.tertiary} />}
-      </View>
+    <View style={[styles.box, isLocked ? styles.boxLocked : styles.boxBlue]}>
+      {tone === 'info' ? null : (
+        <View style={styles.icon}>
+          {isLocked ? <LockIcon color={theme.color.text.tertiary} /> : <AiMarkIcon />}
+        </View>
+      )}
       <View style={styles.texts}>
-        <Text style={[styles.title, isAi ? styles.titleAi : styles.titleLocked]}>{title}</Text>
+        <Text style={[styles.title, isLocked ? styles.titleLocked : styles.titleBlue]}>
+          {title}
+        </Text>
         <Text style={styles.description}>{description}</Text>
       </View>
     </View>
@@ -38,7 +42,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: theme.space.xs,
   },
-  boxAi: {
+  boxBlue: {
     backgroundColor: theme.color.brand.primarySoft,
     borderColor: theme.color.brand.primaryBorder,
   },
@@ -55,7 +59,7 @@ const styles = StyleSheet.create({
   title: {
     ...theme.typography.caption13Medium,
   },
-  titleAi: {
+  titleBlue: {
     color: theme.color.brand.primary,
   },
   titleLocked: {
