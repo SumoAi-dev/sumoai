@@ -15,18 +15,31 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  MessageController,
+  MessageSocketController,
+  RoomController,
+  RoomSocketController,
   UserController,
 } from '#controllers';
-import { createRequireAuth } from '#middlewares';
-import { createAnthropic, createDb, GoogleAuthProvider, TokenProvider } from '#providers';
+import { createRequireAuth, createSocketAuth } from '#middlewares';
 import {
+  createAnthropic,
+  createDb,
+  GoogleAuthProvider,
+  SocketProvider,
+  TokenProvider,
+} from '#providers';
+import {
+  MessageRepository,
   RefreshTokenRepository,
+  RoomMemberRepository,
   TransactionRepository,
   UserConsentRepository,
   UserRepository,
 } from '#repositories';
-import { AiService, AuthService, UserService } from '#services';
+import { AiService, AuthService, MessageService, RoomService, UserService } from '#services';
 import type { Env } from '#common/config/env.ts';
+import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { AnthropicClient, Db } from '#providers';
 
 export interface Cradle {
@@ -38,20 +51,26 @@ export interface Cradle {
   anthropic: AnthropicClient;
   googleAuthProvider: GoogleAuthProvider;
   tokenProvider: TokenProvider;
+  socketProvider: SocketProvider;
 
   // repositories
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  roomMemberRepository: RoomMemberRepository;
+  messageRepository: MessageRepository;
   transactionRepository: TransactionRepository;
 
   // services
   aiService: AiService;
   authService: AuthService;
   userService: UserService;
+  roomService: RoomService;
+  messageService: MessageService;
 
   // middlewares
   requireAuth: RequestHandler;
+  socketAuth: SocketMiddleware;
 
   // controllers
   healthController: HealthController;
@@ -59,6 +78,10 @@ export interface Cradle {
   authController: AuthController;
   userController: UserController;
   devAuthController: DevAuthController;
+  roomController: RoomController;
+  messageController: MessageController;
+  roomSocketController: RoomSocketController;
+  messageSocketController: MessageSocketController;
   controller: Controller;
 }
 
@@ -88,6 +111,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    socketProvider: asClass(SocketProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     userRepository: asClass(UserRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -97,6 +124,14 @@ export const createContainer = () => {
     }),
 
     userConsentRepository: asClass(UserConsentRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomMemberRepository: asClass(RoomMemberRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageRepository: asClass(MessageRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -116,7 +151,19 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    roomService: asClass(RoomService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageService: asClass(MessageService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     requireAuth: asFunction(createRequireAuth, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    socketAuth: asFunction(createSocketAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -137,6 +184,22 @@ export const createContainer = () => {
     }),
 
     devAuthController: asClass(DevAuthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomController: asClass(RoomController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageController: asClass(MessageController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomSocketController: asClass(RoomSocketController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageSocketController: asClass(MessageSocketController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

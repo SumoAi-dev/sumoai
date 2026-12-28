@@ -2,4 +2,9 @@
 export { createAnthropic, type AnthropicClient } from './anthropic.provider.ts';
 export { createDb, type Db, type DbQuery } from './db.provider.ts';
 export { GoogleAuthProvider, type GoogleIdentity } from './google-auth.provider.ts';
-export { TokenProvider, type IssuedRefreshToken } from './token.provider.ts';
+export { SocketProvider } from './socket.provider.ts';
+export {
+  TokenProvider,
+  type IssuedRefreshToken,
+  type VerifiedAccessToken,
+} from './token.provider.ts';
