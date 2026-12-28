@@ -5,7 +5,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ErrorBanner from '@/components/ui/ErrorBanner';
-import InfoBox from '@/components/ui/InfoBox';
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import ParticipantList from '@/screens/vote/components/ParticipantList';
@@ -21,11 +20,6 @@ import {
 } from '@/screens/vote/voteLabels';
 import { getSelectedOptionIds, toggleOptionId } from '@/screens/vote/voteSelection';
 import { theme } from '@/styles/theme';
-
-const SELECT_GUIDE_MESSAGE =
-  '투표하면 지금까지의 결과를 볼 수 있어요. 마감 전까지는 선택을 바꿀 수 있어요.';
-const CLOSED_GUIDE_MESSAGE =
-  '결과는 채팅방에도 올라갔고, AI 요약의 「정해짐」에 반영돼요. 이제 선택은 바꿀 수 없어요.';
 
 interface VoteScreenProps {
   vote: VoteDetailResponse;
@@ -70,23 +64,6 @@ function VoteScreen({
 
   const voteCounts = vote.options.map((option) => option.voteCount);
   const maxVoteCount = Math.max(0, ...voteCounts);
-
-  const getGuideMessage = () => {
-    if (isClosed) {
-      return CLOSED_GUIDE_MESSAGE;
-    }
-    if (isSelecting) {
-      return SELECT_GUIDE_MESSAGE;
-    }
-    const waitingNames = vote.participants
-      .filter((participant) => !participant.hasVoted)
-      .map((participant) => `${participant.name}님`);
-    const waitingMessage =
-      waitingNames.length > 0
-        ? `${waitingNames.join(', ')}이 아직 투표하지 않았어요.`
-        : '모두 투표했어요.';
-    return `투표했어요. ${waitingMessage} 마감 전까지는 선택을 바꿀 수 있어요.`;
-  };
 
   const handleSubmitPress = async () => {
     if (selectedOptionIds.length === 0) {
@@ -174,8 +151,6 @@ function VoteScreen({
           );
         })}
 
-        <InfoBox message={getGuideMessage()} style={styles.guide} />
-
         <Text style={styles.sectionLabel}>참여 현황</Text>
         <ParticipantList participants={vote.participants} />
       </ScrollView>
@@ -244,9 +219,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.space.xl,
     paddingBottom: theme.space.xl,
     gap: 10,
-  },
-  guide: {
-    marginTop: theme.space.xs,
   },
   sectionLabel: {
     ...theme.typography.caption13Medium,
