@@ -8,6 +8,7 @@ import {
   keepAnalyzableMessages,
   toAiRequestMessages,
   type AiChatLogMessage,
+  type AiDecision,
   type AiSummaryResponse,
   type AiSummaryTrigger,
 } from '@sumo-ai/shared';
@@ -20,8 +21,14 @@ type UseRoomAiParams = {
   roomTitle: string;
   chatLog: AiChatLogMessage[];
   accessToken?: string | null;
+  // 질문 카드에서 고른 답. 요약을 부르는 순간의 값을 읽는다.
+  getDecisions?: () => AiDecision[];
   // 새 정리본이 도착했을 때 (자동 · 직접 요약 모두). questionCount 는 새 질문 개수.
   onNewSummary?: (questionCount: number) => void;
+  initialSummary?: Summary;
+  initialSummaryId?: string;
+  initialAnalyzedCount?: number;
+  initialAnalyzedKey?: string;
 };
 
 // 'ㅋㅋ' 같은 잡담만 늘 때는 키가 그대로라 새 대화로 보지 않는다.
@@ -57,20 +64,26 @@ export function useRoomAi({
   roomTitle,
   chatLog,
   accessToken,
+  getDecisions,
   onNewSummary,
+  initialSummary,
+  initialSummaryId,
+  initialAnalyzedCount = 0,
+  initialAnalyzedKey = '',
 }: UseRoomAiParams) {
   const requestMessages = toAiRequestMessages(chatLog);
   const analyzableCount = countAnalyzableMessages(requestMessages);
   const windowKey = analyzableWindowKey(requestMessages);
-  const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
-  const [analyzedCount, setAnalyzedCount] = useState(0);
-  const [analyzedKey, setAnalyzedKey] = useState('');
+  const [summary, setSummary] = useState<Summary>(initialSummary ?? EMPTY_SUMMARY);
+  const [analyzedCount, setAnalyzedCount] = useState(initialAnalyzedCount);
+  const [analyzedKey, setAnalyzedKey] = useState(initialAnalyzedKey);
   const [autoRetryAt, setAutoRetryAt] = useState(0);
   // 하루 한도에 걸린 날짜. 그날만 자동 요청을 멈추고, 날짜가 바뀌면 다시 자동으로 정리한다.
   const [autoPausedDay, setAutoPausedDay] = useState('');
   const isAnalyzingRef = useRef(false);
   // 마지막으로 화면에 반영한 정리본 id
-  const appliedSummaryIdRef = useRef<string | undefined>(undefined);
+  const appliedSummaryIdRef = useRef<string | undefined>(initialSummaryId);
+  const [summaryId, setSummaryId] = useState(initialSummaryId);
   const summarizeRef = useRef<(trigger: AiSummaryTrigger) => Promise<unknown>>(
     async () => undefined,
   );
@@ -86,6 +99,7 @@ export function useRoomAi({
           roomTitle,
           messages: requestMessages,
           trigger,
+          decisions: getDecisions?.() ?? [],
         },
         accessToken,
       );
@@ -94,6 +108,7 @@ export function useRoomAi({
       // 못 받은 정리본이면 ready 와 똑같이 반영하고, 골라 둔 결정도 다시 붙인다.
       if (shouldReplaceSummary(result, appliedSummaryIdRef.current)) {
         appliedSummaryIdRef.current = result.summaryId;
+        setSummaryId(result.summaryId);
         setSummary({ status: 'idle', lines: result.lines, questions: result.questions });
         onNewSummary?.(result.questions.length);
       } else {
@@ -157,5 +172,7 @@ export function useRoomAi({
     canSummarize,
     summarize,
     setSummary,
+    analyzedKey,
+    summaryId,
   };
 }
