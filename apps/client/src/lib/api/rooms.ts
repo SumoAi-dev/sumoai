@@ -24,3 +24,10 @@ export const putRoomRead = (roomId: string, messageId: string, accessToken: stri
     body: { messageId },
     accessToken,
   });
+
+// 방에서 나간다
+export const leaveRoom = (roomId: string, accessToken: string | null) =>
+  apiRequest<void>(`/rooms/${encodeURIComponent(roomId)}/members/me`, {
+    method: 'DELETE',
+    accessToken,
+  });
