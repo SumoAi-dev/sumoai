@@ -1,6 +1,18 @@
-import type { RoomListResponse } from '@sumo-ai/shared';
+import type { MessageListResponse, RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
 import { apiRequest } from './client';
 
 // 내가 들어가 있는 채팅방 목록. 최근에 대화한 방이 맨 앞이다.
 export const getRooms = (accessToken: string | null) =>
   apiRequest<RoomListResponse>('/rooms', { accessToken });
+
+// 방 제목 · 멤버
+export const getRoom = (roomId: string, accessToken: string | null) =>
+  apiRequest<RoomDetailResponse>(`/rooms/${encodeURIComponent(roomId)}`, { accessToken });
+
+// 지난 메시지. before 를 넘기면 그 메시지보다 오래된 것을 준다. 최신 메시지가 맨 앞이다.
+export const getMessages = (roomId: string, before: string | null, accessToken: string | null) => {
+  const query = before === null ? '' : `?before=${encodeURIComponent(before)}`;
+  return apiRequest<MessageListResponse>(`/rooms/${encodeURIComponent(roomId)}/messages${query}`, {
+    accessToken,
+  });
+};

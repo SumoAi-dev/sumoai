@@ -1,3 +1,4 @@
+import type { ChatRoomMessage } from '@/components/chat-room/chatRoomMessage';
 import { SAMPLE_MEMBERS, type Member } from '@/mocks/members';
 
 // 화면 구성을 보려고 넣어 둔 예시 데이터. API 를 붙이면 지운다.
@@ -11,12 +12,6 @@ export interface RoomSummary {
   isFromAi: boolean;
   unreadCount: number;
 }
-
-export type ChatMessage =
-  | { id: string; type: 'member'; author: string; time: string; text: string }
-  | { id: string; type: 'mine'; text: string }
-  | { id: string; type: 'aiStatus'; text: string }
-  | { id: string; type: 'ai'; time: string; text: string; actionLabel: string };
 
 export type RoomMember = Member;
 
@@ -62,7 +57,7 @@ export function findSampleRoom(id: string | undefined): RoomSummary {
   return sampleRooms.find((room) => room.id === id) ?? japanTripRoom;
 }
 
-export const sampleMessages: ChatMessage[] = [
+export const sampleMessages: ChatRoomMessage[] = [
   {
     id: 'm1',
     type: 'member',

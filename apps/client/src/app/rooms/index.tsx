@@ -7,22 +7,10 @@ import BottomNav from '@/components/chat-room/BottomNav';
 import RoomListItem from '@/components/chat-room/RoomListItem';
 import { ChatBubbleIcon, SearchIcon } from '@/components/icons/Icons';
 import ErrorBanner from '@/components/ui/ErrorBanner';
-import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import useRoomsQuery from '@/hooks/queries/useRoomsQuery';
-import { toAppError } from '@/lib/appError';
 import { queryKeys } from '@/lib/queryKeys';
 import { theme } from '@/styles/theme';
-
-function toErrorMessage(error: unknown): string {
-  switch (toAppError(error).kind) {
-    case 'network':
-      return ERROR_MESSAGES.network;
-    case 'auth':
-      return ERROR_MESSAGES.sessionExpired;
-    default:
-      return ERROR_MESSAGES.server;
-  }
-}
+import { toLoadErrorMessage } from '@/utils/toLoadErrorMessage';
 
 // 채팅방 목록. 방이 없으면 처음 화면(새 채팅방 만들기 안내)을 보여 준다.
 export default function RoomsScreen() {
@@ -36,7 +24,7 @@ export default function RoomsScreen() {
   // 채팅방에서 돌아오면 마지막 메시지와 안 읽은 개수가 바뀌었을 수 있어서 다시 받는다.
   useFocusEffect(
     useCallback(() => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.all() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.lists() });
     }, [queryClient]),
   );
 
@@ -74,7 +62,7 @@ export default function RoomsScreen() {
 
       {error && (
         <View style={styles.error}>
-          <ErrorBanner message={toErrorMessage(error)} onRetry={handleRetry} />
+          <ErrorBanner message={toLoadErrorMessage(error)} onRetry={handleRetry} />
         </View>
       )}
 

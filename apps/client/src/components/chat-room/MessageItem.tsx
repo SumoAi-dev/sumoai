@@ -1,11 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ChatRoomMessage } from '@/components/chat-room/chatRoomMessage';
 import { CopyIcon, ReportIcon } from '@/components/icons/Icons';
-import type { ChatMessage } from '@/mocks/chatRoomMock';
 import { theme } from '@/styles/theme';
 
 interface MessageItemProps {
-  message: ChatMessage;
-  onReportPress: (message: ChatMessage) => void;
+  message: ChatRoomMessage;
+  onReportPress: (message: ChatRoomMessage) => void;
   onAiActionPress?: () => void;
 }
 
@@ -68,6 +68,8 @@ function MessageItem({ message, onReportPress, onAiActionPress }: MessageItemPro
           </View>
         </View>
       );
+    case 'notice':
+      return <Text style={styles.notice}>{message.text}</Text>;
     // 남은 경우는 AI 메시지
     default:
       return (
@@ -169,6 +171,11 @@ const styles = StyleSheet.create({
   statusText: {
     ...theme.typography.small12,
     color: theme.color.brand.primary,
+  },
+  notice: {
+    ...theme.typography.small12,
+    textAlign: 'center',
+    color: theme.color.text.placeholder,
   },
   aiRow: {
     flexDirection: 'row',
