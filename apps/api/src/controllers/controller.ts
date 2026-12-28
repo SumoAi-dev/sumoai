@@ -4,6 +4,8 @@ import type { Env } from '#common/config/env.ts';
 import type { AuthController } from './auth.controller.ts';
 import type { DevAuthController } from './dev-auth.controller.ts';
 import type { HealthController } from './health.controller.ts';
+import type { MessageController } from './message.controller.ts';
+import type { RoomController } from './room.controller.ts';
 import type { UserController } from './user.controller.ts';
 import type { VoteController } from './vote.controller.ts';
 
@@ -13,6 +15,8 @@ type Deps = {
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
+  roomController: RoomController;
+  messageController: MessageController;
   devAuthController: DevAuthController;
   voteController: VoteController;
 };
@@ -27,6 +31,8 @@ export class Controller {
     aiController,
     authController,
     userController,
+    roomController,
+    messageController,
     devAuthController,
     voteController,
   }: Deps) {
@@ -38,7 +44,12 @@ export class Controller {
       this.router.use('/auth', devAuthController.router);
     }
     this.router.use('/users', userController.router);
+<<<<<<< HEAD
     // /rooms/:roomId/votes 와 /votes/:voteId 를 모두 가져서 맨 앞(/)에 붙인다.
     this.router.use(voteController.router);
+=======
+    this.router.use('/rooms', roomController.router);
+    this.router.use('/rooms', messageController.router);
+>>>>>>> origin/develop
   }
 }

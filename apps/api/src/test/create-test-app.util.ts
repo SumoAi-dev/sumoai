@@ -6,34 +6,77 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  MessageController,
+  RoomController,
   UserController,
   VoteController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
+<<<<<<< HEAD
 import { GoogleAuthProvider, TokenProvider, type AnthropicClient } from '#providers';
 import { AiService, AuthService, UserService, VoteService } from '#services';
+=======
+import {
+  GoogleAuthProvider,
+  SocketProvider,
+  TokenProvider,
+  type AnthropicClient,
+} from '#providers';
+import {
+  AiService,
+  AuthService,
+  UserService,
+  type MessageService,
+  type RoomService,
+} from '#services';
+>>>>>>> origin/develop
 import {
   MemoryRefreshTokenRepository,
   MemoryTransactionRepository,
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from './memory-auth-repositories.util.ts';
+<<<<<<< HEAD
 import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
+=======
+import { createMemoryRoomRepositories } from './memory-room-repositories.util.ts';
+>>>>>>> origin/develop
 
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
 // isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
 // 진짜 구글 검증기는 인터넷(구글 공개키)이 필요해서 /auth/google 의 성공 흐름은 auth.service.test.ts 에서 본다.
-export function createTestApp({ isDevLoginEnabled = false } = {}) {
+// 메시지 조회 · 방 나가기는 가짜 함수를 넘겨서 확인한다. 서비스의 흐름은 각 service.test.ts 에서 본다.
+type Options = {
+  isDevLoginEnabled?: boolean;
+  leaveRoom?: RoomService['leave'];
+  listMessages?: MessageService['list'];
+};
+
+export function createTestApp({
+  isDevLoginEnabled = false,
+  leaveRoom = async () => {},
+  listMessages = async () => ({ messages: [], nextCursor: null }),
+}: Options = {}) {
   const tokenProvider = new TokenProvider({ env });
+  const socketProvider = new SocketProvider();
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
+<<<<<<< HEAD
   const voteRepository = new MemoryVoteRepository(userRepository);
+=======
+  const { roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
+>>>>>>> origin/develop
   const transactionRepository = new MemoryTransactionRepository({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+<<<<<<< HEAD
     voteRepository,
+=======
+    roomRepository,
+    roomMemberRepository,
+>>>>>>> origin/develop
   });
   const requireAuth = createRequireAuth({ tokenProvider });
 
@@ -58,7 +101,16 @@ export function createTestApp({ isDevLoginEnabled = false } = {}) {
       requireAuth,
     }),
     authController: new AuthController({ authService, requireAuth }),
-    userController: new UserController({ userService, requireAuth }),
+    userController: new UserController({ userService, socketProvider, requireAuth }),
+    roomController: new RoomController({
+      roomService: { leave: leaveRoom },
+      socketProvider,
+      requireAuth,
+    }),
+    messageController: new MessageController({
+      messageService: { list: listMessages },
+      requireAuth,
+    }),
     devAuthController: new DevAuthController({ authService }),
     voteController: new VoteController({ voteService, requireAuth }),
   });
@@ -80,7 +132,11 @@ export function createTestApp({ isDevLoginEnabled = false } = {}) {
     app: createApp({ env, controller }),
     createLoggedInUser,
     userRepository,
+<<<<<<< HEAD
     voteRepository,
     voteService,
+=======
+    socketProvider,
+>>>>>>> origin/develop
   };
 }

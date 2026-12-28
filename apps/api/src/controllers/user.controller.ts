@@ -2,11 +2,13 @@ import type { AgreeConsentsResponse, UpdateProfileResponse } from '@sumo-ai/shar
 import { Router, type RequestHandler } from 'express';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
+import type { SocketProvider } from '#providers';
 import type { UserService } from '#services';
 import { agreeConsentsSchema, updateProfileSchema } from './user.dto.ts';
 
 type Deps = {
   userService: UserService;
+  socketProvider: Pick<SocketProvider, 'disconnectUser'>;
   requireAuth: RequestHandler;
 };
 
@@ -14,7 +16,7 @@ type Deps = {
 export class UserController {
   readonly router = Router();
 
-  constructor({ userService, requireAuth }: Deps) {
+  constructor({ userService, socketProvider, requireAuth }: Deps) {
     this.router.use(requireAuth);
 
     // 약관 동의 저장 (약관 동의 화면의 "동의하고 시작하기")
@@ -47,7 +49,10 @@ export class UserController {
     this.router.delete(
       '/me',
       asyncHandler(async (_req, res) => {
-        await userService.withdraw(getAuthUserId(res));
+        const userId = getAuthUserId(res);
+        await userService.withdraw(userId);
+        // 탈퇴가 저장된 뒤 끊는다. 채팅 중이던 기기도 더는 메시지를 받지 않는다.
+        socketProvider.disconnectUser(userId);
         res.status(204).end();
       }),
     );

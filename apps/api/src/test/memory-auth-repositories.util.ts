@@ -130,6 +130,7 @@ export class MemoryUserConsentRepository {
 }
 
 // 진짜 TransactionRepository 처럼 work 에 저장소 묶음을 넘긴다. 메모리라 되돌리기(롤백)는 하지 않는다.
+<<<<<<< HEAD
 // voteRepository 를 넘기지 않으면 빈 메모리 투표 저장소를 쓴다.
 type MemoryRepositories = {
   userRepository: MemoryUserRepository;
@@ -154,6 +155,12 @@ export class MemoryTransactionRepository {
   }
 
   run<T>(work: (repositories: MemoryRepositories) => Promise<T>): Promise<T> {
+=======
+export class MemoryTransactionRepository<R> {
+  constructor(private readonly repositories: R) {}
+
+  run<T>(work: (repositories: R) => Promise<T>): Promise<T> {
+>>>>>>> origin/develop
     return work(this.repositories);
   }
 }
