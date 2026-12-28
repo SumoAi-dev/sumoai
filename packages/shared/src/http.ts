@@ -15,6 +15,7 @@ export type ApiErrorCode =
   | 'AUTH_REQUIRED' // 401 액세스 토큰 없음 · 만료 · 위조
   | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
+  | 'ROOM_NOT_FOUND' // 404 채팅방이 없거나 멤버가 아님
   | 'OUTDATED_TERMS' // 409 앱이 보여 준 약관 버전이 지금과 다름
   | 'NOT_ROOM_MEMBER' // 403 내가 속하지 않은 방의 데이터
   | 'NOT_FOUND' // 404 리소스 없음 (방 · 투표)

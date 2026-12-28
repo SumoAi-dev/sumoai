@@ -15,20 +15,40 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  MessageController,
+  MessageSocketController,
+  RoomController,
+  RoomSocketController,
   UserController,
   VoteController,
 } from '#controllers';
-import { createRequireAuth } from '#middlewares';
-import { createAnthropic, createDb, GoogleAuthProvider, TokenProvider } from '#providers';
+import { createRequireAuth, createSocketAuth } from '#middlewares';
 import {
+  createAnthropic,
+  createDb,
+  GoogleAuthProvider,
+  SocketProvider,
+  TokenProvider,
+} from '#providers';
+import {
+  MessageRepository,
   RefreshTokenRepository,
+  RoomMemberRepository,
   TransactionRepository,
   UserConsentRepository,
   UserRepository,
   VoteRepository,
 } from '#repositories';
-import { AiService, AuthService, UserService, VoteService } from '#services';
+import {
+  AiService,
+  AuthService,
+  MessageService,
+  RoomService,
+  UserService,
+  VoteService,
+} from '#services';
 import type { Env } from '#common/config/env.ts';
+import type { SocketMiddleware } from '#common/types/socket.type.ts';
 import type { AnthropicClient, Db } from '#providers';
 
 export interface Cradle {
@@ -40,12 +60,15 @@ export interface Cradle {
   anthropic: AnthropicClient;
   googleAuthProvider: GoogleAuthProvider;
   tokenProvider: TokenProvider;
+  socketProvider: SocketProvider;
 
   // repositories
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
   voteRepository: VoteRepository;
+  roomMemberRepository: RoomMemberRepository;
+  messageRepository: MessageRepository;
   transactionRepository: TransactionRepository;
 
   // services
@@ -53,9 +76,12 @@ export interface Cradle {
   authService: AuthService;
   userService: UserService;
   voteService: VoteService;
+  roomService: RoomService;
+  messageService: MessageService;
 
   // middlewares
   requireAuth: RequestHandler;
+  socketAuth: SocketMiddleware;
 
   // controllers
   healthController: HealthController;
@@ -64,6 +90,10 @@ export interface Cradle {
   userController: UserController;
   devAuthController: DevAuthController;
   voteController: VoteController;
+  roomController: RoomController;
+  messageController: MessageController;
+  roomSocketController: RoomSocketController;
+  messageSocketController: MessageSocketController;
   controller: Controller;
 }
 
@@ -93,6 +123,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    socketProvider: asClass(SocketProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     userRepository: asClass(UserRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -108,6 +142,15 @@ export const createContainer = () => {
     voteRepository: asClass(VoteRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
+
+    roomMemberRepository: asClass(RoomMemberRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageRepository: asClass(MessageRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     transactionRepository: asClass(TransactionRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -127,7 +170,20 @@ export const createContainer = () => {
     voteService: asClass(VoteService, {
       lifetime: Lifetime.SINGLETON,
     }),
+
+    roomService: asClass(RoomService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageService: asClass(MessageService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     requireAuth: asFunction(createRequireAuth, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    socketAuth: asFunction(createSocketAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -154,6 +210,23 @@ export const createContainer = () => {
     voteController: asClass(VoteController, {
       lifetime: Lifetime.SINGLETON,
     }),
+
+    roomController: asClass(RoomController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageController: asClass(MessageController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomSocketController: asClass(RoomSocketController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    messageSocketController: asClass(MessageSocketController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     controller: asClass(Controller, {
       lifetime: Lifetime.SINGLETON,
     }),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import {
@@ -7,18 +7,25 @@ import {
   MemoryUserConsentRepository,
   MemoryUserRepository,
 } from '../test/memory-auth-repositories.util.ts';
+import { createMemoryRoomRepositories } from '../test/memory-room-repositories.util.ts';
+import { MemoryVoteRepository } from '../test/memory-vote-repository.util.ts';
 import { UserService } from './user.service.ts';
 
 async function setup() {
   const userRepository = new MemoryUserRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
+  const { rooms, roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
+  const voteRepository = new MemoryVoteRepository(userRepository);
   const userService = new UserService({
     userRepository,
     transactionRepository: new MemoryTransactionRepository({
       userRepository,
       refreshTokenRepository,
       userConsentRepository,
+      voteRepository,
+      roomRepository,
+      roomMemberRepository,
     }),
   });
   const user = await userRepository.create({
@@ -28,13 +35,37 @@ async function setup() {
     email: 'jaeyoung@example.com',
     profileImageUrl: null,
   });
-  return { userService, userRepository, refreshTokenRepository, userId: user.id.toString() };
+  return {
+    userService,
+    userRepository,
+    refreshTokenRepository,
+    voteRepository,
+    roomRepository,
+    rooms,
+    userId: user.id.toString(),
+  };
 }
 
 async function expectHttpError(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toBeInstanceOf(HttpError);
   await expect(promise).rejects.toMatchObject({ code });
 }
+
+describe('UserService 탈퇴 여부', () => {
+  it('탈퇴하기 전에는 true, 탈퇴한 뒤에는 false', async () => {
+    const { userService, userId } = await setup();
+
+    expect(await userService.isActive(userId)).toBe(true);
+    await userService.withdraw(userId);
+    expect(await userService.isActive(userId)).toBe(false);
+  });
+
+  it('없는 사용자면 false', async () => {
+    const { userService } = await setup();
+
+    expect(await userService.isActive('999')).toBe(false);
+  });
+});
 
 describe('UserService 약관 동의', () => {
   it('필수 약관의 현재 버전에 모두 동의하면 hasAgreedTerms 가 true', async () => {
@@ -98,6 +129,36 @@ describe('UserService 회원 탈퇴', () => {
     });
     expect(user?.deletedAt).toBeInstanceOf(Date);
     expect(token.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it('들어가 있던 방에서 모두 나가고, 방장이면 남은 멤버에게 넘긴다', async () => {
+    const { userService, rooms, userId } = await setup();
+    const id = Number(userId);
+    rooms.set(1, { ownerId: id, memberIds: [id, 8, 9], isDeleted: false });
+    rooms.set(2, { ownerId: 8, memberIds: [8, id], isDeleted: false });
+    rooms.set(3, { ownerId: id, memberIds: [id], isDeleted: false });
+    rooms.set(4, { ownerId: 8, memberIds: [8, 9], isDeleted: false });
+
+    await userService.withdraw(userId);
+
+    expect(Object.fromEntries(rooms)).toEqual({
+      1: { ownerId: 8, memberIds: [8, 9], isDeleted: false },
+      2: { ownerId: 8, memberIds: [8], isDeleted: false },
+      3: { ownerId: id, memberIds: [], isDeleted: true },
+      4: { ownerId: 8, memberIds: [8, 9], isDeleted: false },
+    });
+  });
+
+  it('투표 마감과 같은 순서로 잠그도록, 방을 잠그기 전에 투표의 표를 먼저 지운다', async () => {
+    const { userService, voteRepository, roomRepository, rooms, userId } = await setup();
+    const id = Number(userId);
+    rooms.set(1, { ownerId: id, memberIds: [id, 8], isDeleted: false });
+    const deleteVotes = vi.spyOn(voteRepository, 'deleteOpenResponsesByUser');
+    const lockRoom = vi.spyOn(roomRepository, 'lockActive');
+
+    await userService.withdraw(userId);
+
+    expect(deleteVotes).toHaveBeenCalledBefore(lockRoom);
   });
 
   it('탈퇴한 뒤 같은 구글 계정으로 찾으면 없다 (다시 가입할 수 있다)', async () => {
