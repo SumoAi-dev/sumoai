@@ -154,6 +154,10 @@ export class MemoryVoteRepository {
     return this.findById(voteId);
   }
 
+  async lockForRead(voteId: number): Promise<VoteRecord | null> {
+    return this.findById(voteId);
+  }
+
   async create(input: CreateVoteInput): Promise<VoteRecord> {
     const vote: VoteRecord = {
       ...input,
@@ -254,15 +258,24 @@ export class MemoryVoteRepository {
     ];
   }
 
-  async deleteOpenResponsesByUser(userId: number, now = new Date()): Promise<void> {
+  async deleteOpenResponsesByUser(userId: number): Promise<void> {
+    const now = Date.now();
     this.responses = this.responses.filter((response) => {
       if (response.userId !== userId) {
         return true;
       }
       const vote = this.votes.get(response.voteId);
       const isOpen =
-        vote !== undefined && vote.status === 'open' && vote.deadlineAt.getTime() > now.getTime();
+        vote !== undefined && vote.status === 'open' && vote.deadlineAt.getTime() > now;
       return !isOpen;
+    });
+  }
+
+  async deleteResponsesOfWithdrawnUsers(voteId: number, deadlineAt: Date): Promise<void> {
+    this.responses = this.responses.filter((response) => {
+      const deletedAt = this.userRepository.users.get(response.userId)?.deletedAt ?? null;
+      const isWithdrawn = deletedAt !== null && deletedAt.getTime() <= deadlineAt.getTime();
+      return !(response.voteId === voteId && isWithdrawn);
     });
   }
 }

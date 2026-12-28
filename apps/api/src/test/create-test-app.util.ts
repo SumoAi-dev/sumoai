@@ -46,7 +46,7 @@ export function createTestApp({ isDevLoginEnabled = false } = {}) {
     transactionRepository,
   });
   const userService = new UserService({ userRepository, transactionRepository });
-  const voteService = new VoteService({ voteRepository, userRepository, transactionRepository });
+  const voteService = new VoteService({ voteRepository, transactionRepository });
 
   const controller = new Controller({
     env: { devLoginEnabled: isDevLoginEnabled },

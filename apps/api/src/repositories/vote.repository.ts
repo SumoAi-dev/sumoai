@@ -215,6 +215,13 @@ export class VoteRepository {
     return row ? toVote(row) : null;
   }
 
+  // 트랜잭션 안에서만 쓴다. 상세를 읽는 동안 투표하기 · 수정 · 삭제 · 마감이 끼어들지 못하게 한다.
+  // 읽는 사람끼리는 서로 막지 않는다 (FOR SHARE).
+  async lockForRead(voteId: number): Promise<VoteRecord | null> {
+    const row = await this.db.orm.public.Vote.where({ id: voteId }).forShare().first();
+    return row ? toVote(row) : null;
+  }
+
   async create(input: CreateVoteInput): Promise<VoteRecord> {
     const row = await this.db.orm.public.Vote.create(input);
     return toVote(row);
@@ -295,21 +302,46 @@ export class VoteRepository {
   }
 
   // 탈퇴: 아직 집계 중인(마감 전) 투표의 내 표만 지운다. 마감된 투표의 표는 결과가 바뀌지 않게 남긴다.
-  async deleteOpenResponsesByUser(userId: number, now = new Date()): Promise<void> {
+  // 트랜잭션 안에서만 쓴다. 마감 처리와 같은 투표 줄을 잠가서, 결과 메시지에 센 표를 나중에 지우는 일이 없게 한다.
+  async deleteOpenResponsesByUser(userId: number): Promise<void> {
     const responses = await this.db.orm.public.VoteResponse.where({ userId }).all();
     const voteIds = [...new Set(responses.map((response) => response.voteId))];
     if (voteIds.length === 0) {
       return;
     }
-    const openVotes = await this.db.orm.public.Vote.where((vote) => vote.id.in(voteIds))
+    // 여러 줄을 잠글 때는 id 순으로 잠가서, 동시에 탈퇴하는 두 사람이 서로를 기다리지 않게 한다.
+    const lockedVotes = await this.db.orm.public.Vote.where((vote) => vote.id.in(voteIds))
       .where({ status: 'open' })
-      .where((vote) => vote.deadlineAt.gt(now))
+      .orderBy((vote) => vote.id.asc())
+      .forNoKeyUpdate()
       .all();
+    // 잠금을 기다리는 동안 마감 시각이 지났을 수 있으니, 잠근 뒤의 시각으로 본다.
+    const now = Date.now();
+    const openVotes = lockedVotes.filter((vote) => vote.deadlineAt.getTime() > now);
     if (openVotes.length === 0) {
       return;
     }
     await this.db.orm.public.VoteResponse.where({ userId })
       .where((response) => response.voteId.in(openVotes.map((vote) => vote.id)))
+      .deleteAll();
+  }
+
+  // 마감할 때의 안전망: 마감 전에 탈퇴한 사람의 표가 남아 있으면 지운다.
+  // 보통은 탈퇴할 때 이미 지워져 있다. 마감 뒤에 탈퇴한 사람의 표는 남긴다.
+  async deleteResponsesOfWithdrawnUsers(voteId: number, deadlineAt: Date): Promise<void> {
+    const responses = await this.findResponses(voteId);
+    const voterIds = [...new Set(responses.map((response) => response.userId))];
+    if (voterIds.length === 0) {
+      return;
+    }
+    const withdrawnUsers = await this.db.orm.public.User.where((user) => user.id.in(voterIds))
+      .where((user) => user.deletedAt.lte(deadlineAt))
+      .all();
+    if (withdrawnUsers.length === 0) {
+      return;
+    }
+    await this.db.orm.public.VoteResponse.where({ voteId })
+      .where((response) => response.userId.in(withdrawnUsers.map((user) => user.id)))
       .deleteAll();
   }
 }

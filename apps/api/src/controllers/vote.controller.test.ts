@@ -387,6 +387,23 @@ describe('PATCH /votes/:voteId 투표 수정', () => {
     expect(earlier.body.error.code).toBe('VOTE_ALREADY_STARTED');
   });
 
+  it('선택지 id 앞에 0 이 붙어도 같은 선택지로 본다', async () => {
+    const context = await setup();
+    const { voteId, optionIds } = await createVote(context);
+    await castBallot(context, context.minji.accessToken, voteId, [optionIds[0]]);
+
+    const res = await updateVote(context, context.jaeyoung.accessToken, voteId, {
+      options: [
+        { id: `0${optionIds[0]}`, ...VOTE_BODY.options[0] },
+        { id: optionIds[1], ...VOTE_BODY.options[1] },
+        { title: '4일차' },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.options).toHaveLength(3);
+  });
+
   it('투표가 시작된 뒤 기존 선택지를 바꾸거나 빼면 409 OPTION_LOCKED', async () => {
     const context = await setup();
     const { voteId, optionIds } = await createVote(context);
@@ -442,6 +459,32 @@ describe('DELETE /votes/:voteId 투표 삭제', () => {
 });
 
 describe('회원 탈퇴와 투표', () => {
+  it('탈퇴한 뒤에는 남은 액세스 토큰으로 투표를 보거나 바꿀 수 없다 (404 USER_NOT_FOUND)', async () => {
+    const context = await setup();
+    const { voteId, optionIds } = await createVote(context);
+    const token = context.minji.accessToken;
+    await castBallot(context, token, voteId, [optionIds[0]]);
+    await request(context.app).delete('/users/me').set('Authorization', bearer(token));
+
+    const responses = [
+      await request(context.app).get(`/votes/${voteId}`).set('Authorization', bearer(token)),
+      await castBallot(context, token, voteId, [optionIds[0]]),
+      await updateVote(context, token, voteId, { topic: '새 주제' }),
+      await request(context.app).delete(`/votes/${voteId}`).set('Authorization', bearer(token)),
+      await request(context.app)
+        .post(`/rooms/${context.room.id}/votes`)
+        .set('Authorization', bearer(token))
+        .send({ ...VOTE_BODY, deadline: hoursFromNow(24) }),
+    ];
+
+    for (const response of responses) {
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe('USER_NOT_FOUND');
+    }
+    // 탈퇴할 때 지운 표가 다시 생기지 않는다
+    expect(context.voteRepository.responses).toHaveLength(0);
+  });
+
   it('마감 전 투표의 표는 지우고, 마감된 투표의 표는 남긴다', async () => {
     const context = await setup();
     const open = await createVote(context);
@@ -538,6 +581,30 @@ describe('투표 마감 스케줄러 (closeExpiredVotes)', () => {
       },
       { voteId: Number(empty.voteId), itemKey: null, votedCount: 0, winners: [] },
     ]);
+  });
+
+  it('마감 전에 탈퇴한 사람의 표가 남아 있으면 빼고 세고, 마감 뒤에 탈퇴한 사람의 표는 센다', async () => {
+    const context = await setup();
+    const { voteId, optionIds } = await createVote(context);
+    await castBallot(context, context.jaeyoung.accessToken, voteId, [optionIds[0]]);
+    await castBallot(context, context.minji.accessToken, voteId, [optionIds[1]]);
+    const deadlineAt = expireVote(context, voteId);
+    // 탈퇴 처리에서 표 정리가 빠진 상황: 개인정보만 지우고 표는 남긴다
+    await context.userRepository.anonymize(
+      context.minji.user.id,
+      new Date(deadlineAt.getTime() - HOUR_MS),
+    );
+    await context.userRepository.anonymize(
+      context.jaeyoung.user.id,
+      new Date(deadlineAt.getTime() + 1),
+    );
+
+    await context.voteService.closeExpiredVotes();
+
+    expect(closedMessages(context)[0]?.payload).toMatchObject({
+      votedCount: 1,
+      winners: [{ optionId: Number(optionIds[0]), voteCount: 1 }],
+    });
   });
 
   it('마감 전 투표와 지운 투표는 건드리지 않는다', async () => {

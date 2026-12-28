@@ -22,10 +22,14 @@ const CLOSE_BATCH_SIZE = 50;
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type VoteTransactionRepositories = {
+  userRepository: Pick<UserRepository, 'findById' | 'lockActive'>;
   voteRepository: Pick<
     VoteRepository,
     | 'findRoom'
     | 'isActiveMember'
+    | 'findActiveMembers'
+    | 'lockForRead'
+    | 'deleteResponsesOfWithdrawnUsers'
     | 'createCardMessage'
     | 'updateCardMessageContent'
     | 'touchRoomLastMessage'
@@ -46,17 +50,7 @@ type VoteTransactionRepositories = {
 
 // 테스트에서 메모리 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  voteRepository: Pick<
-    VoteRepository,
-    | 'findById'
-    | 'findRoom'
-    | 'isActiveMember'
-    | 'findActiveMembers'
-    | 'findOptions'
-    | 'findResponses'
-    | 'findExpiredOpenVoteIds'
-  >;
-  userRepository: Pick<UserRepository, 'findById'>;
+  voteRepository: Pick<VoteRepository, 'findExpiredOpenVoteIds'>;
   transactionRepository: TransactionRunner<VoteTransactionRepositories>;
 };
 
@@ -65,6 +59,11 @@ type UpdateOptionInput = VoteOptionInput & { id?: string };
 
 function notFound() {
   return new HttpError(404, 'NOT_FOUND', '찾을 수 없습니다.');
+}
+
+// 탈퇴한 사람은 남은 액세스 토큰으로 와도 없는 사용자로 본다 (/auth/me 와 같은 응답).
+function userNotFound() {
+  return new HttpError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
 }
 
 function notRoomMember() {
@@ -124,12 +123,10 @@ function isSameOption(saved: VoteOptionRecord, input: UpdateOptionInput): boolea
 // 투표: 만들기 · 보기 · 투표하기 · 수정 · 삭제 (명세 28~32)
 export class VoteService {
   private readonly voteRepository: Deps['voteRepository'];
-  private readonly userRepository: Deps['userRepository'];
   private readonly transactionRepository: Deps['transactionRepository'];
 
-  constructor({ voteRepository, userRepository, transactionRepository }: Deps) {
+  constructor({ voteRepository, transactionRepository }: Deps) {
     this.voteRepository = voteRepository;
-    this.userRepository = userRepository;
     this.transactionRepository = transactionRepository;
   }
 
@@ -147,7 +144,9 @@ export class VoteService {
     }
     const isAiGenerated = input.isAiGenerated ?? false;
 
-    const voteId = await this.transactionRepository.run(async ({ voteRepository }) => {
+    const voteId = await this.transactionRepository.run(async (repositories) => {
+      const { voteRepository } = repositories;
+      await this.lockActiveUser(repositories, viewerId);
       const room = await voteRepository.findRoom(roomNumber);
       if (!room) {
         throw notFound();
@@ -184,24 +183,34 @@ export class VoteService {
     return this.getVote(userId, String(voteId));
   }
 
-  // 29. 투표 상세 조회. 방 멤버만 볼 수 있다.
+  // 29. 투표 상세 조회. 탈퇴하지 않은 방 멤버만 볼 수 있다.
+  // 투표 · 선택지 · 표를 읽는 사이에 바뀌면 서로 어긋나므로, 투표 줄에 읽기 잠금을 걸고 함께 읽는다.
   async getVote(userId: string, voteId: string): Promise<VoteDetailResponse> {
     const viewerId = parseUserId(userId);
-    const vote = await this.voteRepository.findById(parseResourceId(voteId));
-    if (!vote) {
-      throw notFound();
-    }
-    const room = await this.voteRepository.findRoom(vote.roomId);
-    if (!room) {
-      throw notFound();
-    }
-    if (!(await this.voteRepository.isActiveMember(room.id, viewerId))) {
-      throw notRoomMember();
-    }
-    if (vote.deletedAt !== null) {
-      throw voteDeleted();
-    }
-    return this.toDetail(vote, room, viewerId);
+    const voteNumber = parseResourceId(voteId);
+
+    return this.transactionRepository.run(async (repositories) => {
+      const { userRepository, voteRepository } = repositories;
+      const viewer = await userRepository.findById(viewerId);
+      if (!viewer || viewer.deletedAt !== null) {
+        throw userNotFound();
+      }
+      const vote = await voteRepository.lockForRead(voteNumber);
+      if (!vote) {
+        throw notFound();
+      }
+      const room = await voteRepository.findRoom(vote.roomId);
+      if (!room) {
+        throw notFound();
+      }
+      if (!(await voteRepository.isActiveMember(room.id, viewerId))) {
+        throw notRoomMember();
+      }
+      if (vote.deletedAt !== null) {
+        throw voteDeleted();
+      }
+      return this.toDetail(repositories, vote, room, viewerId);
+    });
   }
 
   // 30. 투표하기 · 선택 바꾸기. 내 표를 요청한 선택지로 덮어쓴다.
@@ -214,8 +223,9 @@ export class VoteService {
     const voteNumber = parseResourceId(voteId);
     const chosenIds = [...new Set(optionIds.map(parseOptionId))];
 
-    await this.transactionRepository.run(async ({ voteRepository }) => {
-      const vote = await this.lockVisibleVote(voteRepository, voteNumber, viewerId);
+    await this.transactionRepository.run(async (repositories) => {
+      const { voteRepository } = repositories;
+      const vote = await this.lockVisibleVote(repositories, voteNumber, viewerId);
       if (isClosed(vote, new Date())) {
         throw voteClosed();
       }
@@ -244,8 +254,9 @@ export class VoteService {
     const viewerId = parseUserId(userId);
     const voteNumber = parseResourceId(voteId);
 
-    await this.transactionRepository.run(async ({ voteRepository }) => {
-      const vote = await this.lockVisibleVote(voteRepository, voteNumber, viewerId);
+    await this.transactionRepository.run(async (repositories) => {
+      const { voteRepository } = repositories;
+      const vote = await this.lockVisibleVote(repositories, voteNumber, viewerId);
       if (vote.createdBy !== viewerId) {
         throw notVoteCreator();
       }
@@ -300,8 +311,9 @@ export class VoteService {
     const viewerId = parseUserId(userId);
     const voteNumber = parseResourceId(voteId);
 
-    await this.transactionRepository.run(async ({ voteRepository }) => {
-      const vote = await this.lockVisibleVote(voteRepository, voteNumber, viewerId);
+    await this.transactionRepository.run(async (repositories) => {
+      const { voteRepository } = repositories;
+      const vote = await this.lockVisibleVote(repositories, voteNumber, viewerId);
       if (vote.createdBy !== viewerId) {
         throw notVoteCreator();
       }
@@ -345,6 +357,8 @@ export class VoteService {
     ) {
       return false;
     }
+    // 마감 전에 탈퇴한 사람의 표가 어떤 이유로든 남아 있으면, 세기 전에 지운다 (안전망).
+    await voteRepository.deleteResponsesOfWithdrawnUsers(vote.id, vote.deadlineAt);
     // 처리한 시각은 최대 1분 늦을 수 있어서, 실제 마감 시각을 적는다.
     await voteRepository.markClosed(vote.id, vote.deadlineAt);
 
@@ -385,12 +399,26 @@ export class VoteService {
     return true;
   }
 
-  // 투표 줄을 잠그고, 있는 투표인지 · 내가 그 방 멤버인지 · 지워지지 않았는지 확인한다.
+  // 탈퇴하지 않은 사용자인지 보고 그 줄을 잠근다. 탈퇴도 같은 줄을 잠그므로,
+  // 확인한 직후에 탈퇴가 끝나고 그 뒤에 표가 저장되는 일이 없다.
+  private async lockActiveUser(
+    { userRepository }: Pick<VoteTransactionRepositories, 'userRepository'>,
+    userId: number,
+  ): Promise<void> {
+    if (!(await userRepository.lockActive(userId))) {
+      throw userNotFound();
+    }
+  }
+
+  // 사용자 줄과 투표 줄을 잠그고, 있는 투표인지 · 내가 그 방 멤버인지 · 지워지지 않았는지 확인한다.
+  // 탈퇴와 같은 순서(사용자 → 투표)로 잠가서 서로를 기다리며 멈추지 않게 한다.
   private async lockVisibleVote(
-    voteRepository: VoteTransactionRepositories['voteRepository'],
+    repositories: VoteTransactionRepositories,
     voteId: number,
     viewerId: number,
   ): Promise<VoteRecord> {
+    const { voteRepository } = repositories;
+    await this.lockActiveUser(repositories, viewerId);
     const vote = await voteRepository.lockById(voteId);
     if (!vote || !(await voteRepository.findRoom(vote.roomId))) {
       throw notFound();
@@ -425,7 +453,10 @@ export class VoteService {
 
     if (hasVotes) {
       const isLockedKept = saved.every((option) => {
-        const input = inputs.find((item) => item.id === String(option.id));
+        // "06" 과 "6" 을 같은 선택지로 보도록 숫자로 비교한다.
+        const input = inputs.find(
+          (item) => item.id !== undefined && parseOptionId(item.id) === option.id,
+        );
         return input !== undefined && isSameOption(option, input);
       });
       if (!isLockedKept) {
@@ -463,16 +494,15 @@ export class VoteService {
   }
 
   private async toDetail(
+    { userRepository, voteRepository }: VoteTransactionRepositories,
     vote: VoteRecord,
     room: VoteRoom,
     viewerId: number,
   ): Promise<VoteDetailResponse> {
-    const [options, responses, members, creator] = await Promise.all([
-      this.voteRepository.findOptions(vote.id),
-      this.voteRepository.findResponses(vote.id),
-      this.voteRepository.findActiveMembers(room.id),
-      this.userRepository.findById(vote.createdBy),
-    ]);
+    const options = await voteRepository.findOptions(vote.id);
+    const responses = await voteRepository.findResponses(vote.id);
+    const members = await voteRepository.findActiveMembers(room.id);
+    const creator = await userRepository.findById(vote.createdBy);
 
     const now = new Date();
     const status = isClosed(vote, now) ? 'closed' : 'open';
