@@ -3,6 +3,7 @@ import {
   type AgreeConsentsResponse,
   type DevUsersResponse,
   type GoogleLoginResponse,
+  type RefreshTokenResponse,
   type UpdateProfileResponse,
 } from '@sumo-ai/shared';
 import { apiGet, apiRequest } from './client';
@@ -20,6 +21,10 @@ export const postConsents = (accessToken: string) =>
     body: { consents: REQUIRED_CONSENTS },
     accessToken,
   });
+
+// 새 토큰 받기. 쓴 리프레시 토큰은 다시 쓸 수 없어서, 직접 부르지 말고 lib/session.ts 의 tokenStore 를 쓴다.
+export const postRefreshToken = (refreshToken: string) =>
+  apiRequest<RefreshTokenResponse>('/auth/refresh', { method: 'POST', body: { refreshToken } });
 
 export const postLogout = (refreshToken: string) =>
   apiRequest<void>('/auth/logout', { method: 'POST', body: { refreshToken } });

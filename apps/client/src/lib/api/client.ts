@@ -1,6 +1,6 @@
 import type { ApiErrorDetail, ApiErrorResponse } from '@sumo-ai/shared';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 // 서버가 이 시간 안에 답하지 않으면 요청을 끊고 "인터넷 연결" 오류로 본다.
 // 서버가 멈춰도 로그아웃 같은 버튼이 영영 기다리지 않게 한다.
@@ -42,6 +42,14 @@ type RequestOptions = {
   accessToken?: string | null;
 };
 
+// 만료된 액세스 토큰을 받아 새 토큰을 돌려주는 함수. lib/session.ts 가 넣는다.
+type AccessTokenRefresher = (staleToken: string) => Promise<string | null>;
+let refreshAccessToken: AccessTokenRefresher | null = null;
+
+export function setAccessTokenRefresher(refresher: AccessTokenRefresher | null) {
+  refreshAccessToken = refresher;
+}
+
 function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   return typeof value === 'object' && value !== null && 'error' in value;
 }
@@ -59,7 +67,24 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
   }
 }
 
+// 액세스 토큰이 만료됐으면(401) 새 토큰을 받아 한 번만 다시 보낸다.
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    const { accessToken } = options;
+    if (!(error instanceof ApiError && error.status === 401) || !accessToken) {
+      throw error;
+    }
+    const newAccessToken = await refreshAccessToken?.(accessToken);
+    if (!newAccessToken) {
+      throw error;
+    }
+    return await sendRequest<T>(path, { ...options, accessToken: newAccessToken });
+  }
+}
+
+async function sendRequest<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = 'GET', body, accessToken } = options;
   const headers: Record<string, string> = {};
   if (body !== undefined) {

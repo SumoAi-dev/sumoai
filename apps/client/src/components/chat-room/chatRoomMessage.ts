@@ -4,7 +4,8 @@ import { countDaysBetween, formatCalendarDate } from '@/utils/formatRelativeTime
 // 채팅방 화면에 그리는 한 줄. 서버가 준 ChatMessage 를 이 모양으로 바꿔서 그린다.
 export type ChatRoomMessage =
   | { id: string; type: 'member'; author: string; time: string; text: string }
-  | { id: string; type: 'mine'; text: string }
+  // status 가 없으면 서버에 저장된 메시지
+  | { id: string; type: 'mine'; text: string; status?: 'sending' | 'failed' }
   | { id: string; type: 'aiStatus'; text: string }
   | { id: string; type: 'ai'; time: string; text: string; actionLabel: string }
   // 가운데 회색 글자: 날짜, 시스템 메시지
