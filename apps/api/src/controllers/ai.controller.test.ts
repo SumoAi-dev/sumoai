@@ -3,10 +3,14 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '#middlewares';
 import { createTestApp } from '../test/create-test-app.util.ts';
-import type { AiService } from '#services';
+import type { AiService, RoomService } from '#services';
+import { roomNotFound } from '../services/room.service.ts';
 import { AiController } from './ai.controller.ts';
 
-function appWith(aiService: Partial<AiService>) {
+function appWith(
+  aiService: Partial<AiService>,
+  assertMember: RoomService['assertMember'] = async () => {},
+) {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
   app.use(
@@ -15,6 +19,7 @@ function appWith(aiService: Partial<AiService>) {
     new AiController({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       aiService: aiService as AiService,
+      roomService: { assertMember },
       requireAuth: (_req, res, next) => {
         res.locals.userId = 'user-1';
         next();
@@ -65,6 +70,53 @@ describe('POST /ai/summary', () => {
       'user-1',
       expect.not.objectContaining({ userId: 'someone-else' }),
     );
+  });
+
+  it('멤버는 요약을 받고, 방을 나가면 404 이고 요약하지 않는다', async () => {
+    const summary = {
+      lines: ['오사카'],
+      questions: [],
+      analyzedCount: 1,
+      status: 'ready' as const,
+    };
+    const summarize = vi.fn(async () => summary);
+    const activeUserIds = new Set(['user-1']);
+    const assertMember = vi.fn(async (userId: string) => {
+      if (!activeUserIds.has(userId)) throw roomNotFound();
+    });
+    const app = appWith({ summarize }, assertMember);
+    const requestSummary = () =>
+      request(app)
+        .post('/ai/summary')
+        .send({ ...body, roomId: '1' });
+
+    const memberRes = await requestSummary();
+    expect(memberRes.status).toBe(200);
+    expect(memberRes.body).toEqual(summary);
+    expect(assertMember).toHaveBeenCalledWith('user-1', 1);
+
+    activeUserIds.delete('user-1');
+    const leftRes = await requestSummary();
+    expect(leftRes.status).toBe(404);
+    expect(leftRes.body.error.code).toBe('ROOM_NOT_FOUND');
+    expect(summarize).toHaveBeenCalledOnce();
+  });
+
+  it('아직 DB 에 없는 새 방은 멤버 확인 없이 요약한다', async () => {
+    const summarize = vi.fn(async () => ({
+      lines: [],
+      questions: [],
+      analyzedCount: 1,
+      status: 'ready' as const,
+    }));
+    const assertMember = vi.fn(async () => {
+      throw roomNotFound();
+    });
+    const res = await request(appWith({ summarize }, assertMember))
+      .post('/ai/summary')
+      .send({ ...body, roomId: 'new' });
+    expect(res.status).toBe(200);
+    expect(assertMember).not.toHaveBeenCalled();
   });
 
   it('AI 가 실패하면 502', async () => {

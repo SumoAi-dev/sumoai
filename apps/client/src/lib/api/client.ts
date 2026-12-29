@@ -1,6 +1,6 @@
 import type { ApiErrorDetail, ApiErrorResponse } from '@sumo-ai/shared';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 // 서버가 이 시간 안에 답하지 않으면 요청을 끊고 "인터넷 연결" 오류로 본다.
 // 서버가 멈춰도 로그아웃 같은 버튼이 영영 기다리지 않게 한다.
@@ -42,16 +42,29 @@ type RequestOptions = {
   accessToken?: string | null;
 };
 
+// 만료된 액세스 토큰을 받아 새 토큰을 돌려주는 함수. lib/session.ts 가 넣는다.
+type AccessTokenRefresher = (staleToken: string) => Promise<string | null>;
+let refreshAccessToken: AccessTokenRefresher | null = null;
+
+export function setAccessTokenRefresher(refresher: AccessTokenRefresher | null) {
+  refreshAccessToken = refresher;
+}
+
 function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   return typeof value === 'object' && value !== null && 'error' in value;
 }
 
-// fetch 가 응답을 받지 못하면(연결 실패 · 시간 초과로 끊음) NetworkError 로 바꾼다.
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+// 응답을 끝까지 받지 못하면(연결 실패 · 시간 초과로 끊음) NetworkError 로 바꾼다.
+// 헤더만 오고 본문이 멈출 수도 있어서, 본문을 다 읽을 때까지 시간을 잰다.
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+): Promise<{ res: Response; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    return { res, text: await res.text() };
   } catch (error) {
     throw new NetworkError(`${url} 에 연결하지 못했습니다`, { cause: error });
   } finally {
@@ -59,7 +72,33 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
   }
 }
 
+// 액세스 토큰이 만료됐으면(401) 새 토큰을 받아 한 번만 다시 보낸다.
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    const { accessToken } = options;
+    if (!(error instanceof ApiError && error.status === 401) || !accessToken) {
+      throw error;
+    }
+    const newAccessToken = await refreshAccessToken?.(accessToken);
+    if (!newAccessToken) {
+      throw error;
+    }
+    return await sendRequest<T>(path, { ...options, accessToken: newAccessToken });
+  }
+}
+
+// JSON 이 아니거나 비어 있으면 null
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function sendRequest<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = 'GET', body, accessToken } = options;
   const headers: Record<string, string> = {};
   if (body !== undefined) {
@@ -69,7 +108,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers.Authorization = `Bearer ${accessToken}`;
   }
 
-  const res = await fetchWithTimeout(`${API_URL}${path}`, {
+  const { res, text } = await fetchWithTimeout(`${API_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -82,7 +121,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return undefined as T;
   }
 
-  const json: unknown = await res.json().catch(() => null);
+  const json = parseJson(text);
   if (!res.ok) {
     const error = isApiErrorResponse(json) ? json.error : null;
     throw new ApiError(

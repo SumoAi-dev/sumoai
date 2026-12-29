@@ -1,14 +1,25 @@
+import type { ChatMessage, RoomSummary } from '@sumo-ai/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { RoomSummary } from '@/mocks/chatRoomMock';
 import { theme } from '@/styles/theme';
+import { formatRelativeTime } from '@/utils/formatRelativeTime';
 
 interface RoomListItemProps {
   room: RoomSummary;
+  // "5분 전" 을 셀 기준 시각
+  now: Date;
   // 누른 방의 id 를 넘겨준다
   onPress: (roomId: string) => void;
 }
 
-function RoomListItem({ room, onPress }: RoomListItemProps) {
+// 마지막 메시지 미리보기: "민지: 토요일 저녁 7시 괜찮아?"
+function toPreview(message: ChatMessage): string {
+  const nickname = message.sender?.nickname;
+  const content = message.content ?? '';
+  return nickname ? `${nickname}: ${content}` : content;
+}
+
+function RoomListItem({ room, now, onPress }: RoomListItemProps) {
+  const { lastMessage } = room;
   const hasUnread = room.unreadCount > 0;
   const handlePress = () => onPress(room.id);
 
@@ -18,12 +29,14 @@ function RoomListItem({ room, onPress }: RoomListItemProps) {
         <Text style={styles.title} numberOfLines={1}>
           {room.title}
         </Text>
-        <Text style={styles.time}>{room.lastMessageAt}</Text>
+        {lastMessage && (
+          <Text style={styles.time}>{formatRelativeTime(lastMessage.createdAt, now)}</Text>
+        )}
       </View>
       <View style={styles.row}>
         <Text style={styles.preview} numberOfLines={1}>
-          {room.isFromAi && <Text style={styles.aiLabel}>AI: </Text>}
-          {room.lastMessage}
+          {lastMessage?.senderType === 'ai' && <Text style={styles.aiLabel}>AI: </Text>}
+          {lastMessage ? toPreview(lastMessage) : '아직 대화가 없어요'}
         </Text>
         {hasUnread && (
           <View style={styles.badge}>

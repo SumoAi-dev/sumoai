@@ -5,6 +5,7 @@ import type { MessageRecord } from '#repositories';
 export function toChatMessage(message: MessageRecord): ChatMessage {
   return {
     id: message.id.toString(),
+    clientMessageId: message.clientMessageId,
     roomId: message.roomId.toString(),
     senderType: message.senderType,
     sender: message.sender && {

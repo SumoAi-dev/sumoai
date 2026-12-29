@@ -1,12 +1,14 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ChatRoomMessage } from '@/components/chat-room/chatRoomMessage';
 import { CopyIcon, ReportIcon } from '@/components/icons/Icons';
-import type { ChatMessage } from '@/mocks/chatRoomMock';
 import { theme } from '@/styles/theme';
 
 interface MessageItemProps {
-  message: ChatMessage;
-  onReportPress: (message: ChatMessage) => void;
+  message: ChatRoomMessage;
+  onReportPress: (message: ChatRoomMessage) => void;
   onAiActionPress?: () => void;
+  // 보내지 못한 내 메시지를 다시 보낸다
+  onRetryPress?: (messageId: string) => void;
 }
 
 // 다른 사람 · AI 메시지 오른쪽 위에 붙는 복사 · 신고 버튼. 복사는 아직 기능이 없다.
@@ -32,7 +34,7 @@ function MessageTools({ onReportPress }: { onReportPress: () => void }) {
   );
 }
 
-function MessageItem({ message, onReportPress, onAiActionPress }: MessageItemProps) {
+function MessageItem({ message, onReportPress, onAiActionPress, onRetryPress }: MessageItemProps) {
   const handleReportPress = () => onReportPress(message);
 
   switch (message.type) {
@@ -57,6 +59,18 @@ function MessageItem({ message, onReportPress, onAiActionPress }: MessageItemPro
           <View style={styles.mineBubble}>
             <Text style={styles.mineText}>{message.text}</Text>
           </View>
+          {message.status === 'sending' && <Text style={styles.sendStatus}>보내는 중</Text>}
+          {message.status === 'failed' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onRetryPress?.(message.id)}
+              hitSlop={8}
+            >
+              <Text style={[styles.sendStatus, styles.sendFailed]}>
+                보내지 못했어요 · 다시 보내기
+              </Text>
+            </Pressable>
+          )}
         </View>
       );
     case 'aiStatus':
@@ -68,6 +82,8 @@ function MessageItem({ message, onReportPress, onAiActionPress }: MessageItemPro
           </View>
         </View>
       );
+    case 'notice':
+      return <Text style={styles.notice}>{message.text}</Text>;
     // 남은 경우는 AI 메시지
     default:
       return (
@@ -131,8 +147,15 @@ const styles = StyleSheet.create({
     color: theme.color.text.primary,
   },
   mineRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  sendStatus: {
+    ...theme.typography.small12,
+    color: theme.color.text.placeholder,
+  },
+  sendFailed: {
+    color: theme.color.status.error,
   },
   mineBubble: {
     maxWidth: '78%',
@@ -169,6 +192,11 @@ const styles = StyleSheet.create({
   statusText: {
     ...theme.typography.small12,
     color: theme.color.brand.primary,
+  },
+  notice: {
+    ...theme.typography.small12,
+    textAlign: 'center',
+    color: theme.color.text.placeholder,
   },
   aiRow: {
     flexDirection: 'row',

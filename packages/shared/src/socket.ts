@@ -17,6 +17,8 @@ export const MESSAGE_MAX_LENGTH = 2000;
 export type ChatMessage = {
   // DB 의 bigint id 를 문자열로 보낸다. 나중에 저장된 메시지일수록 크다.
   id: string;
+  // 보낸 앱이 붙인 UUID. 앱이 보내는 중인 메시지와 같은 것인지 확인할 때 쓴다. ai · system 이 보냈으면 null
+  clientMessageId: string | null;
   roomId: string;
   senderType: 'user' | 'ai' | 'system';
   // ai · system 이 보낸 메시지면 null
