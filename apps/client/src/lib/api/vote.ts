@@ -20,5 +20,9 @@ export const putBallot = (accessToken: string | null, voteId: string, optionIds:
 export const patchVote = (accessToken: string | null, voteId: string, body: UpdateVoteRequest) =>
   apiRequest<VoteDetailResponse>(`/votes/${voteId}`, { method: 'PATCH', body, accessToken });
 
+// 만든 사람이 마감 시간 전에 직접 마감한다
+export const closeVote = (accessToken: string | null, voteId: string) =>
+  apiRequest<VoteDetailResponse>(`/votes/${voteId}/close`, { method: 'POST', accessToken });
+
 export const deleteVote = (accessToken: string | null, voteId: string) =>
   apiRequest<void>(`/votes/${voteId}`, { method: 'DELETE', accessToken });

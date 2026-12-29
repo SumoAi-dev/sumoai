@@ -5,16 +5,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Button from '@/components/ui/Button';
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import AddOptionButton from '@/screens/vote/components/form/AddOptionButton';
-import ChipGroup, { type Chip } from '@/screens/vote/components/form/ChipGroup';
 import DeadlineEditor, {
   type DeadlineEditorHandle,
 } from '@/screens/vote/components/form/DeadlineEditor';
-import DeadlineFields from '@/screens/vote/components/form/DeadlineFields';
 import FieldErrorText from '@/screens/vote/components/form/FieldErrorText';
 import FormNoticeBox from '@/screens/vote/components/form/FormNoticeBox';
 import MultipleChoiceRow from '@/screens/vote/components/form/MultipleChoiceRow';
 import VoteInputField from '@/screens/vote/components/form/VoteInputField';
-import { addHours, formatDeadlineDate, formatDeadlineTime } from '@/screens/vote/deadlineFormat';
 import {
   applyEditMode,
   buildUpdateBody,
@@ -29,14 +26,6 @@ import {
   type VoteFormErrors,
 } from '@/screens/vote/voteForm';
 import { theme } from '@/styles/theme';
-
-type ExtensionKey = '1' | '3' | '24';
-
-const EXTENSION_CHIPS: readonly Chip<ExtensionKey>[] = [
-  { key: '1', label: '1시간 연장' },
-  { key: '3', label: '3시간 연장' },
-  { key: '24', label: '하루 연장' },
-];
 
 const FULL_NOTICE = {
   title: '아직 아무도 투표하지 않았어요',
@@ -77,11 +66,6 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
   const draft = applyEditMode(vote, input, mode);
   const tooManyOptionsError = getTooManyOptionsError(draft.options);
   const hasChanges = buildUpdateBody(vote, draft) !== null;
-  const savedDeadline = new Date(vote.deadline);
-  const selectedExtensionKey =
-    EXTENSION_CHIPS.find(
-      (chip) => addHours(savedDeadline, Number(chip.key)).getTime() === draft.deadline.getTime(),
-    )?.key ?? null;
 
   const updateInput = (changes: Partial<VoteDraft>) => {
     setInput((current) => ({ ...current, ...changes }));
@@ -98,15 +82,8 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
     updateInput({ options: input.options.filter((option) => option.key !== key) });
   };
 
-  // 고른 칩을 다시 누르면 연장을 취소한다.
-  const handleExtensionPress = (key: ExtensionKey) => {
-    updateInput({
-      deadline: key === selectedExtensionKey ? savedDeadline : addHours(savedDeadline, Number(key)),
-    });
-  };
-
   const handleSubmitPress = async () => {
-    // 휠이 굴러가는 중이면 지금 보이는 값으로 확정한다 (limited 에는 휠이 없다)
+    // 휠이 굴러가는 중이면 지금 보이는 값으로 확정한다
     const deadline = deadlineEditorRef.current?.confirm() ?? draft.deadline;
     updateInput({ deadline });
     const formErrors = validateDraft(draft);
@@ -203,29 +180,16 @@ function VoteEditScreen({ vote, now, isSubmitting, onBackPress, onSubmit }: Vote
             {isLimited ? '늘리기만 할 수 있어요' : '앞당기거나 늘릴 수 있어요'}
           </Text>
         </View>
-        {isLimited ? (
-          <>
-            <DeadlineFields
-              dateLabel={formatDeadlineDate(draft.deadline)}
-              timeLabel={formatDeadlineTime(draft.deadline)}
-              isHighlighted={draft.deadline.getTime() > savedDeadline.getTime()}
-            />
-            <ChipGroup
-              chips={EXTENSION_CHIPS}
-              selectedKey={selectedExtensionKey}
-              onChipPress={handleExtensionPress}
-            />
-          </>
-        ) : (
-          <DeadlineEditor
-            ref={deadlineEditorRef}
-            value={input.deadline}
-            now={now}
-            onChange={(update) =>
-              setInput((current) => ({ ...current, deadline: update(current.deadline) }))
-            }
-          />
-        )}
+        <DeadlineEditor
+          ref={deadlineEditorRef}
+          value={draft.deadline}
+          resetValue={new Date(vote.deadline)}
+          now={now}
+          isExtendOnly={isLimited}
+          onChange={(update) =>
+            setInput((current) => ({ ...current, deadline: update(current.deadline) }))
+          }
+        />
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.space.md) }]}>

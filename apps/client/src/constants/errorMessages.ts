@@ -38,6 +38,7 @@ export const ERROR_MESSAGES = {
   voteDeleted: '삭제된 투표예요.',
   voteUpdateFailed: '수정하지 못했어요. 다시 시도해 주세요.',
   voteStartedWhileEditing: '그사이 투표한 사람이 생겨서 선택지 추가 · 마감 연장만 할 수 있어요.',
+  voteCloseFailed: '마감하지 못했어요. 다시 시도해 주세요.',
   voteDeleteFailed: '투표를 삭제하지 못했어요. 다시 시도해 주세요.',
   voteNotCreator: '올린 사람만 수정 · 삭제할 수 있어요.',
 } as const;

@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import ScreenHeader from '@/components/ui/ScreenHeader';
+import { getVoteResults } from '@/components/vote/voteResults';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import ParticipantList from '@/screens/vote/components/ParticipantList';
 import VoteHeaderActions from '@/screens/vote/components/VoteHeaderActions';
@@ -28,12 +29,14 @@ interface VoteScreenProps {
   isSubmitting: boolean;
   hasSubmitFailed: boolean;
   isDeleting: boolean;
+  isClosing: boolean;
   onBackPress: () => void;
   onEditPress: () => void;
   onToChatPress: () => void;
   // 저장에 성공하면 true
   onSubmit: (optionIds: string[]) => Promise<boolean>;
   onDelete: () => Promise<void>;
+  onClose: () => Promise<void>;
 }
 
 function VoteScreen({
@@ -42,11 +45,13 @@ function VoteScreen({
   isSubmitting,
   hasSubmitFailed,
   isDeleting,
+  isClosing,
   onBackPress,
   onEditPress,
   onToChatPress,
   onSubmit,
   onDelete,
+  onClose,
 }: VoteScreenProps) {
   const insets = useSafeAreaInsets();
   const deadline = new Date(vote.deadline);
@@ -58,12 +63,10 @@ function VoteScreen({
   // 「선택 바꾸기」를 눌러 다시 고르는 중인지
   const [isChangingChoice, setIsChangingChoice] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isCloseDialogOpen, setIsCloseDialogOpen] = useState(false);
 
   const selectedOptionIds = getSelectedOptionIds(vote, pressedOptionIds);
   const isSelecting = !isClosed && (!hasVoted || isChangingChoice);
-
-  const voteCounts = vote.options.map((option) => option.voteCount);
-  const maxVoteCount = Math.max(0, ...voteCounts);
 
   const handleSubmitPress = async () => {
     if (selectedOptionIds.length === 0) {
@@ -82,6 +85,11 @@ function VoteScreen({
   const handleDeleteConfirm = async () => {
     await onDelete();
     setIsDeleteDialogOpen(false);
+  };
+
+  const handleCloseConfirm = async () => {
+    await onClose();
+    setIsCloseDialogOpen(false);
   };
 
   return (
@@ -113,13 +121,13 @@ function VoteScreen({
           isAiGenerated={vote.isAiGenerated}
           sourceLabel={getSourceLabel(vote)}
           topic={vote.topic}
-          deadlineLabel={getDeadlineLabel(deadline, now, isClosed)}
+          deadlineLabel={getDeadlineLabel(vote, now)}
           isDeadlineSoon={!isClosed && isDeadlineSoon(deadline, now)}
           participationLabel={`${vote.votedCount} / ${vote.memberCount} 참여`}
           selectionLabel={vote.isMultipleChoice ? '여러 개 선택 가능' : '1개만 선택'}
         />
 
-        {vote.options.map((option, index) => {
+        {getVoteResults(vote).map(({ option, percent, isWinner }) => {
           if (isSelecting) {
             return (
               <VoteOptionSelectCard
@@ -134,18 +142,16 @@ function VoteScreen({
               />
             );
           }
-          const voteCount = voteCounts[index] ?? 0;
           return (
             <VoteOptionResultCard
               key={option.id}
               title={option.title}
               description={option.description}
-              voteCount={voteCount}
-              // 참여한 사람 중 몇 %가 골랐는지. 여러 개 고르는 투표는 합이 100%를 넘을 수 있다.
-              percent={vote.votedCount > 0 ? Math.round((voteCount / vote.votedCount) * 100) : 0}
+              voteCount={option.voteCount}
+              percent={percent}
               isMultiple={vote.isMultipleChoice}
               isMine={vote.myOptionIds.includes(option.id)}
-              isWinner={maxVoteCount > 0 && voteCount === maxVoteCount}
+              isWinner={isWinner}
               isClosed={isClosed}
             />
           );
@@ -153,6 +159,15 @@ function VoteScreen({
 
         <Text style={styles.sectionLabel}>참여 현황</Text>
         <ParticipantList participants={vote.participants} />
+
+        {vote.canClose && !isSelecting && !isClosed ? (
+          <Button
+            label="지금 투표 마감하기"
+            variant="outline"
+            onPress={() => setIsCloseDialogOpen(true)}
+            style={styles.closeButton}
+          />
+        ) : null}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.space.md) }]}>
@@ -202,6 +217,21 @@ function VoteScreen({
           }
         }}
       />
+
+      <ConfirmDialog
+        // 팝업을 연 사이 다른 이유로 마감되면 닫는다
+        isVisible={isCloseDialogOpen && !isClosed}
+        title="지금 투표를 마감할까요?"
+        cancelLabel="취소"
+        confirmLabel="마감"
+        cancelVariant="muted"
+        onCancel={() => setIsCloseDialogOpen(false)}
+        onConfirm={() => {
+          if (!isClosing) {
+            void handleCloseConfirm();
+          }
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -224,6 +254,11 @@ const styles = StyleSheet.create({
     ...theme.typography.caption13Medium,
     color: theme.color.text.tertiary,
     marginTop: theme.space.md,
+  },
+  closeButton: {
+    height: 48,
+    // 위 요소와의 간격은 gap 10 을 더해 16
+    marginTop: 6,
   },
   footer: {
     paddingTop: theme.space.md,

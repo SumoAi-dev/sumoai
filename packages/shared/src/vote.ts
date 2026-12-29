@@ -13,6 +13,9 @@ export const VOTE_RULES = {
 // open: 진행 중 · closed: 마감 (마감 시각이 지나면 closed)
 export type VoteStatus = 'open' | 'closed';
 
+// 마감 이유. deadline: 마감 시간이 지남 · owner: 만든 사람이 마감 · all_voted: 방 멤버가 모두 투표함
+export type VoteCloseReason = 'deadline' | 'owner' | 'all_voted';
+
 export type VoteOptionInput = {
   title: string;
   // 없으면 빈 문자열
@@ -67,7 +70,7 @@ export type VoteParticipant = {
   isMe: boolean;
 };
 
-// 29. 투표 상세 조회 GET /votes/:voteId (28 · 30 · 31 의 응답도 같은 모양)
+// 29. 투표 상세 조회 GET /votes/:voteId (28 · 30 · 31 과 지금 마감하기 POST /votes/:voteId/close 의 응답도 같은 모양)
 export type VoteDetailResponse = {
   id: string;
   roomId: string;
@@ -80,6 +83,9 @@ export type VoteDetailResponse = {
   isMultipleChoice: boolean;
   deadline: string;
   status: VoteStatus;
+  // 실제로 마감된 시각과 이유. 진행 중이면 null
+  closedAt: string | null;
+  closeReason: VoteCloseReason | null;
   // 탈퇴한 작성자는 null
   createdBy: VoteAuthor | null;
   createdAt: string;
@@ -89,9 +95,35 @@ export type VoteDetailResponse = {
   memberCount: number;
   // 내가 만들었고 진행 중일 때 true
   canEdit: boolean;
+  // 내가 만들었고 진행 중일 때 true (지금 투표 마감하기)
+  canClose: boolean;
   // 내가 만들었을 때 true
   canDelete: boolean;
   myOptionIds: string[];
   options: VoteOptionResult[];
   participants: VoteParticipant[];
+};
+
+// 투표가 마감될 때 채팅방에 올라오는 'vote_closed' 메시지의 내용 (messages.payload). id 는 DB 의 숫자 그대로다.
+export type VoteClosedPayload = {
+  voteId: number;
+  // AI 질문에서 만든 투표면 그 항목 키. AI 요약이 어느 질문이 정해졌는지 찾을 때 쓴다.
+  itemKey: string | null;
+  isMultipleChoice: boolean;
+  // 투표한 사람 수 (여러 개를 골라도 한 명)
+  votedCount: number;
+  // 마감될 때 방에 있던 사람 수
+  memberCount: number;
+  closeReason: VoteCloseReason;
+  // 직접 마감한 사람. closeReason 이 owner 일 때만 있다.
+  // 이름을 저장하면 탈퇴한 뒤에도 남으므로 id 만 두고, 이름은 보여 줄 때 찾는다.
+  closedByUserId: number | null;
+  // 가장 많이 받은 선택지. 동점이면 여러 개, 아무도 투표하지 않았으면 빈 목록
+  winners: { optionId: number; title: string; voteCount: number }[];
+};
+
+// 마감된 투표를 삭제하면 'vote_closed' 메시지의 내용이 이것으로 바뀐다. 결과는 지우고 메시지 줄만 남긴다.
+export type VoteDeletedPayload = {
+  voteId: number;
+  isDeleted: true;
 };

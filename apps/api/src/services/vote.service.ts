@@ -1,6 +1,7 @@
 import type {
   CreateVoteRequest,
   UpdateVoteRequest,
+  VoteCloseReason,
   VoteDetailResponse,
   VoteOptionInput,
 } from '@sumo-ai/shared';
@@ -17,8 +18,11 @@ import type {
 
 // 경로의 id (방 · 투표). DB 의 숫자 id 를 문자열로 받는다.
 const RESOURCE_ID_PATTERN = /^\d+$/;
-// 마감 처리를 한 번에 몇 개까지 할지. 남은 투표는 다음 차례(1분 뒤)에 이어서 한다.
+// 마감할 투표를 한 번에 몇 개씩 가져올지
 const CLOSE_BATCH_SIZE = 50;
+// 방에 이보다 적게 있으면 모두 투표해도 바로 마감하지 않는다.
+// 혼자 있는 방에서 투표하자마자 끝나면, 나중에 들어온 사람이 투표할 수 없다.
+const MIN_MEMBERS_FOR_AUTO_CLOSE = 2;
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type VoteTransactionRepositories = {
@@ -45,6 +49,7 @@ type VoteTransactionRepositories = {
     | 'replaceUserResponses'
     | 'markClosed'
     | 'createClosedMessage'
+    | 'clearClosedMessage'
   >;
 };
 
@@ -120,7 +125,7 @@ function isSameOption(saved: VoteOptionRecord, input: UpdateOptionInput): boolea
   return saved.label === input.title && (saved.description ?? '') === (input.description ?? '');
 }
 
-// 투표: 만들기 · 보기 · 투표하기 · 수정 · 삭제 (명세 28~32)
+// 투표: 만들기 · 보기 · 투표하기 · 수정 · 삭제 (명세 28~32) · 마감
 export class VoteService {
   private readonly voteRepository: Deps['voteRepository'];
   private readonly transactionRepository: Deps['transactionRepository'];
@@ -214,6 +219,7 @@ export class VoteService {
   }
 
   // 30. 투표하기 · 선택 바꾸기. 내 표를 요청한 선택지로 덮어쓴다.
+  // 이 표로 방 멤버가 모두 투표했으면 바로 마감하고, 마감된 투표를 돌려준다.
   async castBallot(
     userId: string,
     voteId: string,
@@ -238,6 +244,9 @@ export class VoteService {
         throw new HttpError(400, 'TOO_MANY_OPTIONS', '하나만 고를 수 있는 투표예요.');
       }
       await voteRepository.replaceUserResponses(vote.id, viewerId, chosenIds);
+      if (await this.hasEveryMemberVoted(voteRepository, vote)) {
+        await this.finishVote(voteRepository, vote, { reason: 'all_voted', closedAt: new Date() });
+      }
     });
 
     return this.getVote(userId, voteId);
@@ -307,6 +316,7 @@ export class VoteService {
   }
 
   // 32. 투표 삭제. 만든 사람만 할 수 있고, 마감된 투표도 지울 수 있다. 실제로는 deletedAt 만 찍는다.
+  // 마감된 투표면 채팅방에 올라간 결과도 지운다.
   async deleteVote(userId: string, voteId: string): Promise<void> {
     const viewerId = parseUserId(userId);
     const voteNumber = parseResourceId(voteId);
@@ -318,7 +328,28 @@ export class VoteService {
         throw notVoteCreator();
       }
       await voteRepository.softDelete(vote.id);
+      await voteRepository.clearClosedMessage(vote.roomId, vote.id);
     });
+  }
+
+  // 만든 사람이 마감 시간 전에 직접 마감한다. 이미 마감됐으면 409 라서 결과 메시지가 두 번 올라오지 않는다.
+  async closeVoteNow(userId: string, voteId: string): Promise<VoteDetailResponse> {
+    const viewerId = parseUserId(userId);
+    const voteNumber = parseResourceId(voteId);
+
+    await this.transactionRepository.run(async (repositories) => {
+      const vote = await this.lockVisibleVote(repositories, voteNumber, viewerId);
+      if (vote.createdBy !== viewerId) {
+        throw notVoteCreator();
+      }
+      const now = new Date();
+      if (isClosed(vote, now)) {
+        throw voteClosed();
+      }
+      await this.finishVote(repositories.voteRepository, vote, { reason: 'owner', closedAt: now });
+    });
+
+    return this.getVote(userId, voteId);
   }
 
   // 마감 시각이 지난 투표를 마감하고, 채팅방에 결과 메시지를 올린다. 스케줄러가 1분마다 부른다.
@@ -352,7 +383,7 @@ export class VoteService {
   private async tryCloseVote(voteId: number, now: Date): Promise<boolean> {
     try {
       return await this.transactionRepository.run(({ voteRepository }) =>
-        this.closeVote(voteRepository, voteId, now),
+        this.closeExpiredVote(voteRepository, voteId, now),
       );
     } catch (error) {
       console.error('[vote] 투표 마감 처리 실패', { voteId }, error);
@@ -360,7 +391,7 @@ export class VoteService {
     }
   }
 
-  private async closeVote(
+  private async closeExpiredVote(
     voteRepository: VoteTransactionRepositories['voteRepository'],
     voteId: number,
     now: Date,
@@ -375,19 +406,45 @@ export class VoteService {
     ) {
       return false;
     }
-    // 마감 전에 탈퇴한 사람의 표가 어떤 이유로든 남아 있으면, 세기 전에 지운다 (안전망).
-    await voteRepository.deleteResponsesOfWithdrawnUsers(vote.id, vote.deadlineAt);
     // 처리한 시각은 최대 1분 늦을 수 있어서, 실제 마감 시각을 적는다.
-    await voteRepository.markClosed(vote.id, vote.deadlineAt);
+    await this.finishVote(voteRepository, vote, { reason: 'deadline', closedAt: vote.deadlineAt });
+    return true;
+  }
+
+  // 지금 방에 있는 사람이 모두 투표했는지. 표 수가 아니라 사람으로 보고, 나갔거나 탈퇴한 사람은 뺀다.
+  private async hasEveryMemberVoted(
+    voteRepository: VoteTransactionRepositories['voteRepository'],
+    vote: VoteRecord,
+  ): Promise<boolean> {
+    const members = await voteRepository.findActiveMembers(vote.roomId);
+    if (members.length < MIN_MEMBERS_FOR_AUTO_CLOSE) {
+      return false;
+    }
+    const responses = await voteRepository.findResponses(vote.id);
+    const voterIds = new Set(responses.map((response) => response.userId));
+    return members.every((member) => voterIds.has(member.userId));
+  }
+
+  // 투표를 마감으로 저장하고 채팅방에 결과 메시지를 올린다. 세 가지 마감(시간 · 직접 · 모두 투표)이 함께 쓴다.
+  // 투표 줄을 잠그고 아직 open 인지 확인한 뒤에만 부른다. 그래야 같은 투표가 두 번 마감되지 않는다.
+  private async finishVote(
+    voteRepository: VoteTransactionRepositories['voteRepository'],
+    vote: VoteRecord,
+    { reason, closedAt }: { reason: VoteCloseReason; closedAt: Date },
+  ): Promise<void> {
+    // 마감 전에 탈퇴한 사람의 표가 어떤 이유로든 남아 있으면, 세기 전에 지운다 (안전망).
+    await voteRepository.deleteResponsesOfWithdrawnUsers(vote.id, closedAt);
+    await voteRepository.markClosed(vote.id, closedAt, reason);
 
     const room = await voteRepository.findRoom(vote.roomId);
     if (!room) {
       // 방이 지워졌으면 결과를 올릴 곳이 없다. 마감만 한다.
-      return true;
+      return;
     }
-    const [options, responses] = await Promise.all([
+    const [options, responses, members] = await Promise.all([
       voteRepository.findOptions(vote.id),
       voteRepository.findResponses(vote.id),
+      voteRepository.findActiveMembers(room.id),
     ]);
     const countByOptionId = new Map<number, number>();
     for (const response of responses) {
@@ -400,7 +457,11 @@ export class VoteService {
       payload: {
         voteId: vote.id,
         itemKey: vote.itemKey,
+        isMultipleChoice: vote.isMultiSelect,
         votedCount: new Set(responses.map((response) => response.userId)).size,
+        memberCount: members.length,
+        closeReason: reason,
+        closedByUserId: reason === 'owner' ? vote.createdBy : null,
         winners:
           maxCount === 0
             ? []
@@ -414,7 +475,6 @@ export class VoteService {
       },
     });
     await voteRepository.touchRoomLastMessage(room.id, message);
-    return true;
   }
 
   // 탈퇴하지 않은 사용자인지 보고 그 줄을 잠근다. 탈퇴도 같은 줄을 잠그므로,
@@ -542,6 +602,9 @@ export class VoteService {
       isMultipleChoice: vote.isMultiSelect,
       deadline: vote.deadlineAt.toISOString(),
       status,
+      // 마감 시각이 지났지만 스케줄러가 아직 저장하지 않은 투표는 시간이 지나 마감된 것으로 본다
+      closedAt: status === 'closed' ? (vote.closedAt ?? vote.deadlineAt).toISOString() : null,
+      closeReason: status === 'closed' ? (vote.closeReason ?? 'deadline') : null,
       createdBy:
         creator && creator.deletedAt === null
           ? { userId: String(creator.id), name: creator.nickname ?? '' }
@@ -550,6 +613,7 @@ export class VoteService {
       votedCount: voterIds.size,
       memberCount: members.length,
       canEdit: isMine && status === 'open',
+      canClose: isMine && status === 'open',
       canDelete: isMine,
       myOptionIds: responses
         .filter((response) => response.userId === viewerId)

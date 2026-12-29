@@ -41,7 +41,9 @@ function VoteCreateScreen({ now, isSubmitting, onBackPress, onSubmit }: VoteCrea
   const [topic, setTopic] = useState('');
   const [options, setOptions] = useState(() => [createEmptyOption(), createEmptyOption()]);
   const [isMultipleChoice, setIsMultipleChoice] = useState(false);
-  const [pickedDeadline, setPickedDeadline] = useState(() => getQuickChipDeadline('tonight', now));
+  // 처음 마감은 다음 날 00:00. 칩을 켰다가 끄면 이 값으로 돌아온다.
+  const [initialDeadline] = useState(() => getQuickChipDeadline('tonight', now));
+  const [pickedDeadline, setPickedDeadline] = useState(initialDeadline);
   const [errors, setErrors] = useState(NO_FORM_ERRORS);
 
   const handleTopicChange = (text: string) => {
@@ -129,6 +131,7 @@ function VoteCreateScreen({ now, isSubmitting, onBackPress, onSubmit }: VoteCrea
         <DeadlineEditor
           ref={deadlineEditorRef}
           value={pickedDeadline}
+          resetValue={initialDeadline}
           now={now}
           onChange={setPickedDeadline}
         />
