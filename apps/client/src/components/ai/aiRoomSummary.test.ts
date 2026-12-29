@@ -21,7 +21,7 @@ describe('messagesAfterNewSummary', () => {
     expect(messagesAfterNewSummary([greeting, confirm], 0)).toEqual([greeting, confirm]);
   });
 
-  it('고른 답은 질문 개수와 상관없이 다시 붙인다', () => {
+  it('고른 답은 질문 개수와 상관없이 다시 반영한다', () => {
     expect(
       reapplyDecisions(
         ['오사카로 가요'],
@@ -29,17 +29,27 @@ describe('messagesAfterNewSummary', () => {
       ),
     ).toEqual(['오사카로 가요', '예산은 얼마로 · 80만 원 안쪽']);
   });
+
+  it('새 요약에 미정이 남아 있으면 고른 답으로 다시 고친다', () => {
+    expect(
+      reapplyDecisions(
+        ['날짜는 16~17일', '예산 15만 원', '저녁: 미정'],
+        [{ itemKey: 'dinner', chip: '저녁은 뭘로?', label: '고기' }],
+      ),
+    ).toEqual(['날짜는 16~17일', '예산 15만 원', '저녁: 고기']);
+  });
 });
 
 describe('linesWithDecision', () => {
-  it('요약 줄에 답 글자가 들어 있어도 결정 줄을 붙인다', () => {
+  it('같은 항목인지 분명하지 않으면 답 글자가 들어 있어도 결정 줄을 붙인다', () => {
+    const lines = ['유니버설은 1일차'];
     expect(
-      linesWithDecision(['유니버설은 1일차'], {
+      linesWithDecision(lines, {
         itemKey: 'universal-date',
         chip: '유니버설 날짜',
         label: '1일차',
       }),
-    ).toEqual(['유니버설은 1일차', '유니버설 날짜 · 1일차']);
+    ).toEqual([...lines, '유니버설 날짜 · 1일차']);
   });
 
   it('같은 결정 줄이 있으면 건너뛴다', () => {
@@ -161,6 +171,18 @@ describe('칩이 같고 itemKey 가 다른 결정', () => {
       '오사카',
       '예산은 · 80만 원',
       '예산은 · 80만 원',
+    ]);
+  });
+
+  it('요약 줄의 미정을 고친 뒤에도 두 답이 따로 남고, 하나를 바꿔도 다른 하나는 그대로다', () => {
+    const lines = reapplyDecisions(['예산 미정'], [lodging, transport]);
+    expect(lines).toEqual(['예산 80만 원', '예산은 · 80만 원']);
+
+    const changed = { ...lodging, label: '100만 원' };
+    const decisions = withDecision([lodging, transport], changed);
+    expect(linesWithDecision(lines, changed, lodging, decisions)).toEqual([
+      '예산 80만 원',
+      '예산은 · 100만 원',
     ]);
   });
 });

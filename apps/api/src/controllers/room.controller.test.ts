@@ -1,19 +1,49 @@
+import type { RoomDetailResponse, RoomSummary } from '@sumo-ai/shared';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import type { RoomService } from '#services';
 import { createTestApp } from '../test/create-test-app.util.ts';
 
+const ROOM_SUMMARY: RoomSummary = {
+  id: '1',
+  title: '일본 여행 방',
+  lastMessage: null,
+  unreadCount: 3,
+  createdAt: '2026-12-24T03:00:00.000Z',
+};
+const ROOM_DETAIL: RoomDetailResponse = {
+  id: '1',
+  title: '일본 여행 방',
+  createdAt: '2026-12-24T03:00:00.000Z',
+  members: [{ id: '7', nickname: '재영', photoUrl: null }],
+};
+
 async function setup() {
+  const listRooms = vi.fn<RoomService['list']>().mockResolvedValue({ rooms: [ROOM_SUMMARY] });
+  const getRoom = vi.fn<RoomService['get']>().mockResolvedValue(ROOM_DETAIL);
   const leaveRoom = vi.fn<RoomService['leave']>().mockResolvedValue();
-  const { app, createLoggedInUser, socketProvider } = createTestApp({ leaveRoom });
+  const { app, createLoggedInUser, socketProvider } = createTestApp({
+    roomService: { list: listRooms, get: getRoom, leave: leaveRoom },
+  });
   const removeUserFromRoom = vi.spyOn(socketProvider, 'removeUserFromRoom');
   const { user, accessToken } = await createLoggedInUser();
   const leave = (roomId: string) =>
     request(app)
       .delete(`/rooms/${roomId}/members/me`)
       .set('Authorization', `Bearer ${accessToken}`);
-  return { app, leave, leaveRoom, removeUserFromRoom, userId: user.id.toString() };
+  const get = (path: string) =>
+    request(app).get(path).set('Authorization', `Bearer ${accessToken}`);
+  return {
+    app,
+    get,
+    listRooms,
+    getRoom,
+    leave,
+    leaveRoom,
+    removeUserFromRoom,
+    userId: user.id.toString(),
+  };
 }
 
 describe('DELETE /rooms/:roomId/members/me', () => {
@@ -46,5 +76,39 @@ describe('DELETE /rooms/:roomId/members/me', () => {
 
     expect([unauthorized.status, invalid.status]).toEqual([401, 400]);
     expect(leaveRoom).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /rooms', () => {
+  it('내 방 목록을 돌려준다', async () => {
+    const { get, listRooms, userId } = await setup();
+
+    const res = await get('/rooms');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ rooms: [ROOM_SUMMARY] });
+    expect(listRooms).toHaveBeenCalledWith(userId);
+  });
+
+  it('방 하나의 정보를 돌려준다', async () => {
+    const { get, getRoom, userId } = await setup();
+
+    const res = await get('/rooms/1');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(ROOM_DETAIL);
+    expect(getRoom).toHaveBeenCalledWith(userId, 1);
+  });
+
+  it('로그인하지 않으면 401, 방 id 가 올바르지 않으면 400', async () => {
+    const { app, get } = await setup();
+
+    const responses = await Promise.all([
+      request(app).get('/rooms'),
+      request(app).get('/rooms/1'),
+      get('/rooms/abc'),
+    ]);
+
+    expect(responses.map((res) => res.status)).toEqual([401, 401, 400]);
   });
 });

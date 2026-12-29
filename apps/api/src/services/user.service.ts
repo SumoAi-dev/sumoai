@@ -15,6 +15,7 @@ import type {
   TransactionRunner,
   UserConsentRepository,
   UserRepository,
+  VoteRepository,
 } from '#repositories';
 import { leaveLockedRoom, type LeaveRoomRepositories } from './room.service.ts';
 
@@ -23,6 +24,7 @@ type UserTransactionRepositories = {
   userRepository: Pick<UserRepository, 'lockActive' | 'anonymize'>;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revokeAllForUser'>;
   userConsentRepository: Pick<UserConsentRepository, 'createAgreed' | 'findAgreedByUserId'>;
+  voteRepository: Pick<VoteRepository, 'deleteOpenResponsesByUser'>;
   roomRepository: LeaveRoomRepositories['roomRepository'] & Pick<RoomRepository, 'lockActive'>;
   roomMemberRepository: LeaveRoomRepositories['roomMemberRepository'] &
     Pick<RoomMemberRepository, 'findActiveRoomIds'>;
@@ -104,18 +106,29 @@ export class UserService {
     return user !== null && user.deletedAt === null;
   }
 
-  // 회원 탈퇴: 들어가 있던 방에서 모두 나가고, 개인정보를 비우고, 모든 기기의 리프레시 토큰을 폐기한다.
+  // 회원 탈퇴: 마감 전 투표의 내 표를 지우고, 들어가 있던 방에서 모두 나가고, 개인정보를 비우고,
+  // 모든 기기의 리프레시 토큰을 폐기한다.
   // 한 트랜잭션으로 묶어서, 하나라도 실패하면 모두 되돌린다 (다시 시도하면 처음부터 다시 탈퇴한다).
   // 사용자 줄을 잠그므로, 탈퇴 도중 로그인 · 리프레시가 와도 탈퇴가 끝난 뒤 처리되어 새 토큰이 생기지 않는다.
   // 이미 받은 액세스 토큰은 1시간 안에 만료되고, 그동안의 /auth/me 는 404 가 된다.
   async withdraw(userId: string): Promise<void> {
     const id = parseUserId(userId);
     const isWithdrawn = await this.transactionRepository.run(
-      async ({ userRepository, refreshTokenRepository, roomRepository, roomMemberRepository }) => {
+      async ({
+        userRepository,
+        refreshTokenRepository,
+        voteRepository,
+        roomRepository,
+        roomMemberRepository,
+      }) => {
         const user = await userRepository.lockActive(id);
         if (!user) {
           return false;
         }
+
+        // 아직 집계 중인(마감 전) 투표의 내 표는 지우고, 마감된 투표의 표는 결과가 바뀌지 않게 남긴다.
+        // 투표 마감이 투표 → 방 순서로 잠그므로, 여기서도 방보다 먼저 한다 (교착 상태를 막는다).
+        await voteRepository.deleteOpenResponsesByUser(user.id);
 
         // 방을 먼저 잠그고 개인정보를 비운다. 순서를 바꾸면, 이 사용자가 보내는 중인 메시지와
         // 서로 상대가 잠근 줄을 기다리다 둘 중 하나가 실패할 수 있다 (교착 상태).

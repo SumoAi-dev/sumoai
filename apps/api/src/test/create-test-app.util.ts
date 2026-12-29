@@ -9,6 +9,7 @@ import {
   MessageController,
   RoomController,
   UserController,
+  VoteController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import {
@@ -21,6 +22,7 @@ import {
   AiService,
   AuthService,
   UserService,
+  VoteService,
   type MessageService,
   type RoomService,
 } from '#services';
@@ -31,20 +33,21 @@ import {
   MemoryUserRepository,
 } from './memory-auth-repositories.util.ts';
 import { createMemoryRoomRepositories } from './memory-room-repositories.util.ts';
+import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
 
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
 // isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
 // 진짜 구글 검증기는 인터넷(구글 공개키)이 필요해서 /auth/google 의 성공 흐름은 auth.service.test.ts 에서 본다.
-// 메시지 조회 · 방 나가기는 가짜 함수를 넘겨서 확인한다. 서비스의 흐름은 각 service.test.ts 에서 본다.
+// 메시지 · 채팅방 API 는 가짜 함수를 넘겨서 확인한다. 서비스의 흐름은 각 service.test.ts 에서 본다.
 type Options = {
   isDevLoginEnabled?: boolean;
-  leaveRoom?: RoomService['leave'];
+  roomService?: Partial<Pick<RoomService, 'list' | 'get' | 'leave'>>;
   listMessages?: MessageService['list'];
 };
 
 export function createTestApp({
   isDevLoginEnabled = false,
-  leaveRoom = async () => {},
+  roomService,
   listMessages = async () => ({ messages: [], nextCursor: null }),
 }: Options = {}) {
   const tokenProvider = new TokenProvider({ env });
@@ -52,11 +55,13 @@ export function createTestApp({
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
+  const voteRepository = new MemoryVoteRepository(userRepository);
   const { roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
   const transactionRepository = new MemoryTransactionRepository({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    voteRepository,
     roomRepository,
     roomMemberRepository,
   });
@@ -71,6 +76,7 @@ export function createTestApp({
     transactionRepository,
   });
   const userService = new UserService({ userRepository, transactionRepository });
+  const voteService = new VoteService({ voteRepository, transactionRepository });
 
   const controller = new Controller({
     env: { devLoginEnabled: isDevLoginEnabled },
@@ -79,12 +85,18 @@ export function createTestApp({
     aiController: new AiController({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       aiService: new AiService({ anthropic: {} as unknown as AnthropicClient }),
+      roomService: { assertMember: async () => {} },
       requireAuth,
     }),
     authController: new AuthController({ authService, requireAuth }),
     userController: new UserController({ userService, socketProvider, requireAuth }),
     roomController: new RoomController({
-      roomService: { leave: leaveRoom },
+      roomService: {
+        list: async () => ({ rooms: [] }),
+        get: async () => ({ id: '1', title: '', createdAt: '', members: [] }),
+        leave: async () => {},
+        ...roomService,
+      },
       socketProvider,
       requireAuth,
     }),
@@ -93,14 +105,15 @@ export function createTestApp({
       requireAuth,
     }),
     devAuthController: new DevAuthController({ authService }),
+    voteController: new VoteController({ voteService, requireAuth }),
   });
 
-  // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다
-  async function createLoggedInUser() {
+  // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다. 여러 명이 필요하면 다른 값을 넘긴다.
+  async function createLoggedInUser({ providerUserId = 'google-sub-1', nickname = '재영' } = {}) {
     const user = await userRepository.create({
       provider: 'google',
-      providerUserId: 'google-sub-1',
-      nickname: '재영',
+      providerUserId,
+      nickname,
       email: 'jaeyoung@example.com',
       profileImageUrl: null,
     });
@@ -112,6 +125,8 @@ export function createTestApp({
     app: createApp({ env, controller }),
     createLoggedInUser,
     userRepository,
+    voteRepository,
+    voteService,
     socketProvider,
   };
 }

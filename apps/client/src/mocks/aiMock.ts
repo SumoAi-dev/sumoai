@@ -1,5 +1,6 @@
 import type { AiChatLogMessage, AiQuestion } from '@sumo-ai/shared';
-import { sampleMessages, type ChatMessage } from '@/mocks/chatRoomMock';
+import { toAiChatLog } from '@/components/chat-room/chatRoomMessage';
+import { sampleMessages } from '@/mocks/chatRoomMock';
 
 // AI 창 타입과 테스트용 가짜 정리본. 실제 정리본 · 답은 api(/ai) 에서 받는다.
 // 12/22 시안부터 요약은 '세 줄'이 전부다. 사람별 요약 · 전체 정리 탭은 없어졌다.
@@ -72,15 +73,5 @@ export const AI_SUMMARY_MOCK: Summary = {
   ],
 };
 
-// AI 가 읽을 단체방 대화. 내 메시지는 '나'로, AI 진행 표시 줄은 뺀다.
-export function toAiChatLog(messages: ChatMessage[]): AiChatLogMessage[] {
-  return messages.flatMap((message) => {
-    if (message.type === 'member') return [{ author: message.author, text: message.text }];
-    if (message.type === 'mine') return [{ author: '나', text: message.text }];
-    if (message.type === 'ai') return [{ author: 'AI', text: message.text }];
-    return [];
-  });
-}
-
-// 채팅방 API 가 생기기 전까지 채팅방 예시 메시지를 쓴다.
+// 대화를 넘기지 않는 AI 미리보기 화면(ai-preview)에서 쓰는 예시 대화
 export const SAMPLE_AI_CHAT_LOG: AiChatLogMessage[] = toAiChatLog(sampleMessages);
