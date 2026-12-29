@@ -7,6 +7,11 @@ export type RoomWithMembers = {
   members: { id: number; nickname: string | null; profileImageUrl: string | null }[];
 };
 
+export type Invite = {
+  inviteCode: string;
+  inviteExpiresAt: Date;
+};
+
 export type CreateRoomInput = {
   title: string;
   ownerId: number;
@@ -54,6 +59,20 @@ export class RoomRepository {
     };
   }
 
+  // 방의 초대 코드와 만료 시각. 방이 없거나 지웠으면 null
+  async findInvite(id: number): Promise<Invite | null> {
+    const row = await this.db.orm.public.Room.where({ id })
+      .where((room) => room.deletedAt.isNull())
+      .first();
+    if (!row) {
+      return null;
+    }
+    return {
+      inviteCode: row.inviteCode,
+      inviteExpiresAt: row.inviteExpiresAt,
+    };
+  }
+
   // 방 저장 함수 : 방 저장 당시 트랜잭션이 필요하기 때문에, 해당 방식 염두
   async create(input: CreateRoomInput): Promise<CreatedRoom> {
     const row = await this.db.orm.public.Room.create(input);
@@ -80,6 +99,14 @@ export class RoomRepository {
     await this.db.orm.public.Room.where({ id }).update({
       lastMessageId: message.id,
       lastMessageAt: message.createdAt,
+    });
+  }
+
+  // 초대 코드를 새것으로 바꾼다. 예전 코드로는 더 들어올 수 없다.
+  async updateInvite(id: number, inviteCode: string, inviteExpiresAt: Date): Promise<void> {
+    await this.db.orm.public.Room.where({ id }).update({
+      inviteCode,
+      inviteExpiresAt,
     });
   }
 
