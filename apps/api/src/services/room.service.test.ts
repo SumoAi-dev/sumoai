@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { JoinedRoom, MessageRecord } from '#repositories';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  JoinedRoom,
+  MessageRecord,
+  RoomMemberRepository,
+  RoomRepository,
+} from '#repositories';
 import { RoomService } from './room.service.ts';
 
 const ROOM_ID = 1;
@@ -48,6 +53,89 @@ function setup(userIds: number[]) {
   });
   return { roomService, room };
 }
+
+const notUsed = () => Promise.reject(new Error('쓰지 않음'));
+
+// 새로 만든 방의 id 가 5 인 상태
+function setupCreate() {
+  const createRoom = vi
+    .fn<RoomRepository['create']>()
+    .mockImplementation(async ({ title }) => ({ id: 5, title }));
+  const join = vi.fn<RoomMemberRepository['join']>().mockResolvedValue();
+  const roomService = new RoomService({
+    roomRepository: { findWithMembers: notUsed },
+    roomMemberRepository: { isActiveMember: notUsed, findJoinedRooms: notUsed, markRead: notUsed },
+    messageRepository: { findByIds: notUsed, countUnread: notUsed },
+    transactionRepository: {
+      run: (work) =>
+        work({
+          roomRepository: {
+            create: createRoom,
+            lockActive: notUsed,
+            transferOwner: notUsed,
+            softDelete: notUsed,
+          },
+          roomMemberRepository: {
+            isActiveMember: notUsed,
+            join,
+            leave: notUsed,
+            findOldestActiveUserId: notUsed,
+          },
+        }),
+    },
+  });
+  return { roomService, createRoom, join };
+}
+
+describe('RoomService 방 만들기', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('만든 사람이 방장이자 첫 멤버가 되고, 방 id 는 문자열로 돌려준다', async () => {
+    const { roomService, createRoom, join } = setupCreate();
+
+    const room = await roomService.create('7', '일본 여행 방');
+
+    expect(room).toEqual({ id: '5', title: '일본 여행 방' });
+    expect(createRoom).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '일본 여행 방', ownerId: 7 }),
+    );
+    // 새 방에는 메시지가 없어서 읽은 곳은 null
+    expect(join).toHaveBeenCalledExactlyOnceWith(5, 7, null);
+  });
+
+  it('10자리 초대 코드를 7일 뒤 만료로 저장한다', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-01T00:00:00.000Z'), toFake: ['Date'] });
+    const { roomService, createRoom } = setupCreate();
+
+    await roomService.create('7', '일본 여행 방');
+
+    expect(createRoom).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inviteCode: expect.stringMatching(/^[\w-]{10}$/),
+        inviteExpiresAt: new Date('2026-12-08T00:00:00.000Z'),
+      }),
+    );
+  });
+
+  it('방마다 초대 코드가 다르다', async () => {
+    const { roomService, createRoom } = setupCreate();
+
+    await roomService.create('7', '첫 번째 방');
+    await roomService.create('7', '두 번째 방');
+
+    const codes = createRoom.mock.calls.map(([input]) => input.inviteCode);
+    expect(new Set(codes).size).toBe(2);
+  });
+
+  it('방장을 멤버로 넣지 못하면 방 만들기도 실패한다', async () => {
+    const { roomService, join } = setupCreate();
+    join.mockRejectedValue(new Error('저장 실패'));
+
+    await expect(roomService.create('7', '일본 여행 방')).rejects.toThrow('저장 실패');
+  });
+});
 
 describe('RoomService 방 나가기', () => {
   it('방장이 아닌 멤버가 나가면 방장은 그대로다', async () => {
