@@ -142,7 +142,15 @@ export class RoomService {
     if (message?.roomId !== roomId) {
       throw new HttpError(404, 'MESSAGE_NOT_FOUND', '메시지를 찾을 수 없습니다.');
     }
-    await this.roomMemberRepository.markRead(roomId, parseUserId(userId), messageId);
+    const isSaved = await this.roomMemberRepository.markRead(
+      roomId,
+      parseUserId(userId),
+      messageId,
+    );
+    // 이미 더 뒤까지 읽었으면 괜찮지만, 확인한 뒤에 방을 나갔으면 저장되지 않은 것이라 성공으로 답하지 않는다.
+    if (!isSaved) {
+      await this.assertMember(userId, roomId);
+    }
   }
 
   // 멤버인지 확인하고, 방을 잠근 채로 onEnter(실시간 메시지를 받기 시작하는 일)를 실행한다.

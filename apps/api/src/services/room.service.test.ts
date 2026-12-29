@@ -15,7 +15,7 @@ function setup(userIds: number[]) {
     },
     findOldestActiveUserId: async () => room.members[0] ?? null,
     findJoinedRooms: async () => [],
-    markRead: async () => {},
+    markRead: async () => true,
   };
   const roomRepository = {
     lockActive: async (roomId: number) => roomId === ROOM_ID && !room.isDeleted,
@@ -115,11 +115,12 @@ function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = [])
     createdAt: new Date('2026-12-01T00:00:00.000Z'),
     members: [{ id: 7, nickname: '재영', profileImageUrl: 'https://example.com/7.png' }],
   }));
-  const markRead = vi.fn(async () => {});
+  const markRead = vi.fn(async () => true);
+  const isActiveMember = vi.fn(async (_roomId: number, userId: number) => userId === 7);
   const roomService = new RoomService({
     roomRepository: { findWithMembers },
     roomMemberRepository: {
-      isActiveMember: async (_roomId, userId) => userId === 7,
+      isActiveMember,
       findJoinedRooms: async () => joinedRooms,
       markRead,
     },
@@ -129,7 +130,7 @@ function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = [])
     },
     transactionRepository: { run: () => Promise.reject(new Error('쓰지 않음')) },
   });
-  return { roomService, countUnread, findWithMembers, markRead };
+  return { roomService, countUnread, findWithMembers, markRead, isActiveMember };
 }
 
 describe('RoomService 방 조회', () => {
@@ -201,6 +202,25 @@ describe('RoomService 읽음 저장', () => {
     await roomService.markRead('7', ROOM_ID, 10);
 
     expect(markRead).toHaveBeenCalledWith(ROOM_ID, 7, 10);
+  });
+
+  it('이미 더 뒤까지 읽었으면 저장하지 않아도 성공이다', async () => {
+    const { roomService, markRead } = setupQueries([], [MESSAGE]);
+    markRead.mockResolvedValue(false);
+
+    await expect(roomService.markRead('7', ROOM_ID, 10)).resolves.toBeUndefined();
+  });
+
+  it('멤버인지 확인한 뒤 방을 나가서 저장하지 못했으면 ROOM_NOT_FOUND', async () => {
+    const { roomService, markRead, isActiveMember } = setupQueries([], [MESSAGE]);
+    markRead.mockImplementation(async () => {
+      isActiveMember.mockResolvedValue(false);
+      return false;
+    });
+
+    await expect(roomService.markRead('7', ROOM_ID, 10)).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
   });
 
   it.each([
