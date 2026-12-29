@@ -60,6 +60,13 @@ describe('UserService 탈퇴 여부', () => {
     expect(await userService.isActive(userId)).toBe(false);
   });
 
+  it('정지된 사용자면 false', async () => {
+    const { userService, userRepository, userId } = await setup();
+
+    userRepository.users.get(Number(userId))!.suspendedAt = new Date();
+    expect(await userService.isActive(userId)).toBe(false);
+  });
+
   it('없는 사용자면 false', async () => {
     const { userService } = await setup();
 

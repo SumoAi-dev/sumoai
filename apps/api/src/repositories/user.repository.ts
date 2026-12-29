@@ -70,16 +70,6 @@ export class UserRepository {
     return rows.map(toUser);
   }
 
-  // 닉네임이 같은 탈퇴하지 않은 사용자. 앱 채팅의 보낸 사람 이름으로 피신고자를 찾을 때 쓴다.
-  // ponytail: 닉네임은 유일하지 않다. 같은 이름이 여럿이면 먼저 만들어진 사람을 고른다.
-  async findActiveByNickname(nickname: string): Promise<User | null> {
-    const row = await this.db.orm.public.User.where({ nickname })
-      .where((user) => user.deletedAt.isNull())
-      .orderBy((user) => user.id.asc())
-      .first();
-    return row ? toUser(row) : null;
-  }
-
   // 탈퇴하지 않은 사용자만 찾는다
   async findByProvider(provider: string, providerUserId: string): Promise<User | null> {
     const row = await this.db.orm.public.User.where({ provider, providerUserId })

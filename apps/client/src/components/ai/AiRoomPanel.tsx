@@ -96,7 +96,9 @@ function AiRoomPanel({
   const [reportTarget, setReportTarget] = useState<{ id: string; text: string } | null>(null);
   const [isReporting, setIsReporting] = useState(false);
   const { showToast } = useToast();
-  const nextId = useRef(saved?.nextId ?? 0);
+  // 신고 대상을 말풍선 id 로 구분한다. 앱을 다시 켜도 예전 답변과 겹치지 않게 시각부터 센다.
+  const [firstId] = useState(() => saved?.nextId ?? Date.now());
+  const nextId = useRef(firstId);
   const announcedQuestions = useRef<OpenItem[] | null>(saved?.announcedQuestions ?? null);
   const decisions = useRef<Decision[]>(saved?.decisions ?? []);
   const { accessToken } = useAuth();
@@ -163,7 +165,8 @@ function AiRoomPanel({
         before: index < 0 ? [] : aiReportLines(messages.slice(Math.max(0, index - 3), index)),
         after: index < 0 ? [] : aiReportLines(messages.slice(index + 1, index + 4)),
       });
-      setReportTarget(null);
+      // 기다리는 사이 다른 메시지의 신고 창을 열었으면 그 창은 닫지 않는다.
+      setReportTarget((current) => (current?.id === reportTarget.id ? null : current));
       showToast('신고를 접수했어요');
     } catch (error) {
       const appError = toAppError(error);

@@ -3,8 +3,8 @@ import {
   type AdminReportListItem,
   type ReportTargetType,
 } from '@sumo-ai/shared';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getAdminReports } from '@/lib/api';
@@ -36,7 +36,8 @@ export default function AdminReportsScreen() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
+  // 상세에서 처리하고 돌아오면 상태가 바뀌어 있으므로, 화면이 다시 보일 때마다 불러온다.
+  const loadReports = useCallback(() => {
     if (!accessToken) {
       return undefined;
     }
@@ -69,6 +70,7 @@ export default function AdminReportsScreen() {
       isCurrent = false;
     };
   }, [accessToken]);
+  useFocusEffect(loadReports);
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>

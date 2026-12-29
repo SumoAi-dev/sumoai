@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearRoomSessions,
   loadAiRoomSession,
   loadChatMessages,
   saveAiRoomSession,
@@ -25,5 +26,13 @@ describe('roomSession', () => {
     });
     expect(loadAiRoomSession('room-a')?.decisions[0]?.label).toBe('고기');
     expect(loadAiRoomSession('room-b')).toBeUndefined();
+  });
+
+  it('비우면 채팅과 AI 대화를 모두 잊는다', () => {
+    expect(loadChatMessages('room-a')).toBeDefined();
+    expect(loadAiRoomSession('room-a')).toBeDefined();
+    clearRoomSessions();
+    expect(loadChatMessages('room-a')).toBeUndefined();
+    expect(loadAiRoomSession('room-a')).toBeUndefined();
   });
 });

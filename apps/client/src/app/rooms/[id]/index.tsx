@@ -109,7 +109,6 @@ export default function ChatRoomScreen() {
   );
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const nextMineId = useRef(nextSeq(messages, 'mine'));
-  const nextShareId = useRef(nextSeq(messages, 'share'));
   const chatLog = useMemo(() => toAiChatLog(messages), [messages]);
   const { accessToken } = useAuth();
   const { showToast } = useToast();
@@ -143,7 +142,8 @@ export default function ChatRoomScreen() {
         before: nearby.before,
         after: nearby.after,
       });
-      setReportTarget(null);
+      // 기다리는 사이 다른 메시지의 신고 창을 열었으면 그 창은 닫지 않는다.
+      setReportTarget((current) => (current?.id === reportTarget.id ? null : current));
       showToast('신고를 접수했어요');
     } catch (error) {
       const appError = toAppError(error);
@@ -168,11 +168,11 @@ export default function ChatRoomScreen() {
     ]);
   };
   const handleShareToRoom = (text: string) => {
-    nextShareId.current += 1;
     setMessages((current) => [
       ...current,
       {
-        id: `share-${nextShareId.current}`,
+        // 신고 대상을 이 id 로 구분한다. 앱을 다시 켜도 예전 글과 겹치지 않게 시각을 쓴다.
+        id: `share-${Date.now()}`,
         type: 'ai',
         time: nowTime(),
         text: text.replaceAll('**', ''),

@@ -18,6 +18,12 @@ export type AiRoomSession = {
 const chatByRoom = new Map<string, ChatMessage[]>();
 const aiByRoom = new Map<string, AiRoomSession>();
 
+// 로그인한 사람이 바뀔 때 부른다. 같은 기기의 다음 사람에게 앞 사람의 대화가 보이지 않게 한다.
+export function clearRoomSessions() {
+  chatByRoom.clear();
+  aiByRoom.clear();
+}
+
 export function loadChatMessages(roomId: string): ChatMessage[] | undefined {
   return chatByRoom.get(roomId);
 }

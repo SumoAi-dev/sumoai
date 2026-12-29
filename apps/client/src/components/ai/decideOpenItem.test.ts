@@ -132,3 +132,43 @@ describe('linesWithDecision', () => {
     ]);
   });
 });
+
+const dinner = (label: string) => ({ itemKey: 'dinner', chip: '저녁은 뭘로?', label });
+const budget = (itemKey: string, label: string) => ({ itemKey, chip: '예산은?', label });
+
+describe('PR #34 리뷰에서 나온 예시', () => {
+  it.each([
+    [['숙소 장소: 미정'], { itemKey: 'dinner', chip: '저녁 장소는?', label: '고기' }, 0],
+    [['점심: 고기 / 저녁: 미정'], dinner('고기'), '점심: 고기 / 저녁: 고기'],
+    [['숙소: 미정 / 저녁: 미정'], dinner('고기'), '숙소: 미정 / 저녁: 고기'],
+  ])('%j 에서 다른 항목은 건드리지 않는다', (lines, decision, expected) => {
+    expect(linesWithDecision(lines, decision)[0]).toBe(expected === 0 ? lines[0] : expected);
+  });
+
+  it('더 긴 단어의 일부가 답과 같아도 반영된 것으로 보지 않는다', () => {
+    expect(linesWithDecision(['저녁 회식은 미정'], dinner('회'))).toContain('저녁은 뭘로 · 회');
+  });
+
+  it('이전 답이 다른 항목과 같아도 고른 항목만 바꾼다', () => {
+    expect(linesWithDecision(['점심: 고기 / 저녁: 고기'], dinner('회'), dinner('고기'))).toEqual([
+      '점심: 고기 / 저녁: 회',
+    ]);
+  });
+
+  it('칩과 답이 같아도 itemKey 가 다르면 따로 두고, 하나를 바꿔도 다른 답이 남는다', () => {
+    const lodging = budget('lodging-budget', '80만 원');
+    const transport = budget('transport-budget', '80만 원');
+    const both = linesWithDecision(
+      linesWithDecision(['숙소 예산: 미정'], lodging),
+      transport,
+      undefined,
+      [lodging, transport],
+    );
+    expect(both.filter((line) => line.includes('80만 원'))).toHaveLength(2);
+
+    const changed = budget('transport-budget', '100만 원');
+    const after = linesWithDecision(both, changed, transport, [lodging, changed]);
+    expect(after.filter((line) => line.includes('80만 원'))).toHaveLength(1);
+    expect(after.filter((line) => line.includes('100만 원'))).toHaveLength(1);
+  });
+});

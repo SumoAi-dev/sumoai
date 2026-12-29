@@ -7,6 +7,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
   getAdminReport,
   postAdminReportReview,
@@ -24,6 +25,24 @@ const TARGET_LABEL: Record<ReportTargetType, string> = {
   user: '사람 신고',
 };
 
+type Punishment = 'suspend' | 'withdraw';
+
+const PUNISHMENT_TEXT: Record<
+  Punishment,
+  { title: string; description: string; confirmLabel: string }
+> = {
+  suspend: {
+    title: '일시 정지할까요?',
+    description: '로그인과 채팅이 바로 막혀요.',
+    confirmLabel: '정지하기',
+  },
+  withdraw: {
+    title: '탈퇴 처리할까요?',
+    description: '개인정보를 지우고 모든 방에서 내보내요.\n되돌릴 수 없어요.',
+    confirmLabel: '탈퇴 처리',
+  },
+};
+
 function formatTime(value: string | null) {
   if (!value) {
     return '없음';
@@ -39,6 +58,7 @@ export default function AdminReportDetailScreen() {
   const [report, setReport] = useState<AdminReportDetail | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isActing, setIsActing] = useState(false);
+  const [punishment, setPunishment] = useState<Punishment | null>(null);
 
   useEffect(() => {
     if (!accessToken || !id) {
@@ -62,7 +82,7 @@ export default function AdminReportDetailScreen() {
     };
   }, [accessToken, id]);
 
-  const runAction = async (action: 'review' | 'suspend' | 'withdraw') => {
+  const runAction = async (action: 'review' | Punishment) => {
     if (!accessToken || !id || isActing) {
       return;
     }
@@ -87,6 +107,15 @@ export default function AdminReportDetailScreen() {
     } finally {
       setIsActing(false);
     }
+  };
+
+  const handlePunishCancel = () => setPunishment(null);
+  const handlePunishConfirm = () => {
+    if (!punishment) {
+      return;
+    }
+    setPunishment(null);
+    void runAction(punishment);
   };
 
   const canPunish =
@@ -122,7 +151,9 @@ export default function AdminReportDetailScreen() {
                 ? `${report.reportedUser.nickname ?? '탈퇴한 사용자'}${
                     report.reportedUser.isSuspended ? ' · 정지됨' : ''
                   }${report.reportedUser.isWithdrawn ? ' · 탈퇴됨' : ''}`
-                : '없음'}
+                : report.reportedNickname
+                  ? `${report.reportedNickname} · 계정 확인 안 됨`
+                  : '없음'}
             </Text>
             <Text style={styles.line}>방: {report.roomTitle ?? '없음'}</Text>
 
@@ -166,14 +197,14 @@ export default function AdminReportDetailScreen() {
                 <>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => void runAction('suspend')}
+                    onPress={() => setPunishment('suspend')}
                     style={styles.secondaryButton}
                   >
                     <Text style={styles.secondaryText}>일시 정지</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => void runAction('withdraw')}
+                    onPress={() => setPunishment('withdraw')}
                     style={styles.dangerButton}
                   >
                     <Text style={styles.dangerText}>탈퇴 처리</Text>
@@ -184,6 +215,20 @@ export default function AdminReportDetailScreen() {
           </>
         )}
       </ScrollView>
+
+      {punishment && (
+        <ConfirmDialog
+          isVisible
+          title={PUNISHMENT_TEXT[punishment].title}
+          description={`대상: ${report?.reportedUser?.nickname ?? '알 수 없음'}\n${PUNISHMENT_TEXT[punishment].description}`}
+          cancelLabel="취소"
+          confirmLabel={PUNISHMENT_TEXT[punishment].confirmLabel}
+          cancelVariant="muted"
+          confirmVariant="danger"
+          onCancel={handlePunishCancel}
+          onConfirm={handlePunishConfirm}
+        />
+      )}
     </SafeAreaView>
   );
 }

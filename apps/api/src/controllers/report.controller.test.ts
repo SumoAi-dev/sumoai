@@ -49,6 +49,21 @@ describe('POST /reports', () => {
     expect(res.body).toEqual({ id: '9' });
     expect(create).toHaveBeenCalledWith('1', body);
   });
+
+  it('본문이나 앞뒤 대화가 2000자를 넘으면 잘라서 받는다', async () => {
+    const create = vi.fn().mockResolvedValue({ id: '9' });
+    const long = '가'.repeat(2001);
+    const res = await request(appWith({ create }))
+      .post('/reports')
+      .send({ ...body, content: long, before: [{ author: 'AI', content: long }] });
+    expect(res.status).toBe(201);
+    const clipped = '가'.repeat(2000);
+    expect(create).toHaveBeenCalledWith('1', {
+      ...body,
+      content: clipped,
+      before: [{ author: 'AI', content: clipped }],
+    });
+  });
 });
 
 describe('GET /admin/reports', () => {

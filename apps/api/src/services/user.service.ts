@@ -100,10 +100,11 @@ export class UserService {
     return { user: toAuthUser(updated) };
   }
 
-  // 탈퇴하지 않은 사용자인지. 탈퇴해도 이미 받은 액세스 토큰은 만료될 때까지 통과하므로, 소켓을 연결할 때 확인한다.
+  // 탈퇴하지도 정지되지도 않은 사용자인지.
+  // 그 뒤에도 이미 받은 액세스 토큰은 만료될 때까지 통과하므로, 소켓을 연결할 때 확인한다.
   async isActive(userId: string): Promise<boolean> {
     const user = await this.userRepository.findById(parseUserId(userId));
-    return user !== null && user.deletedAt === null;
+    return user !== null && user.deletedAt === null && user.suspendedAt === null;
   }
 
   // 회원 탈퇴: 마감 전 투표의 내 표를 지우고, 들어가 있던 방에서 모두 나가고, 개인정보를 비우고,

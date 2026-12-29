@@ -3,6 +3,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import type { GoogleLoginResponse } from '@sumo-ai/shared';
 import { deleteMe, postConsents, postDevLogin, postGoogleLogin, postLogout } from '@/lib/api';
 import { toAppError } from '@/lib/appError';
+import { clearRoomSessions } from '@/lib/roomSession';
 
 // 서버 로그인으로 받은 토큰과 사용자. 메모리에만 두므로 새로고침하거나 앱을 다시 켜면 사라진다.
 // TODO: 폰에서는 SecureStore 에 저장하기 (개발 빌드 작업 때)
@@ -61,6 +62,7 @@ function AuthProvider({ children }: AuthProviderProps) {
 
   const startNewSession = () => {
     sessionGeneration.current += 1;
+    clearRoomSessions();
     return sessionGeneration.current;
   };
 
