@@ -1,5 +1,4 @@
 import {
-  MESSAGE_MAX_LENGTH,
   MESSAGE_PAGE_DEFAULT_LIMIT,
   type AiChatLogMessage,
   type ReportReason,
@@ -151,7 +150,7 @@ export default function ChatRoomScreen() {
   const handleVoteCreatePress = () => router.push({ pathname: '/vote/create', params: { roomId } });
   // AI 답변 · 요약을 내 메시지로 방에 보낸다. 방 사람들 모두에게 보인다.
   const handleShareToRoom = (text: string) => {
-    sendMessage(text.replaceAll('**', '').slice(0, MESSAGE_MAX_LENGTH));
+    sendMessage(text);
     handleAiClose();
   };
   // 목록을 뒤집어 그려서 '끝'은 화면 맨 위다. 위로 다 올리면 더 오래된 메시지를 받는다.

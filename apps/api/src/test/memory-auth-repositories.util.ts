@@ -17,6 +17,10 @@ export class MemoryUserRepository {
     return this.users.get(id) ?? null;
   }
 
+  async findByIds(ids: readonly number[]): Promise<User[]> {
+    return ids.flatMap((id) => this.users.get(id) ?? []);
+  }
+
   async findByProvider(provider: string, providerUserId: string): Promise<User | null> {
     for (const user of this.users.values()) {
       if (

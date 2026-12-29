@@ -114,9 +114,13 @@ export class ReportRepository {
     return row ? toReport(row) : null;
   }
 
-  async findRoomTitle(roomId: number): Promise<string | null> {
-    const row = await this.db.orm.public.Room.where({ id: roomId }).first();
-    return row?.title ?? null;
+  // 방 id → 제목
+  async findRoomTitles(roomIds: readonly number[]): Promise<Map<number, string>> {
+    if (roomIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.db.orm.public.Room.where((room) => room.id.in([...roomIds])).all();
+    return new Map(rows.map((row) => [row.id, row.title]));
   }
 
   async findMessageSenderId(messageId: number): Promise<number | null> {

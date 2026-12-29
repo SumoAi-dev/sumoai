@@ -18,6 +18,7 @@ import type {
   RefreshTokenRepository,
   ReportRecord,
   ReportRepository,
+  User,
   UserRepository,
 } from '#repositories';
 import type { RoomService } from './room.service.ts';
@@ -47,12 +48,12 @@ type Deps = {
     | 'listNewest'
     | 'create'
     | 'markReviewed'
-    | 'findRoomTitle'
+    | 'findRoomTitles'
     | 'findMessageSenderId'
   >;
   messageRepository: Pick<MessageRepository, 'findByIds' | 'findByRoomId' | 'findAfter'>;
   roomService: Pick<RoomService, 'assertMember'>;
-  userRepository: Pick<UserRepository, 'findById' | 'suspend'>;
+  userRepository: Pick<UserRepository, 'findById' | 'findByIds' | 'suspend'>;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revokeAllForUser'>;
   userService: Pick<UserService, 'withdraw'>;
   socketProvider: Pick<SocketProvider, 'disconnectUser'>;
@@ -70,6 +71,10 @@ const SENDER_LABEL = { user: '알 수 없음', ai: 'AI', system: '시스템' };
 
 function toLine({ sender, senderType, content }: MessageRecord): ReportSnapshotLine {
   return { author: sender?.nickname ?? SENDER_LABEL[senderType], content: content ?? '' };
+}
+
+function uniqueIds(ids: (number | null)[]): number[] {
+  return [...new Set(ids.filter((id) => id !== null))];
 }
 
 function previewOf(snapshot: ReportSnapshot): string {
@@ -188,7 +193,8 @@ export class ReportService {
   async list(adminUserId: string): Promise<AdminReportListItem[]> {
     await this.requireAdmin(adminUserId);
     const reports = await this.reportRepository.listNewest();
-    return Promise.all(reports.map((report) => this.toListItem(report)));
+    const items = await this.withReportedUser(reports);
+    return items.map(({ item }) => item);
   }
 
   async get(adminUserId: string, reportId: string): Promise<AdminReportDetail> {
@@ -280,34 +286,45 @@ export class ReportService {
     return null;
   }
 
-  private async toListItem(report: ReportRecord): Promise<AdminReportListItem> {
-    const reporter = await this.userRepository.findById(report.reporterId);
-    const reportedUserId = await this.resolveReportedUserId(report);
-    const reported =
-      reportedUserId === null ? null : await this.userRepository.findById(reportedUserId);
-    const roomTitle =
-      report.snapshot.roomTitle ??
-      (report.roomId === null ? null : await this.reportRepository.findRoomTitle(report.roomId));
+  // 목록 한 줄과 피신고자. 신고가 많아도 사용자 · 방은 한 번씩만 조회한다.
+  private async withReportedUser(
+    reports: ReportRecord[],
+  ): Promise<{ item: AdminReportListItem; reported: User | null }[]> {
+    const reportedUserIds = await Promise.all(
+      reports.map((report) => this.resolveReportedUserId(report)),
+    );
+    const userIds = [...reports.map(({ reporterId }) => reporterId), ...reportedUserIds];
+    const roomIds = reports.map(({ roomId }) => roomId);
+    const [users, roomTitles] = await Promise.all([
+      this.userRepository.findByIds(uniqueIds(userIds)),
+      this.reportRepository.findRoomTitles(uniqueIds(roomIds)),
+    ]);
+    const userById = new Map(users.map((user) => [user.id, user]));
 
-    return {
-      id: String(report.id),
-      targetType: report.targetType,
-      reason: report.reason,
-      status: report.status,
-      createdAt: report.createdAt.toISOString(),
-      reviewedAt: report.reviewedAt?.toISOString() ?? null,
-      reporterNickname: reporter?.nickname ?? null,
-      reportedNickname: reported?.nickname ?? report.snapshot.target.author ?? null,
-      roomTitle,
-      preview: previewOf(report.snapshot),
-    };
+    return reports.map((report, index) => {
+      const reported = userById.get(reportedUserIds[index] ?? 0) ?? null;
+      const item: AdminReportListItem = {
+        id: String(report.id),
+        targetType: report.targetType,
+        reason: report.reason,
+        status: report.status,
+        createdAt: report.createdAt.toISOString(),
+        reviewedAt: report.reviewedAt?.toISOString() ?? null,
+        reporterNickname: userById.get(report.reporterId)?.nickname ?? null,
+        reportedNickname: reported?.nickname ?? report.snapshot.target.author ?? null,
+        roomTitle: report.snapshot.roomTitle ?? roomTitles.get(report.roomId ?? 0) ?? null,
+        preview: previewOf(report.snapshot),
+      };
+      return { item, reported };
+    });
   }
 
   private async toDetail(report: ReportRecord): Promise<AdminReportDetail> {
-    const item = await this.toListItem(report);
-    const reportedUserId = await this.resolveReportedUserId(report);
-    const reported =
-      reportedUserId === null ? null : await this.userRepository.findById(reportedUserId);
+    const [found] = await this.withReportedUser([report]);
+    if (!found) {
+      throw reportNotFound();
+    }
+    const { item, reported } = found;
     return {
       ...item,
       snapshot: report.snapshot,

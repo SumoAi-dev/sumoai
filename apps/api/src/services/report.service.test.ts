@@ -81,8 +81,8 @@ class MemoryReportRepository {
     return report;
   }
 
-  async findRoomTitle() {
-    return null;
+  async findRoomTitles(ids: readonly number[]) {
+    return new Map(ids.map((id) => [id, `방 ${id}`]));
   }
 
   // 어떤 메시지 id 든 사용자 2가 쓴 것으로 답한다.
@@ -145,7 +145,14 @@ async function setup() {
       reason: 'spam',
       reportedUserId: 2,
     });
-  return { reportService, reportRepository, disconnectUser, withdraw, addReportOnUser2 };
+  return {
+    reportService,
+    reportRepository,
+    userRepository,
+    disconnectUser,
+    withdraw,
+    addReportOnUser2,
+  };
 }
 
 describe('ReportService 신고 접수', () => {
@@ -246,6 +253,22 @@ describe('ReportService 처분', () => {
     const detail = await reportService.withdrawReported('1', String(id));
     expect(detail).toMatchObject({ status: 'reviewed', reportedUser: { isWithdrawn: true } });
     expect(withdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('신고가 여러 건이어도 사용자와 방은 한 번에 모아 조회한다', async () => {
+    const { reportService, reportRepository, userRepository } = await setup();
+    await reportService.create('3', INPUT);
+    await reportService.create('3', { ...INPUT, messageId: 12 });
+    const findByIds = vi.spyOn(userRepository, 'findByIds');
+    const findRoomTitles = vi.spyOn(reportRepository, 'findRoomTitles');
+
+    const reports = await reportService.list('1');
+    expect(reports).toMatchObject([
+      { reporterNickname: '민지', reportedNickname: '민지', roomTitle: '방 1' },
+      { reporterNickname: '민지', reportedNickname: 'AI', roomTitle: '방 1' },
+    ]);
+    expect(findByIds.mock.calls).toEqual([[[3, 2]]]);
+    expect(findRoomTitles.mock.calls).toEqual([[[1]]]);
   });
 
   it('관리자가 아니면 403', async () => {
