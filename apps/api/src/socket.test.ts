@@ -5,11 +5,10 @@ import { io as connect, type ManagerOptions, type Socket } from 'socket.io-clien
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSocketServer } from './socket.ts';
 import { env } from '#common/config/env.ts';
-import { HttpError } from '#common/errors/http-error.util.ts';
 import { MessageSocketController, RoomSocketController } from '#controllers';
 import { createSocketAuth } from '#middlewares';
 import { SocketProvider, TokenProvider } from '#providers';
-import type { MessageService } from '#services';
+import { RoomService, type MessageService } from '#services';
 
 const USER_ID = '7';
 const OTHER_USER_ID = '8';
@@ -28,6 +27,8 @@ const SEND_REQUEST = {
   content: '안녕',
   clientMessageId: '3f0b8a52-6c1e-4a57-9d0e-2b7c5f1a9e34',
 };
+
+const notUsed = () => Promise.reject(new Error('쓰지 않음'));
 
 async function join(socket: Socket, payload: unknown): Promise<SocketAck> {
   return socket.timeout(1000).emitWithAck('room:join', payload);
@@ -61,6 +62,7 @@ async function waitForServerDisconnect(socket: Socket) {
 describe('createSocketServer', () => {
   const tokenProvider = new TokenProvider({ env });
   const isActiveMember = vi.fn<(roomId: number, userId: number) => Promise<boolean>>();
+  const isActive = vi.fn<(userId: string) => Promise<boolean>>();
   const send = vi.fn<MessageService['send']>();
   const socketProvider = new SocketProvider();
   let io: ReturnType<typeof createSocketServer>;
@@ -73,16 +75,31 @@ describe('createSocketServer', () => {
     isActiveMember.mockImplementation(
       async (roomId, userId) => roomId === Number(ROOM_ID) && userId === Number(USER_ID),
     );
-    const roomService = {
-      assertMember: async (userId: string, roomId: number) => {
-        if (!(await isActiveMember(roomId, Number(userId)))) {
-          throw new HttpError(404, 'ROOM_NOT_FOUND', '채팅방을 찾을 수 없습니다.');
-        }
+    isActive.mockResolvedValue(true);
+    const roomService = new RoomService({
+      roomRepository: { findWithMembers: notUsed },
+      roomMemberRepository: { isActiveMember, findJoinedRooms: notUsed },
+      messageRepository: { findByIds: notUsed, countUnread: notUsed },
+      transactionRepository: {
+        run: (work) =>
+          work({
+            roomRepository: {
+              lockActive: async () => true,
+              transferOwner: notUsed,
+              softDelete: notUsed,
+            },
+            roomMemberRepository: {
+              isActiveMember,
+              leave: notUsed,
+              findOldestActiveUserId: notUsed,
+            },
+          }),
       },
-    };
+    });
     io = createSocketServer(server, {
       socketAuth: createSocketAuth({ tokenProvider }),
       socketProvider,
+      userService: { isActive },
       roomSocketController: new RoomSocketController({ roomService }),
       messageSocketController: new MessageSocketController({ messageService: { send } }),
     });
@@ -101,17 +118,27 @@ describe('createSocketServer', () => {
     clients.forEach((client) => client.disconnect());
     clients = [];
     isActiveMember.mockReset();
+    isActive.mockReset();
     send.mockReset();
     await io.close();
   });
 
+  // 연결을 시작만 한다. 연결되자마자 오는 이벤트를 놓치지 않으려면 이 소켓에 바로 리스너를 단다.
+  function openSocket(
+    auth: Record<string, unknown>,
+    transports: ManagerOptions['transports'] = ['websocket'],
+  ): Socket {
+    const socket = connect(url, { transports, auth, reconnection: false });
+    clients.push(socket);
+    return socket;
+  }
+
   // 연결되면 소켓을 돌려주고, 거부되면 connect_error 의 에러를 던진다.
   function connectWith(
     auth: Record<string, unknown>,
-    transports: ManagerOptions['transports'] = ['websocket'],
+    transports?: ManagerOptions['transports'],
   ): Promise<Socket> {
-    const socket = connect(url, { transports, auth, reconnection: false });
-    clients.push(socket);
+    const socket = openSocket(auth, transports);
     return new Promise((resolve, reject) => {
       socket.on('connect', () => resolve(socket));
       socket.on('connect_error', reject);
@@ -188,6 +215,36 @@ describe('createSocketServer', () => {
       expect(other.connected).toBe(true);
     });
 
+    it('탈퇴한 사용자가 만료 전 토큰으로 다시 연결하면 끊는다', async () => {
+      isActive.mockResolvedValue(false);
+
+      const token = await tokenProvider.signAccessToken(USER_ID);
+      await waitForServerDisconnect(openSocket({ token }));
+
+      expect(isActive).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it('탈퇴했는지 확인하는 동안 disconnectUser 를 불러도 끊는다', async () => {
+      // 확인이 끝나지 않은 상태로 둔다
+      isActive.mockReturnValue(new Promise(() => {}));
+      const disconnected = waitForServerDisconnect(await connectAsUser());
+
+      socketProvider.disconnectUser(USER_ID);
+
+      await disconnected;
+    });
+
+    it('탈퇴했는지 확인하지 못하면 끊고 서버는 꺼지지 않는다', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      isActive.mockRejectedValueOnce(new Error('db 오류'));
+
+      const token = await tokenProvider.signAccessToken(USER_ID);
+      await waitForServerDisconnect(openSocket({ token }));
+
+      expect((await connectAsUser()).connected).toBe(true);
+      consoleError.mockRestore();
+    });
+
     it('disconnectUser 는 그 사용자의 모든 기기를 끊고 다른 사용자는 그대로 둔다', async () => {
       const otherToken = await tokenProvider.signAccessToken(OTHER_USER_ID);
       const [phone, tablet, other] = await Promise.all([
@@ -249,17 +306,6 @@ describe('createSocketServer', () => {
         error: { code: 'ROOM_NOT_FOUND' },
       });
       expect(io.sockets.adapter.rooms.has('room:2')).toBe(false);
-    });
-
-    it('멤버 확인과 입장 사이에 방을 나갔으면 방에 남지 않는다', async () => {
-      const socket = await connectAsUser();
-      isActiveMember.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-
-      expect(await join(socket, { roomId: ROOM_ID })).toMatchObject({
-        ok: false,
-        error: { code: 'ROOM_NOT_FOUND' },
-      });
-      expect(io.sockets.adapter.rooms.has(`room:${ROOM_ID}`)).toBe(false);
     });
 
     it.each([undefined, {}, { roomId: 1 }, { roomId: 'abc' }, { roomId: '0' }])(

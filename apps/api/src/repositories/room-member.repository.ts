@@ -30,6 +30,16 @@ export class RoomMemberRepository {
     return row !== null;
   }
 
+  // 이 사용자가 지금 들어가 있는 방의 id. 여러 방을 잠글 때 순서가 늘 같도록 id 순으로 준다.
+  async findActiveRoomIds(userId: number): Promise<number[]> {
+    const rows = await this.db.orm.public.RoomMember.where({ userId })
+      .where((member) => member.leftAt.isNull())
+      .where((member) => member.room.some((room) => room.deletedAt.isNull()))
+      .orderBy((member) => member.roomId.asc())
+      .all();
+    return rows.map((row) => row.roomId);
+  }
+
   // 방에서 나간 것으로 표시한다. 다시 들어올 수 있고 기록도 남도록 줄은 지우지 않는다.
   async leave(roomId: number, userId: number, now = new Date()): Promise<void> {
     await this.db.orm.public.RoomMember.where({ roomId, userId })

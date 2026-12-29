@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type {
   AiChatLogMessage,
+  AiDecision,
   AiMessageSuggestion,
   AiQuestion,
   AiReplyRequest,
@@ -102,6 +103,8 @@ type RoomSummaryState = {
   analyzedCount: number;
   // 분석한 대화 한 줄씩의 키. 바뀐 게 있는지 · 새 메시지만 넣어도 되는지 볼 때 쓴다.
   analyzedKeys: string[];
+  // 이 정리에 반영한 고른 답. 대화가 그대로여도 답이 바뀌었는지 볼 때 쓴다.
+  decisionsKey: string;
   lastAutoAt: number;
   dailyCount: number;
   dailyKey: string;
@@ -147,7 +150,7 @@ export class AiService {
 
   private async summarizeInTurn(
     key: string,
-    { roomTitle, messages, trigger = 'manual' }: AiSummaryRequest,
+    { roomTitle, messages, trigger = 'manual', decisions = [] }: AiSummaryRequest,
   ): Promise<AiSummaryResponse> {
     const analyzable = keepAnalyzableMessages(toAiRequestMessages(messages));
     const previous = this.rooms.get(key);
@@ -160,11 +163,18 @@ export class AiService {
       return skipSummary(previous, 'too_few');
     }
     const analyzedKeys = analyzable.map(analyzableMessageKey);
+    const decisionsKey = toDecisionsKey(decisions);
+    // 직접 누른 요약은 대화가 그대로여도 고른 답이 바뀌었으면 다시 정리한다. 자동 요약은 비용 때문에 건너뛴다.
+    const hasNewDecisions =
+      trigger === 'manual' &&
+      analyzedKeys.length === previous?.analyzedKeys.length &&
+      decisionsKey !== previous.decisionsKey;
     // 마지막 메시지만 보면 끝 문장이 같을 때 중간의 새 결정을 놓친다. 대화 전체를 비교한다.
     // 이미 정리한 대화의 앞부분뿐인 요청(늦게 차례가 온 옛 요청)도 최신 정리를 되돌리지 않게 건너뛴다.
     // ponytail: 300개 창이 밀린 뒤의 옛 요청은 앞부분이 달라 못 걸러낸다. 필요하면 메시지 id 로 비교한다.
     if (
       previous &&
+      !hasNewDecisions &&
       analyzedKeys.length <= previous.analyzedKeys.length &&
       startsWith(previous.analyzedKeys, analyzedKeys)
     ) {
@@ -196,7 +206,7 @@ export class AiService {
       messages: [
         {
           role: 'user',
-          content: buildSummaryPrompt(roomTitle, previous, fresh, isIncremental),
+          content: buildSummaryPrompt(roomTitle, previous, fresh, isIncremental, decisions),
         },
       ],
     });
@@ -227,6 +237,7 @@ export class AiService {
       questions: summary.questions,
       analyzedCount: analyzable.length,
       analyzedKeys,
+      decisionsKey,
       lastAutoAt: trigger === 'auto' ? now : (previous?.lastAutoAt ?? 0),
       dailyCount:
         trigger === 'auto' ? this.dailyCount(previous, now) + 1 : this.dailyCount(previous, now),
@@ -334,9 +345,10 @@ function buildSummaryPrompt(
   previous: RoomSummaryState | undefined,
   messages: AiChatLogMessage[],
   isIncremental: boolean,
+  decisions: AiDecision[],
 ) {
   // 이전 정리가 있으면 늘 같이 넣는다. 창이 밀려 앞부분 대화가 빠져도 거기서 정한 내용이 이전 정리에 남아 있다.
-  const items = formatKnownItems(previous?.knownItems ?? []);
+  const items = `${formatKnownItems(previous?.knownItems ?? [])}${formatDecisions(decisions)}`;
   if (!previous || previous.lines.length === 0) {
     return `${formatChat(roomTitle, messages)}${items}\n\n위 대화를 세 줄로 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
   }
@@ -344,7 +356,7 @@ function buildSummaryPrompt(
   const questions =
     previous.questions.length === 0
       ? '없음'
-      : previous.questions.map((question) => `- ${question.question}`).join('\n');
+      : previous.questions.map(formatPreviousQuestion).join('\n');
 
   return `채팅방 「${roomTitle}」
 이전 정리:
@@ -407,6 +419,29 @@ function formatKnownItems(items: KnownItem[]) {
   if (items.length === 0) return '';
   const list = items.map((item) => `- ${item.itemKey}: ${item.question}`).join('\n');
   return `\n\n지금까지 나온 항목 (itemKey: 질문). 같은 항목을 다시 물으면 이 itemKey 를 그대로 써:\n${list}`;
+}
+
+// 근거 · 선택지도 같이 넣는다. 질문 문장만 넣으면 다음 요약에서 누가 뭐라고 했는지 사라진다.
+function formatPreviousQuestion({ question, evidence, options }: AiQuestion) {
+  const choices = options
+    .map(({ label, description }) => (description ? `${label}(${description})` : label))
+    .join(', ');
+  return `- ${question} / 근거: ${evidence} / 선택지: ${choices}`;
+}
+
+// 고른 순서가 달라도 답이 같으면 같은 키가 된다.
+function toDecisionsKey(decisions: AiDecision[]) {
+  return JSON.stringify(
+    decisions.map(({ itemKey, label }) => JSON.stringify([itemKey, label])).toSorted(),
+  );
+}
+
+function formatDecisions(decisions: AiDecision[]) {
+  if (decisions.length === 0) return '';
+  const list = decisions
+    .map(({ itemKey, chip, label }) => `- ${itemKey} (${chip}): ${label}`)
+    .join('\n');
+  return `\n\n사용자가 질문 카드에서 이미 고른 답이야. 정해진 것으로 정리하고 다시 묻지 마. 고른 뒤 새 대화에서 의견이 바뀐 것만 다시 물어:\n${list}`;
 }
 
 function startsWith(keys: string[], prefix: string[]) {

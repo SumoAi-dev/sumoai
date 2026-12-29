@@ -42,6 +42,58 @@ function questionWithChip(chip: string, text: string, itemKey = text) {
 }
 
 describe('AiService.summarize', () => {
+  it('고른 답과 이전 질문의 근거 · 선택지를 다음 요약에 넘긴다', async () => {
+    const question = {
+      ...questionWithChip('숙소는?', '숙소는 어디로 할까요?', 'lodging-area'),
+      evidence: '민지님은 경포, 수환님은 안목',
+      options: [{ label: '경포', description: '바다 앞' }],
+    };
+    const { client, service } = fakeAnthropic({
+      parse: { stop_reason: 'end_turn', parsed_output: { lines: ['강릉'], questions: [question] } },
+    });
+
+    await service.summarize(USER_ID, chat);
+    await service.summarize(USER_ID, {
+      ...chat,
+      messages: [...chat.messages, { author: '나', text: 'KTX 타자' }],
+      decisions: [{ itemKey: 'lodging-area', chip: '숙소는?', label: '경포' }],
+    });
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('lodging-area (숙소는?): 경포');
+    expect(prompt).toContain('민지님은 경포, 수환님은 안목');
+    expect(prompt).toContain('경포(바다 앞)');
+  });
+
+  it('대화가 그대로여도 고른 답이 바뀌면 직접 누른 요약은 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const parse = client.beta.messages.parse;
+    const messages = tenMessages();
+    const lodging = { itemKey: 'lodging', chip: '숙소는?', label: '경포' };
+    const dinner = { itemKey: 'dinner', chip: '저녁은?', label: '회' };
+    const request = { ...chat, messages };
+
+    await service.summarize(USER_ID, request);
+    // 자동 요약은 답만 바뀌었을 때 AI 를 부르지 않는다
+    await expect(
+      service.summarize(USER_ID, { ...request, trigger: 'auto', decisions: [lodging] }),
+    ).resolves.toMatchObject({ skipReason: 'unchanged' });
+    expect(parse).toHaveBeenCalledTimes(1);
+
+    await service.summarize(USER_ID, { ...request, decisions: [lodging, dinner] });
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(parse.mock.calls.at(-1))).toContain('lodging (숙소는?): 경포');
+
+    // 이미 반영한 답이면 순서가 달라도 다시 부르지 않는다
+    await service.summarize(USER_ID, { ...request, decisions: [dinner, lodging] });
+    // 늦게 도착한 옛 대화는 답이 달라도 최신 정리를 되돌리지 않는다
+    await service.summarize(USER_ID, { ...request, messages: messages.slice(0, 5) });
+    expect(parse).toHaveBeenCalledTimes(2);
+
+    await service.summarize(USER_ID, { ...request, decisions: [{ ...lodging, label: '안목' }] });
+    expect(parse).toHaveBeenCalledTimes(3);
+  });
+
   it('세 줄까지만 남기고 질문에 id 를 붙인다', async () => {
     const option = { label: 'A', description: '' };
     const { service } = fakeAnthropic({
