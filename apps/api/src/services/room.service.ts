@@ -27,7 +27,10 @@ export type LeaveRoomRepositories = {
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
   roomRepository: Pick<RoomRepository, 'findWithMembers'>;
-  roomMemberRepository: Pick<RoomMemberRepository, 'isActiveMember' | 'findJoinedRooms'>;
+  roomMemberRepository: Pick<
+    RoomMemberRepository,
+    'isActiveMember' | 'findJoinedRooms' | 'markRead'
+  >;
   messageRepository: Pick<MessageRepository, 'findByIds' | 'countUnread'>;
   transactionRepository: TransactionRunner<RoomTransactionRepositories>;
 };
@@ -129,6 +132,25 @@ export class RoomService {
         photoUrl: member.profileImageUrl,
       })),
     };
+  }
+
+  // messageId 까지 읽었다고 저장한다. 다른 방의 메시지 id 는 받지 않는다.
+  // 받아 주면 그 뒤에 올 메시지까지 읽은 것이 되어 안 읽은 개수가 틀어진다.
+  async markRead(userId: string, roomId: number, messageId: number): Promise<void> {
+    await this.assertMember(userId, roomId);
+    const [message] = await this.messageRepository.findByIds([messageId]);
+    if (message?.roomId !== roomId) {
+      throw new HttpError(404, 'MESSAGE_NOT_FOUND', '메시지를 찾을 수 없습니다.');
+    }
+    const isSaved = await this.roomMemberRepository.markRead(
+      roomId,
+      parseUserId(userId),
+      messageId,
+    );
+    // 이미 더 뒤까지 읽었으면 괜찮지만, 확인한 뒤에 방을 나갔으면 저장되지 않은 것이라 성공으로 답하지 않는다.
+    if (!isSaved) {
+      await this.assertMember(userId, roomId);
+    }
   }
 
   // 멤버인지 확인하고, 방을 잠근 채로 onEnter(실시간 메시지를 받기 시작하는 일)를 실행한다.

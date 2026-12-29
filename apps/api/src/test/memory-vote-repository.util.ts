@@ -1,9 +1,9 @@
+import type { VoteClosedPayload, VoteCloseReason, VoteDeletedPayload } from '@sumo-ai/shared';
 import type {
   CreateVoteInput,
   CreateVoteOptionInput,
   RoomMemberName,
   UpdateVoteInput,
-  VoteClosedPayload,
   VoteOptionRecord,
   VoteRecord,
   VoteResponseRecord,
@@ -32,7 +32,7 @@ type MemoryMessage = {
   senderId: number | null;
   type: string;
   content: string;
-  payload: VoteClosedPayload | null;
+  payload: VoteClosedPayload | VoteDeletedPayload | null;
   createdAt: Date;
 };
 
@@ -64,6 +64,10 @@ export class MemoryVoteRepository {
       this.members.push({ id: this.takeId(), roomId: room.id, userId, leftAt: null });
     }
     return { id: room.id, title };
+  }
+
+  joinRoom(roomId: number, userId: number) {
+    this.members.push({ id: this.takeId(), roomId, userId, leftAt: null });
   }
 
   leaveRoom(roomId: number, userId: number) {
@@ -128,6 +132,18 @@ export class MemoryVoteRepository {
     return { id: message.id, createdAt: message.createdAt };
   }
 
+  async clearClosedMessage(roomId: number, voteId: number): Promise<void> {
+    for (const message of this.messages.values()) {
+      if (
+        message.roomId === roomId &&
+        message.type === 'vote_closed' &&
+        message.payload?.voteId === voteId
+      ) {
+        message.payload = { voteId, isDeleted: true };
+      }
+    }
+  }
+
   async updateCardMessageContent(messageId: number, topic: string): Promise<void> {
     const message = this.messages.get(messageId);
     if (message) {
@@ -164,6 +180,7 @@ export class MemoryVoteRepository {
       id: this.takeId(),
       status: 'open',
       closedAt: null,
+      closeReason: null,
       createdAt: new Date(),
       deletedAt: null,
     };
@@ -191,11 +208,12 @@ export class MemoryVoteRepository {
       .map((vote) => vote.id);
   }
 
-  async markClosed(voteId: number, closedAt: Date): Promise<void> {
+  async markClosed(voteId: number, closedAt: Date, closeReason: VoteCloseReason): Promise<void> {
     const vote = this.votes.get(voteId);
     if (vote) {
       vote.status = 'closed';
       vote.closedAt = closedAt;
+      vote.closeReason = closeReason;
     }
   }
 
@@ -271,10 +289,10 @@ export class MemoryVoteRepository {
     });
   }
 
-  async deleteResponsesOfWithdrawnUsers(voteId: number, deadlineAt: Date): Promise<void> {
+  async deleteResponsesOfWithdrawnUsers(voteId: number, closedAt: Date): Promise<void> {
     this.responses = this.responses.filter((response) => {
       const deletedAt = this.userRepository.users.get(response.userId)?.deletedAt ?? null;
-      const isWithdrawn = deletedAt !== null && deletedAt.getTime() <= deadlineAt.getTime();
+      const isWithdrawn = deletedAt !== null && deletedAt.getTime() <= closedAt.getTime();
       return !(response.voteId === voteId && isWithdrawn);
     });
   }

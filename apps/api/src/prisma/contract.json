@@ -205,6 +205,23 @@
               }
             ]
           },
+          "VoteCloseReason": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "deadline",
+                "value": "deadline"
+              },
+              {
+                "name": "owner",
+                "value": "owner"
+              },
+              {
+                "name": "allVoted",
+                "value": "all_voted"
+              }
+            ]
+          },
           "VoteSource": {
             "codecId": "pg/text@1",
             "members": [
@@ -2221,6 +2238,19 @@
           },
           "Vote": {
             "fields": {
+              "closeReason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "VoteCloseReason",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
               "closedAt": {
                 "nullable": true,
                 "type": {
@@ -2428,6 +2458,9 @@
             },
             "storage": {
               "fields": {
+                "closeReason": {
+                  "column": "close_reason"
+                },
                 "closedAt": {
                   "column": "closed_at"
                 },
@@ -4544,6 +4577,11 @@
             "votes": {
               "checks": [
                 {
+                  "expression": "\"close_reason\" IN ('deadline', 'owner', 'all_voted')",
+                  "name": "votes_close_reason_check_d8cb0cc5",
+                  "prefix": "votes_close_reason_check"
+                },
+                {
                   "expression": "\"source\" IN ('manual', 'ai')",
                   "name": "votes_source_check_2e6c362c",
                   "prefix": "votes_source_check"
@@ -4555,6 +4593,17 @@
                 }
               ],
               "columns": {
+                "close_reason": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "VoteCloseReason",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
                 "closed_at": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -4840,6 +4889,14 @@
                 "failed"
               ]
             },
+            "VoteCloseReason": {
+              "kind": "valueSet",
+              "values": [
+                "deadline",
+                "owner",
+                "all_voted"
+              ]
+            },
             "VoteSource": {
               "kind": "valueSet",
               "values": [
@@ -4860,7 +4917,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ec6f08e9f028e3d9646db56d872147159b6fec6230c67290bf7969a9e3a0e669"
+    "storageHash": "57576b2b63c02597219a2a9cea93f5b2e3024f633f40d62fa69fde0d0177b7b5"
   },
   "execution": {
     "executionHash": "0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c",

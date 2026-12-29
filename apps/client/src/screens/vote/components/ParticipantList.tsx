@@ -1,7 +1,7 @@
+import type { VoteParticipant } from '@sumo-ai/shared';
 import { StyleSheet, Text, View } from 'react-native';
 import Avatar from '@/components/ui/Avatar';
 import { theme } from '@/styles/theme';
-import type { VoteParticipant } from '@/mocks/voteMock';
 
 interface ParticipantListProps {
   participants: VoteParticipant[];

@@ -21,6 +21,7 @@ type Deps = {
 //   PUT    /votes/:voteId/ballot  투표하기 · 선택 바꾸기
 //   PATCH  /votes/:voteId         투표 수정
 //   DELETE /votes/:voteId         투표 삭제
+//   POST   /votes/:voteId/close   지금 투표 마감하기 (만든 사람만)
 export class VoteController {
   readonly router = Router();
 
@@ -85,6 +86,18 @@ export class VoteController {
       asyncHandler(async (req, res) => {
         await voteService.deleteVote(getAuthUserId(res), pathParam(req.params.voteId));
         res.status(204).end();
+      }),
+    );
+
+    this.router.post(
+      '/votes/:voteId/close',
+      requireAuth,
+      asyncHandler(async (req, res) => {
+        const body: VoteDetailResponse = await voteService.closeVoteNow(
+          getAuthUserId(res),
+          pathParam(req.params.voteId),
+        );
+        res.json(body);
       }),
     );
   }

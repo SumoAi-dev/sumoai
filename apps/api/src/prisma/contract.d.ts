@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ec6f08e9f028e3d9646db56d872147159b6fec6230c67290bf7969a9e3a0e669'>;
+  StorageHashBase<'57576b2b63c02597219a2a9cea93f5b2e3024f633f40d62fa69fde0d0177b7b5'>;
 export type ExecutionHash =
   ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
@@ -315,6 +315,10 @@ type FieldTypeOverrides = {
         };
       };
       readonly Vote: {
+        readonly closeReason: {
+          readonly output: 'deadline' | 'owner' | 'all_voted';
+          readonly input: 'deadline' | 'owner' | 'all_voted';
+        };
         readonly source: { readonly output: 'manual' | 'ai'; readonly input: 'manual' | 'ai' };
         readonly status: { readonly output: 'open' | 'closed'; readonly input: 'open' | 'closed' };
       };
@@ -381,6 +385,10 @@ type ColumnTypeOverrides = {
       };
     };
     readonly votes: {
+      readonly close_reason: {
+        readonly output: 'deadline' | 'owner' | 'all_voted';
+        readonly input: 'deadline' | 'owner' | 'all_voted';
+      };
       readonly source: { readonly output: 'manual' | 'ai'; readonly input: 'manual' | 'ai' };
       readonly status: { readonly output: 'open' | 'closed'; readonly input: 'open' | 'closed' };
     };
@@ -612,6 +620,7 @@ export namespace Models {
     readonly [RelationKeys]?: 'user';
   };
   export type public_Vote = {
+    closeReason: FieldOutputTypes['public']['Vote']['closeReason'];
     closedAt: FieldOutputTypes['public']['Vote']['closedAt'];
     createdAt: FieldOutputTypes['public']['Vote']['createdAt'];
     createdBy: FieldOutputTypes['public']['Vote']['createdBy'];
@@ -2108,6 +2117,12 @@ type ContractBase = Omit<
             };
             readonly votes: {
               columns: {
+                readonly close_reason: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly closed_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -2306,6 +2321,10 @@ type ContractBase = Omit<
             readonly SummaryStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly ['idle', 'analyzing', 'failed'];
+            };
+            readonly VoteCloseReason: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['deadline', 'owner', 'all_voted'];
             };
             readonly VoteSource: {
               readonly kind: 'valueSet';
@@ -3582,6 +3601,10 @@ type ContractBase = Omit<
           };
           readonly Vote: {
             readonly fields: {
+              readonly closeReason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly closedAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -3713,6 +3736,7 @@ type ContractBase = Omit<
               readonly table: 'votes';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly closeReason: { readonly column: 'close_reason' };
                 readonly closedAt: { readonly column: 'closed_at' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly createdBy: { readonly column: 'created_by' };
@@ -3923,6 +3947,14 @@ type ContractBase = Omit<
               { readonly name: 'failed'; readonly value: 'failed' },
             ];
           };
+          readonly VoteCloseReason: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'deadline'; readonly value: 'deadline' },
+              { readonly name: 'owner'; readonly value: 'owner' },
+              { readonly name: 'allVoted'; readonly value: 'all_voted' },
+            ];
+          };
           readonly VoteSource: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -3977,6 +4009,11 @@ type ContractBase = Omit<
             { readonly name: 'idle'; readonly value: 'idle' },
             { readonly name: 'analyzing'; readonly value: 'analyzing' },
             { readonly name: 'failed'; readonly value: 'failed' },
+          ];
+          readonly VoteCloseReason: readonly [
+            { readonly name: 'deadline'; readonly value: 'deadline' },
+            { readonly name: 'owner'; readonly value: 'owner' },
+            { readonly name: 'allVoted'; readonly value: 'all_voted' },
           ];
           readonly VoteSource: readonly [
             { readonly name: 'manual'; readonly value: 'manual' },

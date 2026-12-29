@@ -16,3 +16,18 @@ export const getMessages = (roomId: string, before: string | null, accessToken: 
     accessToken,
   });
 };
+
+// messageId 까지 읽었다고 저장한다
+export const putRoomRead = (roomId: string, messageId: string, accessToken: string | null) =>
+  apiRequest<void>(`/rooms/${encodeURIComponent(roomId)}/read`, {
+    method: 'PUT',
+    body: { messageId },
+    accessToken,
+  });
+
+// 방에서 나간다
+export const leaveRoom = (roomId: string, accessToken: string | null) =>
+  apiRequest<void>(`/rooms/${encodeURIComponent(roomId)}/members/me`, {
+    method: 'DELETE',
+    accessToken,
+  });

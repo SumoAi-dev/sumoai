@@ -1,6 +1,7 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigationContainerRef, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   PanResponder,
@@ -13,9 +14,18 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AiIcon, CloseIcon, LinkIcon } from '@/components/icons/Icons';
-import { sampleMembers, findSampleRoom } from '@/mocks/chatRoomMock';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ErrorBanner from '@/components/ui/ErrorBanner';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
+import useLeaveRoomMutation from '@/hooks/mutations/useLeaveRoomMutation';
+import useRoomQuery from '@/hooks/queries/useRoomQuery';
+import { toAppError } from '@/lib/appError';
+import { useAuth } from '@/providers/AuthProvider';
 import { theme } from '@/styles/theme';
+import { formatCalendarDate } from '@/utils/formatRelativeTime';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
+import { isViewingRoom } from '@/utils/isViewingRoom';
+import { toLoadErrorMessage } from '@/utils/toLoadErrorMessage';
 
 const DRAWER_WIDTH = 318; // 닫혀있을 때 정도
 const BACKDROP_COLOR = 'rgba(17, 17, 19, 0.4)';
@@ -33,6 +43,8 @@ const SWIPE_CLOSE_MAX_DURATION_MS = 300;
 // 천천히 밀다 놓아도 이 속도(px/ms)보다는 빠르게 빠져나간다.
 const SWIPE_CLOSE_MIN_SPEED = 0.8;
 const SWIPE_START_DISTANCE = 8;
+// 글자가 작아서 눌리는 범위만 넓힌다.
+const LEAVE_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 
 // 패널 열기 · 닫기 · 스와이프를 한 번만 만들어 쓴다. progress 는 0 이 닫힘, 1 이 열림.
 function createDrawerController(roomId: string) {
@@ -151,23 +163,46 @@ function createDrawerController(roomId: string) {
 // 채팅방 정보. 채팅방 위에 오른쪽에서 밀려 들어오는 패널이다.
 // 화면 전환 애니메이션은 끄고([id]/_layout.tsx), 배경 페이드 · 패널 슬라이드를 여기서 직접 움직인다.
 // 패널을 오른쪽으로 밀어도 닫힌다.
-// 초대 링크 복사 · 알림 끄기 · 방 나가기는 아직 기능이 없다.
+// 초대 링크 복사 · 알림 끄기는 아직 기능이 없고, AI 추가 의견 개수와 투표는 예시 내용이다.
 export default function RoomInfoScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const room = findSampleRoom(id);
-  const [drawer] = useState(() => createDrawerController(room.id));
+  const navigationRef = useNavigationContainerRef();
+  const { id: roomId } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const { data, dataUpdatedAt, isLoading, error, refetch } = useRoomQuery(roomId);
+  // 이미 나간 방이면 전에 받아 둔 제목 · 멤버를 보여 주지 않는다
+  const room = toAppError(error).code === 'ROOM_NOT_FOUND' ? undefined : data;
+  const leaveMutation = useLeaveRoomMutation(roomId);
+  const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
+  const [drawer] = useState(() => createDrawerController(roomId));
   const { progress } = drawer;
   const handleAiPress = () =>
     // 아래에 깔린 채팅방으로 돌아가며 AI 창을 연다. replace 하면 채팅방이 두 개 쌓인다.
-    router.dismissTo({ pathname: '/rooms/[id]', params: { id: room.id, ai: '1' } });
+    router.dismissTo({ pathname: '/rooms/[id]', params: { id: roomId, ai: '1' } });
 
   useEffect(() => {
     drawer.open();
   }, [drawer]);
 
   const handleClose = () => drawer.close();
+  const handleLeavePress = () => setIsLeaveDialogOpen(true);
+  const handleLeaveCancel = () => setIsLeaveDialogOpen(false);
+  const handleLeaveConfirm = async () => {
+    setIsLeaveDialogOpen(false);
+    try {
+      await leaveMutation.mutateAsync();
+    } catch (leaveError) {
+      // 실패 안내는 아래 leaveMutation.isError 로 보여 준다
+      console.warn('[room-info] 방 나가기 실패', toAppError(leaveError), leaveError);
+      return;
+    }
+    // 정보 패널과 그 아래 채팅방을 함께 닫고 목록으로 간다.
+    // 응답을 기다리는 사이 다른 방이나 화면으로 갔으면, 보고 있는 화면을 닫지 않는다.
+    if (isViewingRoom(navigationRef.getRootState(), roomId)) {
+      router.dismissTo('/rooms');
+    }
+  };
 
   const drawerTranslateX = progress.interpolate({
     inputRange: [0, 1],
@@ -207,25 +242,50 @@ export default function RoomInfoScreen() {
         </View>
 
         <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.roomCard}>
-            <Text style={styles.roomTitle}>{room.title}</Text>
-            <Text style={styles.roomMeta}>멤버 {sampleMembers.length} · 12월 13일에 만듦</Text>
-          </View>
+          {error && (
+            <View style={styles.loadError}>
+              <ErrorBanner message={toLoadErrorMessage(error)} onRetry={() => void refetch()} />
+            </View>
+          )}
+          {isLoading && (
+            <ActivityIndicator
+              accessibilityLabel="방 정보 불러오는 중"
+              color={theme.color.brand.primary}
+            />
+          )}
 
-          <Text style={styles.sectionLabel}>대화 상대 {sampleMembers.length}</Text>
-          {sampleMembers.map((member) => (
-            <View key={member.id} style={styles.row}>
-              <View style={[styles.avatar, member.isMe && styles.avatarMe]}>
-                <Text style={[styles.avatarText, member.isMe && styles.avatarTextMe]}>
-                  {member.name}
+          {room && (
+            <>
+              <View style={styles.roomCard}>
+                <Text style={styles.roomTitle}>{room.title}</Text>
+                <Text style={styles.roomMeta}>
+                  멤버 {room.members.length} ·{' '}
+                  {formatCalendarDate(new Date(room.createdAt), new Date(dataUpdatedAt))}에 만듦
                 </Text>
               </View>
-              <Text style={styles.rowText}>
-                {member.name}
-                {member.isMe && <Text style={styles.meLabel}> 나</Text>}
-              </Text>
-            </View>
-          ))}
+
+              <Text style={styles.sectionLabel}>대화 상대 {room.members.length}</Text>
+              {room.members.map((member) => {
+                const isMe = member.id === user?.id;
+                return (
+                  <View key={member.id} style={styles.row}>
+                    <View style={[styles.avatar, isMe && styles.avatarMe]}>
+                      <Text
+                        style={[styles.avatarText, isMe && styles.avatarTextMe]}
+                        numberOfLines={1}
+                      >
+                        {member.nickname}
+                      </Text>
+                    </View>
+                    <Text style={styles.rowText}>
+                      {member.nickname}
+                      {isMe && <Text style={styles.meLabel}> 나</Text>}
+                    </Text>
+                  </View>
+                );
+              })}
+            </>
+          )}
 
           <Text style={styles.sectionLabel}>AI</Text>
           <Pressable accessibilityRole="button" onPress={handleAiPress} style={styles.row}>
@@ -243,7 +303,7 @@ export default function RoomInfoScreen() {
             onPress={() =>
               router.push({
                 pathname: '/vote/[voteId]',
-                params: { voteId: 'open', roomId: room.id },
+                params: { voteId: 'open', roomId },
               })
             }
             style={styles.row}
@@ -253,6 +313,11 @@ export default function RoomInfoScreen() {
           </Pressable>
         </ScrollView>
 
+        {leaveMutation.isError && (
+          <View style={styles.leaveError}>
+            <ErrorBanner message={ERROR_MESSAGES.roomLeaveFailed} />
+          </View>
+        )}
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.space.lg) }]}>
           <View style={styles.notification}>
             <View
@@ -264,11 +329,30 @@ export default function RoomInfoScreen() {
             </View>
             <Text style={styles.notificationText}>알림</Text>
           </View>
-          <Pressable accessibilityRole="button">
-            <Text style={styles.leaveText}>방 나가기</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={!room || leaveMutation.isPending}
+            onPress={handleLeavePress}
+            hitSlop={LEAVE_HIT_SLOP}
+          >
+            <Text style={[styles.leaveText, !room && styles.leaveTextDisabled]}>
+              {leaveMutation.isPending ? '나가는 중…' : '방 나가기'}
+            </Text>
           </Pressable>
         </View>
       </Animated.View>
+
+      <ConfirmDialog
+        isVisible={isLeaveDialogOpen}
+        title="방에서 나갈까요?"
+        description={'채팅방 목록에서 사라지고\n새 메시지를 받지 않아요.'}
+        cancelLabel="취소"
+        confirmLabel="나가기"
+        cancelVariant="muted"
+        confirmVariant="danger"
+        onCancel={handleLeaveCancel}
+        onConfirm={() => void handleLeaveConfirm()}
+      />
     </View>
   );
 }
@@ -314,6 +398,13 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
+  },
+  loadError: {
+    marginBottom: theme.space.md,
+  },
+  leaveError: {
+    paddingHorizontal: 20,
+    paddingBottom: theme.space.md,
   },
   roomCard: {
     paddingVertical: 14,
@@ -424,5 +515,8 @@ const styles = StyleSheet.create({
   leaveText: {
     ...theme.typography.body14,
     color: theme.color.status.error,
+  },
+  leaveTextDisabled: {
+    color: theme.color.text.placeholder,
   },
 });
