@@ -46,3 +46,9 @@ export type CreateRoomResponse = {
   id: string;
   title: string;
 };
+
+// POST : /rooms/:roomId/invite
+export type RoomInviteResponse = {
+  inviteCode: string;
+  inviteExpiresAt: string;
+};
