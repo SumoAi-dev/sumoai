@@ -141,6 +141,23 @@ describe('TokenStore', () => {
 
     expect(store.getAccessToken()).toBe('other-1');
   });
+
+  it('폐기 응답을 기다리는 사이 다른 사람이 로그인해도 그 로그인은 지우지 않는다', async () => {
+    const { store } = setup();
+    const started = Promise.withResolvers<void>();
+    const logout = Promise.withResolvers<void>();
+
+    const signingOut = store.signOut(() => {
+      started.resolve();
+      return logout.promise;
+    });
+    await started.promise;
+    store.start(OTHER_USER);
+    logout.resolve();
+    await signingOut;
+
+    expect(store.getAccessToken()).toBe('other-1');
+  });
 });
 
 describe('apiRequest 의 토큰 갱신', () => {
