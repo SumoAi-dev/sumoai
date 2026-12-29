@@ -10,6 +10,7 @@ import {
   ReportController,
   RoomController,
   UserController,
+  VoteController,
 } from '#controllers';
 import { createRequireAuth } from '#middlewares';
 import {
@@ -22,6 +23,7 @@ import {
   AiService,
   AuthService,
   UserService,
+  VoteService,
   type MessageService,
   type ReportService,
   type RoomService,
@@ -33,6 +35,7 @@ import {
   MemoryUserRepository,
 } from './memory-auth-repositories.util.ts';
 import { createMemoryRoomRepositories } from './memory-room-repositories.util.ts';
+import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
 
 // 테스트 전용: 저장소를 메모리로 바꿔 끼운 앱. CI 에는 DB 가 없다.
 // isDevLoginEnabled 를 넘기면 개발용 로그인 경로를 켜고 끌 수 있다 (기본: 꺼짐).
@@ -54,11 +57,13 @@ export function createTestApp({
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
+  const voteRepository = new MemoryVoteRepository(userRepository);
   const { roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
   const transactionRepository = new MemoryTransactionRepository({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    voteRepository,
     roomRepository,
     roomMemberRepository,
   });
@@ -73,6 +78,7 @@ export function createTestApp({
     transactionRepository,
   });
   const userService = new UserService({ userRepository, transactionRepository });
+  const voteService = new VoteService({ voteRepository, transactionRepository });
 
   const controller = new Controller({
     env: { devLoginEnabled: isDevLoginEnabled },
@@ -101,14 +107,15 @@ export function createTestApp({
       requireAuth,
     }),
     devAuthController: new DevAuthController({ authService }),
+    voteController: new VoteController({ voteService, requireAuth }),
   });
 
-  // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다
-  async function createLoggedInUser() {
+  // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다. 여러 명이 필요하면 다른 값을 넘긴다.
+  async function createLoggedInUser({ providerUserId = 'google-sub-1', nickname = '재영' } = {}) {
     const user = await userRepository.create({
       provider: 'google',
-      providerUserId: 'google-sub-1',
-      nickname: '재영',
+      providerUserId,
+      nickname,
       email: 'jaeyoung@example.com',
       profileImageUrl: null,
     });
@@ -120,6 +127,8 @@ export function createTestApp({
     app: createApp({ env, controller }),
     createLoggedInUser,
     userRepository,
+    voteRepository,
+    voteService,
     socketProvider,
   };
 }

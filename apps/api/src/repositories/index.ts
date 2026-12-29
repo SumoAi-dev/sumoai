@@ -24,3 +24,15 @@ export {
   type CreateReportInput,
   type ReportRecord,
 } from './report.repository.ts';
+export {
+  VoteRepository,
+  type CreateVoteInput,
+  type CreateVoteOptionInput,
+  type RoomMemberName,
+  type UpdateVoteInput,
+  type VoteClosedPayload,
+  type VoteOptionRecord,
+  type VoteRecord,
+  type VoteResponseRecord,
+  type VoteRoom,
+} from './vote.repository.ts';

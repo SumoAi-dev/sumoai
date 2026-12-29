@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'fa7649fec7028092d8cc2cfea0f23c5ad02507a2862161f650ef10264718c29f'>;
+  StorageHashBase<'ec6f08e9f028e3d9646db56d872147159b6fec6230c67290bf7969a9e3a0e669'>;
 export type ExecutionHash =
   ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
@@ -619,6 +619,7 @@ export namespace Models {
     deletedAt: FieldOutputTypes['public']['Vote']['deletedAt'];
     id: FieldOutputTypes['public']['Vote']['id'];
     isMultiSelect: FieldOutputTypes['public']['Vote']['isMultiSelect'];
+    itemKey: FieldOutputTypes['public']['Vote']['itemKey'];
     messageId: FieldOutputTypes['public']['Vote']['messageId'];
     reason: FieldOutputTypes['public']['Vote']['reason'];
     roomId: FieldOutputTypes['public']['Vote']['roomId'];
@@ -2161,6 +2162,12 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly item_key: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly message_id: {
                   readonly dataType: 'pg/int8';
                   readonly codecId: 'pg/int8number@1';
@@ -3619,6 +3626,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly itemKey: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly messageId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
@@ -3709,6 +3720,7 @@ type ContractBase = Omit<
                 readonly deletedAt: { readonly column: 'deleted_at' };
                 readonly id: { readonly column: 'id' };
                 readonly isMultiSelect: { readonly column: 'is_multi_select' };
+                readonly itemKey: { readonly column: 'item_key' };
                 readonly messageId: { readonly column: 'message_id' };
                 readonly reason: { readonly column: 'reason' };
                 readonly roomId: { readonly column: 'room_id' };

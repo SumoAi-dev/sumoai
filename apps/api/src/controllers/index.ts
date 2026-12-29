@@ -9,3 +9,4 @@ export { RoomController } from './room.controller.ts';
 export { RoomSocketController } from './room-socket.controller.ts';
 export { ReportController } from './report.controller.ts';
 export { UserController } from './user.controller.ts';
+export { VoteController } from './vote.controller.ts';

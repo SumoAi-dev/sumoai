@@ -300,6 +300,7 @@ model Vote {
   createdBy     BigInt(as: number) @map("created_by")
   source        VoteSource
   reason        String? // AI 가 투표를 추천한 이유
+  itemKey       String?            @map("item_key") // AI 질문(정할 것)에서 만든 투표면 그 항목 키 (예: universal-date). 다음 요약에서도 같은 항목을 가리킨다
   title         String
   isMultiSelect Boolean            @default(false) @map("is_multi_select")
   deadlineAt    DateTime           @map("deadline_at")

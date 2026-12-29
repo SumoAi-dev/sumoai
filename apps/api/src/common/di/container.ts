@@ -21,6 +21,7 @@ import {
   RoomSocketController,
   ReportController,
   UserController,
+  VoteController,
 } from '#controllers';
 import { createRequireAuth, createSocketAuth } from '#middlewares';
 import {
@@ -38,6 +39,7 @@ import {
   UserConsentRepository,
   ReportRepository,
   UserRepository,
+  VoteRepository,
 } from '#repositories';
 import {
   AiService,
@@ -46,6 +48,7 @@ import {
   ReportService,
   RoomService,
   UserService,
+  VoteService,
 } from '#services';
 import type { Env } from '#common/config/env.ts';
 import type { SocketMiddleware } from '#common/types/socket.type.ts';
@@ -67,6 +70,7 @@ export interface Cradle {
   reportRepository: ReportRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  voteRepository: VoteRepository;
   roomMemberRepository: RoomMemberRepository;
   messageRepository: MessageRepository;
   transactionRepository: TransactionRepository;
@@ -75,6 +79,7 @@ export interface Cradle {
   aiService: AiService;
   authService: AuthService;
   userService: UserService;
+  voteService: VoteService;
   roomService: RoomService;
   messageService: MessageService;
   reportService: ReportService;
@@ -90,6 +95,7 @@ export interface Cradle {
   userController: UserController;
   reportController: ReportController;
   devAuthController: DevAuthController;
+  voteController: VoteController;
   roomController: RoomController;
   messageController: MessageController;
   roomSocketController: RoomSocketController;
@@ -143,6 +149,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    voteRepository: asClass(VoteRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     roomMemberRepository: asClass(RoomMemberRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -168,6 +178,10 @@ export const createContainer = () => {
     }),
 
     reportService: asClass(ReportService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    voteService: asClass(VoteService, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -208,6 +222,10 @@ export const createContainer = () => {
     }),
 
     devAuthController: asClass(DevAuthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    voteController: asClass(VoteController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

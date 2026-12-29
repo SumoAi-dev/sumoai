@@ -2282,6 +2282,13 @@
                   "kind": "scalar"
                 }
               },
+              "itemKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "messageId": {
                 "nullable": false,
                 "type": {
@@ -2441,6 +2448,9 @@
                 },
                 "isMultiSelect": {
                   "column": "is_multi_select"
+                },
+                "itemKey": {
+                  "column": "item_key"
                 },
                 "messageId": {
                   "column": "message_id"
@@ -4600,6 +4610,11 @@
                   },
                   "nullable": false
                 },
+                "item_key": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "message_id": {
                   "codecId": "pg/int8number@1",
                   "dataType": "pg/int8",
@@ -4845,7 +4860,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "fa7649fec7028092d8cc2cfea0f23c5ad02507a2862161f650ef10264718c29f"
+    "storageHash": "ec6f08e9f028e3d9646db56d872147159b6fec6230c67290bf7969a9e3a0e669"
   },
   "execution": {
     "executionHash": "0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c",

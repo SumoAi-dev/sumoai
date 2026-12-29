@@ -21,6 +21,16 @@ export type ApiErrorCode =
   | 'ACCOUNT_SUSPENDED' // 403 관리자가 일시 정지한 계정
   | 'REPORT_ALREADY_EXISTS' // 409 같은 대상을 이미 신고함
   | 'OUTDATED_TERMS' // 409 앱이 보여 준 약관 버전이 지금과 다름
+  | 'NOT_ROOM_MEMBER' // 403 내가 속하지 않은 방의 데이터
+  | 'NOT_FOUND' // 404 리소스 없음 (방 · 투표)
+  | 'DEADLINE_IN_PAST' // 400 지금보다 미래가 아닌 마감 시각
+  | 'INVALID_OPTION' // 400 이 투표에 없는 선택지
+  | 'TOO_MANY_OPTIONS' // 400 하나만 고르는 투표인데 2개 이상
+  | 'NOT_VOTE_CREATOR' // 403 투표를 만든 사람이 아님
+  | 'VOTE_CLOSED' // 409 마감된 투표
+  | 'OPTION_LOCKED' // 409 투표가 시작된 뒤 기존 선택지를 바꾸거나 뺌
+  | 'VOTE_ALREADY_STARTED' // 409 투표가 시작된 뒤 주제 · 투표 방식을 바꾸거나 마감을 앞당김
+  | 'VOTE_DELETED' // 410 삭제된 투표
   | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
   | 'AI_FAILED' // 502 AI 응답을 받지 못함
   | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류
