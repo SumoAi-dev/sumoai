@@ -7,6 +7,17 @@ export type RoomWithMembers = {
   members: { id: number; nickname: string | null; profileImageUrl: string | null }[];
 };
 
+export type CreateRoomInput = {
+  title: string;
+  ownerId: number;
+  inviteCode: string;
+  inviteExpiresAt: Date;
+};
+export type CreatedRoom = {
+  id: number;
+  title: string;
+};
+
 type Deps = { db: DbQuery };
 
 export class RoomRepository {
@@ -40,6 +51,16 @@ export class RoomRepository {
         nickname: user.nickname,
         profileImageUrl: user.profileImageUrl,
       })),
+    };
+  }
+
+  // 방 저장 함수 : 방 저장 당시 트랜잭션이 필요하기 때문에, 해당 방식 염두
+  async create(input: CreateRoomInput): Promise<CreatedRooms> {
+    const row = await this.db.orm.public.Room.create(input);
+
+    return {
+      id: row.id,
+      title: row.title,
     };
   }
 
