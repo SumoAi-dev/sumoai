@@ -8,7 +8,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { RoomReadSaver } from '@/lib/roomReadSaver';
 import { useAuth } from '@/providers/AuthProvider';
 import { useIsSocketConnected } from '@/providers/SocketProvider';
-import { clearUnreadCount, hasMessageAfter } from '@/utils/unreadCount';
+import { clearUnreadCount } from '@/utils/unreadCount';
 
 // 채팅방을 보고 있는 동안 가장 최근 메시지까지 읽었다고 서버에 저장한다.
 // 다른 화면이나 다른 앱을 보고 있을 때 온 메시지는, 돌아왔을 때 읽은 것으로 저장한다.
@@ -28,17 +28,14 @@ export function useMarkRoomRead(roomId: string, latestMessageId: string | undefi
       return undefined;
     }
 
-    const handleSaved = (messageId: string) => {
-      const listKey = queryKeys.rooms.list(userId);
-      const list = queryClient.getQueryData<RoomListResponse>(listKey);
-      // 응답을 기다리는 사이 목록이 더 새로운 메시지를 받았으면, 개수를 지우지 않고 다시 받는다
-      const hasNewer = list !== undefined && hasMessageAfter(list, roomId, messageId);
+    const handleSaved = (messageId: string, isStillWatching: boolean) => {
       queryClient.setQueryData<RoomListResponse>(
-        listKey,
+        queryKeys.rooms.list(userId),
         (current) => current && clearUnreadCount(current, roomId, messageId),
       );
-      // 저장하기 전에 시작한 목록 조회가 옛 개수로 덮지 않게 다시 받는다
-      if (hasNewer || queryClient.isFetching({ queryKey: queryKeys.rooms.lists() }) > 0) {
+      // 방을 벗어난 뒤에 저장이 끝났으면, 그사이 받은 목록의 개수가 틀릴 수 있어 다시 받는다.
+      // 방을 보고 있으면 목록으로 돌아갈 때 다시 받으므로, 받는 중인 조회가 옛 개수로 덮는 것만 막는다.
+      if (!isStillWatching || queryClient.isFetching({ queryKey: queryKeys.rooms.lists() }) > 0) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.lists() });
       }
     };

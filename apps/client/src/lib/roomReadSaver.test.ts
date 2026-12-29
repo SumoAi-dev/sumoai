@@ -4,7 +4,7 @@ import { RoomReadSaver } from './roomReadSaver';
 
 function setup() {
   const save = vi.fn<(messageId: string) => Promise<void>>().mockResolvedValue();
-  const onSaved = vi.fn<(messageId: string) => void>();
+  const onSaved = vi.fn<(messageId: string, isWatching: boolean) => void>();
   const saver = new RoomReadSaver();
   const watch = (messageId: string) => saver.watch(messageId, { save, onSaved });
   const savedIds = () => save.mock.calls.map(([messageId]) => messageId);
@@ -30,7 +30,7 @@ describe('RoomReadSaver', () => {
     await vi.runAllTimersAsync();
 
     expect(savedIds()).toEqual(['10', '12']);
-    expect(onSaved).toHaveBeenCalledExactlyOnceWith('12');
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith('12', true);
   });
 
   it('저장에 실패하면 잠시 뒤 그사이 온 최신 메시지를 저장한다', async () => {
@@ -42,7 +42,7 @@ describe('RoomReadSaver', () => {
     await vi.runAllTimersAsync();
 
     expect(savedIds()).toEqual(['10', '11']);
-    expect(onSaved).toHaveBeenCalledExactlyOnceWith('11');
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith('11', true);
   });
 
   it('계속 실패하면 세 번까지만 다시 해 본다', async () => {
@@ -54,6 +54,24 @@ describe('RoomReadSaver', () => {
 
     expect(save).toHaveBeenCalledTimes(4);
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('저장하는 동안 방을 벗어나면 보내던 것만 끝내고, 남은 것은 돌아왔을 때 저장한다', async () => {
+    const { saver, watch, onSaved, savedIds } = setup();
+
+    watch('10');
+    watch('11');
+    saver.stop();
+    await vi.runAllTimersAsync();
+
+    expect(savedIds()).toEqual(['10']);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith('10', false);
+
+    watch('11');
+    await vi.runAllTimersAsync();
+
+    expect(savedIds()).toEqual(['10', '11']);
+    expect(onSaved).toHaveBeenLastCalledWith('11', true);
   });
 
   it('방을 보고 있지 않으면 다시 시도하지 않는다', async () => {

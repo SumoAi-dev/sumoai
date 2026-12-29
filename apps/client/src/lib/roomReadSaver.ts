@@ -6,8 +6,8 @@ const MAX_RETRIES = 3;
 
 type Handlers = {
   save: (messageId: string) => Promise<void>;
-  // 보여 준 메시지까지 모두 저장했다
-  onSaved: (messageId: string) => void;
+  // messageId 까지 저장했다. isWatching 은 그때도 방을 보고 있었는지다.
+  onSaved: (messageId: string, isWatching: boolean) => void;
 };
 
 // 채팅방에서 어디까지 읽었는지 저장한다. 메시지가 연달아 와도 요청은 한 번에 하나만 보내고,
@@ -31,7 +31,7 @@ export class RoomReadSaver {
     void this.saveUntilLatest();
   }
 
-  // 방을 보고 있지 않다. 보내는 중인 것은 끝까지 하고, 다시 시도하지는 않는다.
+  // 방을 보고 있지 않다. 보내는 중인 것만 끝까지 하고, 새로 보내거나 다시 시도하지 않는다.
   stop() {
     this.isWatching = false;
     clearTimeout(this.retryTimer);
@@ -44,13 +44,13 @@ export class RoomReadSaver {
     }
     this.isSaving = true;
     try {
-      while (this.targetId !== null && this.targetId !== this.savedId) {
+      while (this.isWatching && this.targetId !== null && this.targetId !== this.savedId) {
         const messageId = this.targetId;
         await this.handlers?.save(messageId);
         this.savedId = messageId;
       }
       if (this.savedId !== null) {
-        this.handlers?.onSaved(this.savedId);
+        this.handlers?.onSaved(this.savedId, this.isWatching);
       }
     } catch (error) {
       // 끝내 실패해도 다음 메시지가 오거나 방에 다시 들어오면 저장되므로 화면에 알리지 않는다
