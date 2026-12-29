@@ -16,6 +16,7 @@ export type ApiErrorCode =
   | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
   | 'ROOM_NOT_FOUND' // 404 채팅방이 없거나 멤버가 아님
+  | 'INVITE_NOT_FOUND' // 404 없는 초대 코드. 새 코드로 바뀐 예전 코드와 지운 방의 코드도 포함
   | 'MESSAGE_NOT_FOUND' // 404 메시지가 없거나 그 방의 메시지가 아님
   | 'OUTDATED_TERMS' // 409 앱이 보여 준 약관 버전이 지금과 다름
   | 'NOT_ROOM_MEMBER' // 403 내가 속하지 않은 방의 데이터
@@ -28,6 +29,7 @@ export type ApiErrorCode =
   | 'OPTION_LOCKED' // 409 투표가 시작된 뒤 기존 선택지를 바꾸거나 뺌
   | 'VOTE_ALREADY_STARTED' // 409 투표가 시작된 뒤 주제 · 투표 방식을 바꾸거나 마감을 앞당김
   | 'VOTE_DELETED' // 410 삭제된 투표
+  | 'INVITE_EXPIRED' // 410 만료된 초대 코드
   | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
   | 'AI_FAILED' // 502 AI 응답을 받지 못함
   | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류

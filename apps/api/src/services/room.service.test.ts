@@ -49,7 +49,7 @@ function setup(userIds: number[]) {
   // 방 잠금처럼, 앞선 트랜잭션이 끝난 뒤 다음 것을 실행한다.
   let last: Promise<unknown> = Promise.resolve();
   const roomService = new RoomService({
-    roomRepository: { findWithMembers: async () => null },
+    roomRepository: { findWithMembers: async () => null, findByInviteCode: async () => null },
     roomMemberRepository,
     messageRepository: { findByIds: async () => [], countUnread: async () => new Map() },
     transactionRepository: {
@@ -72,7 +72,7 @@ function setupCreate() {
     .mockImplementation(async ({ title }) => ({ id: 5, title }));
   const join = vi.fn<RoomMemberRepository['join']>().mockResolvedValue();
   const roomService = new RoomService({
-    roomRepository: { findWithMembers: notUsed },
+    roomRepository: { findWithMembers: notUsed, findByInviteCode: notUsed },
     roomMemberRepository: { isActiveMember: notUsed, findJoinedRooms: notUsed, markRead: notUsed },
     messageRepository: { findByIds: notUsed, countUnread: notUsed },
     transactionRepository: {
@@ -282,10 +282,20 @@ function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = [])
     createdAt: new Date('2026-12-01T00:00:00.000Z'),
     members: [{ id: 7, nickname: '재영', profileImageUrl: 'https://example.com/7.png' }],
   }));
+  const findByInviteCode = vi.fn(async (inviteCode: string) =>
+    inviteCode === VALID_INVITE.inviteCode
+      ? {
+          id: ROOM_ID,
+          title: '일본 여행 방',
+          inviteExpiresAt: VALID_INVITE.inviteExpiresAt,
+          memberCount: 3,
+        }
+      : null,
+  );
   const markRead = vi.fn(async () => true);
   const isActiveMember = vi.fn(async (_roomId: number, userId: number) => userId === 7);
   const roomService = new RoomService({
-    roomRepository: { findWithMembers },
+    roomRepository: { findWithMembers, findByInviteCode },
     roomMemberRepository: {
       isActiveMember,
       findJoinedRooms: async () => joinedRooms,
@@ -435,6 +445,42 @@ describe('RoomService 입장', () => {
 
     await expect(roomService.enter('7', 2, async () => {})).rejects.toMatchObject({
       code: 'ROOM_NOT_FOUND',
+    });
+  });
+});
+
+describe('RoomService 초대 조회', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('만료 전이면 방 제목과 인원만 돌려준다', async () => {
+    setNow('2026-12-07T23:59:59.999Z');
+    const { roomService } = setupQueries([]);
+
+    // 방 id 나 만료 시각처럼 더 알려 주는 값이 없어야 한다
+    await expect(roomService.getInvitePreview(VALID_INVITE.inviteCode)).resolves.toEqual({
+      title: '일본 여행 방',
+      memberCount: 3,
+    });
+  });
+
+  it('만료 시각이 되면 INVITE_EXPIRED', async () => {
+    setNow('2026-12-08T00:00:00.000Z');
+    const { roomService } = setupQueries([]);
+
+    await expect(roomService.getInvitePreview(VALID_INVITE.inviteCode)).rejects.toMatchObject({
+      status: 410,
+      code: 'INVITE_EXPIRED',
+    });
+  });
+
+  it('없는 코드면 INVITE_NOT_FOUND', async () => {
+    const { roomService } = setupQueries([]);
+
+    await expect(roomService.getInvitePreview('no-such-01')).rejects.toMatchObject({
+      status: 404,
+      code: 'INVITE_NOT_FOUND',
     });
   });
 });

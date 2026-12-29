@@ -52,3 +52,9 @@ export type RoomInviteResponse = {
   inviteCode: string;
   inviteExpiresAt: string;
 };
+
+// GET /invites/:inviteCode. 로그인하지 않은 사람도 보므로 멤버가 누구인지는 넣지 않는다.
+export type InvitePreviewResponse = {
+  title: string;
+  memberCount: number;
+};

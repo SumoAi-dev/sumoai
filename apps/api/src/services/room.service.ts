@@ -1,5 +1,6 @@
 import type {
   CreateRoomResponse,
+  InvitePreviewResponse,
   RoomDetailResponse,
   RoomInviteResponse,
   RoomListResponse,
@@ -37,7 +38,7 @@ export type LeaveRoomRepositories = {
 
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  roomRepository: Pick<RoomRepository, 'findWithMembers'>;
+  roomRepository: Pick<RoomRepository, 'findWithMembers' | 'findByInviteCode'>;
   roomMemberRepository: Pick<
     RoomMemberRepository,
     'isActiveMember' | 'findJoinedRooms' | 'markRead'
@@ -177,6 +178,18 @@ export class RoomService {
         inviteExpiresAt: newInviteExpiresAt.toISOString(),
       };
     });
+  }
+
+  // 초대받은 방의 제목과 인원. 로그인하지 않은 사람도 볼 수 있다.
+  async getInvitePreview(inviteCode: string): Promise<InvitePreviewResponse> {
+    const room = await this.roomRepository.findByInviteCode(inviteCode);
+    if (!room) {
+      throw new HttpError(404, 'INVITE_NOT_FOUND', '초대 링크를 찾을 수 없습니다.');
+    }
+    if (room.inviteExpiresAt <= new Date()) {
+      throw new HttpError(410, 'INVITE_EXPIRED', '만료된 초대 링크입니다.');
+    }
+    return { title: room.title, memberCount: room.memberCount };
   }
 
   // 방을 만들고 만든 사람을 방장이자 첫 멤버로 넣는다. 하나라도 실패하면 모두 되돌린다.

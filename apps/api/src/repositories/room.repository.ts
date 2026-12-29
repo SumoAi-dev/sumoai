@@ -12,6 +12,14 @@ export type Invite = {
   inviteExpiresAt: Date;
 };
 
+// 초대 코드로 찾은 방
+export type InvitedRoom = {
+  id: number;
+  title: string;
+  inviteExpiresAt: Date;
+  memberCount: number;
+};
+
 export type CreateRoomInput = {
   title: string;
   ownerId: number;
@@ -70,6 +78,28 @@ export class RoomRepository {
     return {
       inviteCode: row.inviteCode,
       inviteExpiresAt: row.inviteExpiresAt,
+    };
+  }
+
+  // 초대 코드로 찾은 방과 지금 있는 멤버 수. 나간 멤버와 탈퇴한 사용자는 세지 않는다.
+  // 만료된 코드여도 찾는다. 없는 코드이거나 방을 지웠으면 null
+  async findByInviteCode(inviteCode: string): Promise<InvitedRoom | null> {
+    const row = await this.db.orm.public.Room.where({ inviteCode })
+      .where((room) => room.deletedAt.isNull())
+      .include('members', (members) =>
+        members
+          .where((member) => member.leftAt.isNull())
+          .where((member) => member.user.some((user) => user.deletedAt.isNull())),
+      )
+      .first();
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      title: row.title,
+      inviteExpiresAt: row.inviteExpiresAt,
+      memberCount: row.members.length,
     };
   }
 

@@ -6,6 +6,7 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  InviteController,
   MessageController,
   RoomController,
   UserController,
@@ -42,7 +43,10 @@ import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
 type Options = {
   isDevLoginEnabled?: boolean;
   roomService?: Partial<
-    Pick<RoomService, 'list' | 'get' | 'create' | 'getInvite' | 'markRead' | 'leave'>
+    Pick<
+      RoomService,
+      'list' | 'get' | 'create' | 'getInvite' | 'getInvitePreview' | 'markRead' | 'leave'
+    >
   >;
   listMessages?: MessageService['list'];
 };
@@ -104,6 +108,12 @@ export function createTestApp({
       },
       socketProvider,
       requireAuth,
+    }),
+    inviteController: new InviteController({
+      roomService: {
+        getInvitePreview: async () => ({ title: '', memberCount: 0 }),
+        ...roomService,
+      },
     }),
     messageController: new MessageController({
       messageService: { list: listMessages },

@@ -78,7 +78,7 @@ describe('createSocketServer', () => {
     );
     isActive.mockResolvedValue(true);
     const roomService = new RoomService({
-      roomRepository: { findWithMembers: notUsed },
+      roomRepository: { findWithMembers: notUsed, findByInviteCode: notUsed },
       roomMemberRepository: { isActiveMember, findJoinedRooms: notUsed, markRead: notUsed },
       messageRepository: { findByIds: notUsed, countUnread: notUsed },
       transactionRepository: {
