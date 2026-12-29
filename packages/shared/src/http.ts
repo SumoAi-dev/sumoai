@@ -12,6 +12,7 @@ export type ApiErrorCode =
   | 'VALIDATION_FAILED' // 400 입력 규칙 위반. details 에 칸별 이유
   | 'REQUIRED_TERMS_MISSING' // 400 필수 약관이 빠짐
   | 'GOOGLE_TOKEN_INVALID' // 401 구글 ID 토큰 확인 실패
+  | 'ADMIN_LOGIN_FAILED' // 401 관리자 이메일 또는 비밀번호가 틀림
   | 'AUTH_REQUIRED' // 401 액세스 토큰 없음 · 만료 · 위조
   | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
@@ -32,6 +33,7 @@ export type ApiErrorCode =
   | 'OPTION_LOCKED' // 409 투표가 시작된 뒤 기존 선택지를 바꾸거나 뺌
   | 'VOTE_ALREADY_STARTED' // 409 투표가 시작된 뒤 주제 · 투표 방식을 바꾸거나 마감을 앞당김
   | 'VOTE_DELETED' // 410 삭제된 투표
+  | 'TOO_MANY_ATTEMPTS' // 429 관리자 로그인을 여러 번 틀려 잠시 막힘
   | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
   | 'AI_FAILED' // 502 AI 응답을 받지 못함
   | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류

@@ -70,6 +70,7 @@ export function createTestApp({
   const requireAuth = createRequireAuth({ tokenProvider, userRepository });
 
   const authService = new AuthService({
+    env,
     googleAuthProvider: new GoogleAuthProvider({ env }),
     tokenProvider,
     userRepository,

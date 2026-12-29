@@ -1,4 +1,5 @@
 import type {
+  AdminLoginRequest,
   DevLoginRequest,
   GoogleLoginRequest,
   LogoutRequest,
@@ -10,6 +11,12 @@ import { z } from 'zod';
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1),
 }) satisfies z.ZodType<GoogleLoginRequest>;
+
+// 비밀번호 길이를 막아 두어 아주 긴 값으로 서버를 바쁘게 하지 못하게 한다.
+export const adminLoginSchema = z.object({
+  email: z.string().trim().toLowerCase().min(1).max(254),
+  password: z.string().min(1).max(200),
+}) satisfies z.ZodType<AdminLoginRequest>;
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),

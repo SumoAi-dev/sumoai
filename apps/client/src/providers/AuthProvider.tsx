@@ -1,7 +1,14 @@
 import type { AuthUser } from '@sumo-ai/shared';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GoogleLoginResponse } from '@sumo-ai/shared';
-import { deleteMe, postConsents, postDevLogin, postGoogleLogin, postLogout } from '@/lib/api';
+import {
+  deleteMe,
+  postAdminLogin,
+  postConsents,
+  postDevLogin,
+  postGoogleLogin,
+  postLogout,
+} from '@/lib/api';
 import { toAppError } from '@/lib/appError';
 import { clearRoomSessions } from '@/lib/roomSession';
 import { tokenStore } from '@/lib/session';
@@ -34,6 +41,8 @@ interface AuthContextValue {
   signInWithGoogle: (idToken: string) => Promise<SignInResult>;
   // 개발용 로그인: 구글 없이 고른 사용자(시드의 재영 · 민지 …)로 서버 로그인. 개발 중에만 쓴다.
   signInAsDevUser: (userId: string) => Promise<SignInResult>;
+  // 관리자 로그인 (이메일 · 비밀번호)
+  signInAsAdmin: (email: string, password: string) => Promise<SignInResult>;
   // 서버 없이 들어가는 가짜 로그인. 폰(Expo Go)에서 구글 로그인을 붙이기 전까지 화면 확인용
   signInWithMock: () => void;
   completeSignUp: () => Promise<void>;
@@ -122,6 +131,9 @@ function AuthProvider({ children }: AuthProviderProps) {
 
   const signInAsDevUser = (userId: string) => signInWith(() => postDevLogin(userId));
 
+  const signInAsAdmin = (email: string, password: string) =>
+    signInWith(() => postAdminLogin({ email, password }));
+
   const signInWithMock = () => {
     startNewSession();
     tokenStore.clear();
@@ -201,6 +213,7 @@ function AuthProvider({ children }: AuthProviderProps) {
         accessToken: session?.accessToken ?? null,
         signInWithGoogle,
         signInAsDevUser,
+        signInAsAdmin,
         signInWithMock,
         completeSignUp,
         signOut,

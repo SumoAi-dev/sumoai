@@ -1,5 +1,6 @@
 import {
   REQUIRED_CONSENTS,
+  type AdminLoginRequest,
   type AgreeConsentsResponse,
   type DevUsersResponse,
   type GoogleLoginResponse,
@@ -13,6 +14,10 @@ import { apiGet, apiRequest } from './client';
 // 구글 ID 토큰으로 로그인 (처음이면 서버가 가입까지 한다)
 export const postGoogleLogin = (idToken: string) =>
   apiRequest<GoogleLoginResponse>('/auth/google', { method: 'POST', body: { idToken } });
+
+// 관리자 로그인 (이메일 · 비밀번호)
+export const postAdminLogin = (body: AdminLoginRequest) =>
+  apiRequest<GoogleLoginResponse>('/auth/admin-login', { method: 'POST', body });
 
 // 필수 약관의 현재 버전에 동의
 export const postConsents = (accessToken: string) =>

@@ -7,12 +7,15 @@ import {
   type GoogleLoginResponse,
   type MeResponse,
 } from '@sumo-ai/shared';
+import type { Env } from '#common/config/env.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
+import { verifyAdminPassword } from '#common/utils/admin-account.util.ts';
 import { toAuthUser } from '#common/utils/auth-user.util.ts';
 import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
-import type { GoogleAuthProvider, GoogleIdentity, TokenProvider } from '#providers';
+import type { GoogleAuthProvider, TokenProvider } from '#providers';
 import type {
+  CreateUserInput,
   RefreshTokenRepository,
   TransactionRunner,
   User,
@@ -21,6 +24,11 @@ import type {
 } from '#repositories';
 
 const GOOGLE_PROVIDER = 'google';
+const ADMIN_PROVIDER = 'admin';
+const ADMIN_NICKNAME = '관리자';
+// 관리자 로그인을 연달아 이만큼 틀리면 잠시 막는다
+const ADMIN_MAX_ATTEMPTS = 5;
+const ADMIN_BLOCK_MS = 60_000;
 // 개발용 로그인 목록에 보여 줄 최대 사용자 수
 const DEV_USER_LIST_LIMIT = 10;
 // 개발용 로그인은 시드 사용자만 대상으로 한다. 시드의 providerUserId 는 seed-1, seed-2 … 이고,
@@ -42,6 +50,7 @@ type AuthTransactionRepositories = {
 
 // 테스트에서 메모리 저장소 · 가짜 검증기를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
+  env: Pick<Env, 'adminAccounts'>;
   googleAuthProvider: Pick<GoogleAuthProvider, 'verifyIdToken'>;
   tokenProvider: TokenProvider;
   userRepository: Pick<
@@ -84,6 +93,10 @@ function userNotFound() {
 }
 
 export class AuthService {
+  // ponytail: 서버 메모리에 관리자 전체를 한 번에 센다. 서버를 여러 대 띄우면 대수만큼 더 시도할 수 있으니 그때 DB 로 옮긴다.
+  private adminAttempts = 0;
+  private adminBlockedUntil = 0;
+  private readonly env: Deps['env'];
   private readonly googleAuthProvider: Deps['googleAuthProvider'];
   private readonly tokenProvider: TokenProvider;
   private readonly userRepository: Deps['userRepository'];
@@ -92,6 +105,7 @@ export class AuthService {
   private readonly transactionRepository: Deps['transactionRepository'];
 
   constructor({
+    env,
     googleAuthProvider,
     tokenProvider,
     userRepository,
@@ -99,6 +113,7 @@ export class AuthService {
     userConsentRepository,
     transactionRepository,
   }: Deps) {
+    this.env = env;
     this.googleAuthProvider = googleAuthProvider;
     this.tokenProvider = tokenProvider;
     this.userRepository = userRepository;
@@ -110,7 +125,42 @@ export class AuthService {
   // 구글 ID 토큰 확인 → 사용자 찾기(없으면 가입) → 토큰 발급
   async loginWithGoogle(idToken: string): Promise<GoogleLoginResponse> {
     const identity = await this.googleAuthProvider.verifyIdToken(idToken);
-    const user = await this.findOrCreateGoogleUser(identity);
+    const user = await this.findOrCreateUser({
+      provider: GOOGLE_PROVIDER,
+      providerUserId: identity.googleSub,
+      nickname: defaultNickname(identity.name, identity.email),
+      email: identity.email,
+      profileImageUrl: identity.picture,
+    });
+    return this.issueLogin(user);
+  }
+
+  // 관리자 로그인. 계정은 서버 설정에만 있고, 처음 로그인하면 users 에 줄을 만든다.
+  async loginAsAdmin(email: string, password: string): Promise<GoogleLoginResponse> {
+    if (Date.now() < this.adminBlockedUntil) {
+      throw new HttpError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 시도해 주세요.');
+    }
+    // 확인하기 전에 세어서, 한꺼번에 보낸 요청도 제한에 걸리게 한다.
+    this.adminAttempts += 1;
+    if (this.adminAttempts >= ADMIN_MAX_ATTEMPTS) {
+      this.adminAttempts = 0;
+      this.adminBlockedUntil = Date.now() + ADMIN_BLOCK_MS;
+    }
+
+    const account = this.env.adminAccounts.find((item) => item.email === email);
+    if (!(await verifyAdminPassword(account, password))) {
+      throw new HttpError(401, 'ADMIN_LOGIN_FAILED', '이메일 또는 비밀번호가 올바르지 않습니다.');
+    }
+    this.adminAttempts = 0;
+    this.adminBlockedUntil = 0;
+
+    const user = await this.findOrCreateUser({
+      provider: ADMIN_PROVIDER,
+      providerUserId: email,
+      nickname: ADMIN_NICKNAME,
+      email,
+      profileImageUrl: null,
+    });
     return this.issueLogin(user);
   }
 
@@ -210,24 +260,21 @@ export class AuthService {
     return { user: toAuthUser(user), hasAgreedTerms: await this.hasAgreedTerms(user.id) };
   }
 
-  // 같은 구글 계정으로 처음 로그인하는 요청이 동시에 오면, 두 요청 모두 "없음"을 보고 가입을 시도한다.
+  // 같은 계정으로 처음 로그인하는 요청이 동시에 오면, 두 요청 모두 "없음"을 보고 가입을 시도한다.
   // (provider, providerUserId) 는 중복 불가라 한쪽은 실패하는데, 그때 먼저 가입된 사용자를 다시 찾아 쓴다.
-  private async findOrCreateGoogleUser(identity: GoogleIdentity): Promise<User> {
-    const existing = await this.userRepository.findByProvider(GOOGLE_PROVIDER, identity.googleSub);
+  private async findOrCreateUser(
+    input: CreateUserInput & { providerUserId: string },
+  ): Promise<User> {
+    const find = () => this.userRepository.findByProvider(input.provider, input.providerUserId);
+    const existing = await find();
     if (existing) {
       return existing;
     }
 
     try {
-      return await this.userRepository.create({
-        provider: GOOGLE_PROVIDER,
-        providerUserId: identity.googleSub,
-        nickname: defaultNickname(identity.name, identity.email),
-        email: identity.email,
-        profileImageUrl: identity.picture,
-      });
+      return await this.userRepository.create(input);
     } catch (error) {
-      const created = await this.userRepository.findByProvider(GOOGLE_PROVIDER, identity.googleSub);
+      const created = await find();
       if (created) {
         return created;
       }

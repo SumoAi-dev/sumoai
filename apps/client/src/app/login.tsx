@@ -100,6 +100,10 @@ export default function LoginRoute() {
       // 웹: 구글 버튼을 누른 순간. 구글 창을 닫더라도 그 뒤에 자동 로그인이 끼어들지 않게 한다.
       onGoogleSignInStart={cancelDevAutoLogin}
       withdrawNotice={hasWithdrawn ? '탈퇴했어요. 이용해 주셔서 고마워요' : null}
+      onAdminLoginPress={() => {
+        cancelDevAutoLogin();
+        router.push('/admin-login');
+      }}
       devUsers={devUsers}
       onDevUserPress={handleDevUserPress}
     />

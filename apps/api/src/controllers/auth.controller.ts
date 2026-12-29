@@ -3,7 +3,12 @@ import { Router, type RequestHandler } from 'express';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
 import type { AuthService } from '#services';
-import { googleLoginSchema, logoutSchema, refreshTokenSchema } from './auth.dto.ts';
+import {
+  adminLoginSchema,
+  googleLoginSchema,
+  logoutSchema,
+  refreshTokenSchema,
+} from './auth.dto.ts';
 
 type Deps = {
   authService: AuthService;
@@ -21,6 +26,16 @@ export class AuthController {
       asyncHandler(async (req, res) => {
         const { idToken } = googleLoginSchema.parse(req.body);
         const body: GoogleLoginResponse = await authService.loginWithGoogle(idToken);
+        res.json(body);
+      }),
+    );
+
+    // 관리자 로그인 (이메일 · 비밀번호). 계정은 서버 설정(ADMIN_ACCOUNTS)에만 있고 가입은 없다.
+    this.router.post(
+      '/admin-login',
+      asyncHandler(async (req, res) => {
+        const { email, password } = adminLoginSchema.parse(req.body);
+        const body: GoogleLoginResponse = await authService.loginAsAdmin(email, password);
         res.json(body);
       }),
     );

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { env } from '#common/config/env.ts';
+import { createAdminAccount, parseAdminAccounts } from '#common/utils/admin-account.util.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { TokenProvider, type GoogleIdentity } from '#providers';
 import {
@@ -30,12 +31,17 @@ const fakeGoogleAuthProvider = {
   },
 };
 
+const ADMIN_EMAIL = 'admin@example.com';
+const ADMIN_PASSWORD = 'admin-password';
+const adminAccounts = parseAdminAccounts(await createAdminAccount(ADMIN_EMAIL, ADMIN_PASSWORD));
+
 function setup() {
   const tokenProvider = new TokenProvider({ env });
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
   const authService = new AuthService({
+    env: { adminAccounts },
     googleAuthProvider: fakeGoogleAuthProvider,
     tokenProvider,
     userRepository,
@@ -264,5 +270,48 @@ describe('AuthService getMe', () => {
     const { authService } = setup();
 
     await expectHttpError(authService.getMe('not-a-number'), 'AUTH_REQUIRED');
+  });
+});
+
+describe('AuthService 관리자 로그인', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('맞는 비밀번호면 토큰을 주고, 다시 로그인해도 같은 사용자다', async () => {
+    const { authService, userRepository } = setup();
+    const first = await authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const second = await authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
+
+    expect(first.user).toMatchObject({ email: ADMIN_EMAIL, nickname: '관리자' });
+    expect(second.user.id).toBe(first.user.id);
+    expect(userRepository.users.size).toBe(1);
+  });
+
+  it('틀린 비밀번호와 없는 이메일은 같은 오류이고 사용자를 만들지 않는다', async () => {
+    const { authService, userRepository } = setup();
+    await expectHttpError(authService.loginAsAdmin(ADMIN_EMAIL, 'x'), 'ADMIN_LOGIN_FAILED');
+    await expectHttpError(
+      authService.loginAsAdmin('nobody@example.com', ADMIN_PASSWORD),
+      'ADMIN_LOGIN_FAILED',
+    );
+    expect(userRepository.users.size).toBe(0);
+  });
+
+  it('한꺼번에 보내도 5번 틀리면 맞는 비밀번호까지 1분 동안 막는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { authService } = setup();
+    const results = await Promise.allSettled(
+      Array.from({ length: 8 }, () => authService.loginAsAdmin(ADMIN_EMAIL, 'x')),
+    );
+    const codes = results.map((result) => result.status === 'rejected' && result.reason.code);
+    expect(codes.filter((code) => code === 'ADMIN_LOGIN_FAILED')).toHaveLength(5);
+    expect(codes.filter((code) => code === 'TOO_MANY_ATTEMPTS')).toHaveLength(3);
+    await expectHttpError(
+      authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD),
+      'TOO_MANY_ATTEMPTS',
+    );
+
+    vi.setSystemTime(Date.now() + 60_001);
+    const login = await authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
+    expect(login.user.email).toBe(ADMIN_EMAIL);
   });
 });

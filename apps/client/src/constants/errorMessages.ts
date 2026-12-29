@@ -8,6 +8,8 @@ export const ERROR_MESSAGES = {
 
   // 로그인 · 약관
   loginFailed: '로그인하지 못했어요. 다시 시도해 주세요.',
+  adminLoginFailed: '이메일 또는 비밀번호가 맞지 않아요.',
+  adminLoginBlocked: '여러 번 틀려서 잠시 막혔어요. 1분 뒤에 다시 시도해 주세요.',
   googleButtonLoadFailed: '구글 로그인 버튼을 불러오지 못했어요.',
   termsSaveFailed: '동의를 저장하지 못했어요. 다시 시도해 주세요.',
   // [제안] 시안 없음: 앱이 보여 준 약관이 서버의 현재 버전과 다를 때 (409 OUTDATED_TERMS)

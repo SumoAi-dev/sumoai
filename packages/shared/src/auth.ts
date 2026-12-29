@@ -31,6 +31,12 @@ export type GoogleLoginResponse = AuthTokens & {
   hasAgreedTerms: boolean;
 };
 
+// POST /auth/admin-login → 응답은 구글 로그인(GoogleLoginResponse)과 같다
+export type AdminLoginRequest = {
+  email: string;
+  password: string;
+};
+
 // POST /auth/refresh
 export type RefreshTokenRequest = {
   refreshToken: string;
