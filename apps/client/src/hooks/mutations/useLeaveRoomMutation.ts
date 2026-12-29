@@ -1,7 +1,6 @@
 import type { RoomListResponse } from '@sumo-ai/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { leaveRoom } from '@/lib/api';
-import { toAppError } from '@/lib/appError';
+import { ensureLeftRoom } from '@/lib/ensureLeftRoom';
 import { queryKeys } from '@/lib/queryKeys';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -13,16 +12,7 @@ function useLeaveRoomMutation(roomId: string) {
   return useMutation({
     // 기본값은 인터넷이 끊기면 다시 연결될 때까지 기다린다. 기다리지 않고 바로 실패를 알린다.
     networkMode: 'always',
-    mutationFn: async () => {
-      try {
-        await leaveRoom(roomId, accessToken);
-      } catch (error) {
-        // 다른 기기에서 이미 나갔거나, 나갔는데 응답만 받지 못한 경우다. 나간 것으로 본다.
-        if (toAppError(error).code !== 'ROOM_NOT_FOUND') {
-          throw error;
-        }
-      }
-    },
+    mutationFn: () => ensureLeftRoom(roomId, accessToken),
     onSuccess: () => {
       queryClient.setQueryData<RoomListResponse>(
         queryKeys.rooms.list(user?.id ?? null),

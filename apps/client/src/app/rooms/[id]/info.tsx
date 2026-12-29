@@ -168,7 +168,9 @@ export default function RoomInfoScreen() {
   const router = useRouter();
   const { id: roomId } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
-  const { data: room, dataUpdatedAt, isLoading, error, refetch } = useRoomQuery(roomId);
+  const { data, dataUpdatedAt, isLoading, error, refetch } = useRoomQuery(roomId);
+  // 이미 나간 방이면 전에 받아 둔 제목 · 멤버를 보여 주지 않는다
+  const room = toAppError(error).code === 'ROOM_NOT_FOUND' ? undefined : data;
   const leaveMutation = useLeaveRoomMutation(roomId);
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
   const [drawer] = useState(() => createDrawerController(roomId));
