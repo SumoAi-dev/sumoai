@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   JoinedRoom,
   MessageRecord,
   RoomMemberRepository,
   RoomRepository,
+  User,
 } from '#repositories';
 import { RoomService } from './room.service.ts';
 
@@ -13,9 +14,21 @@ const VALID_INVITE = {
   inviteExpiresAt: new Date('2026-12-08T00:00:00.000Z'),
 };
 
+const makeUser = (id: number): User => ({
+  id,
+  provider: 'google',
+  providerUserId: `google-${id}`,
+  nickname: null,
+  email: null,
+  profileImageUrl: null,
+  deletedAt: null,
+  suspendedAt: null,
+});
+
 // 1번 방에 userIds 순서대로 들어와 있고, 맨 앞이 방장인 상태
 function setup(userIds: number[]) {
   const room = { ownerId: userIds[0], isDeleted: false, members: [...userIds] };
+  const withdrawnUserIds = new Set<number>();
   const invite = { ...VALID_INVITE };
   const roomMemberRepository = {
     isActiveMember: async (roomId: number, userId: number) =>
@@ -23,9 +36,9 @@ function setup(userIds: number[]) {
     leave: async (_roomId: number, userId: number) => {
       room.members = room.members.filter((member) => member !== userId);
     },
-    join: async (_roomId: number, userId: number) => {
+    join: vi.fn<RoomMemberRepository['join']>(async (_roomId, userId) => {
       room.members.push(userId);
-    },
+    }),
     findOldestActiveUserId: async () => room.members[0] ?? null,
     findJoinedRooms: async () => [],
     markRead: async () => true,
@@ -33,6 +46,17 @@ function setup(userIds: number[]) {
   const roomRepository = {
     create: async ({ title }: { title: string }) => ({ id: ROOM_ID, title }),
     findInvite: async () => ({ ...invite }),
+    findByInviteCode: vi.fn<RoomRepository['findByInviteCode']>(async (inviteCode) =>
+      inviteCode === invite.inviteCode && !room.isDeleted
+        ? {
+            id: ROOM_ID,
+            title: '일본 여행 방',
+            inviteExpiresAt: invite.inviteExpiresAt,
+            lastMessageId: 30,
+            memberCount: room.members.length,
+          }
+        : null,
+    ),
     updateInvite: vi.fn(async (_roomId: number, inviteCode: string, inviteExpiresAt: Date) => {
       Object.assign(invite, { inviteCode, inviteExpiresAt });
     }),
@@ -46,6 +70,9 @@ function setup(userIds: number[]) {
       room.isDeleted = true;
     },
   };
+  const userRepository = {
+    lockActive: async (id: number) => (withdrawnUserIds.has(id) ? null : makeUser(id)),
+  };
   // 방 잠금처럼, 앞선 트랜잭션이 끝난 뒤 다음 것을 실행한다.
   let last: Promise<unknown> = Promise.resolve();
   const roomService = new RoomService({
@@ -54,13 +81,23 @@ function setup(userIds: number[]) {
     messageRepository: { findByIds: async () => [], countUnread: async () => new Map() },
     transactionRepository: {
       run: (work) => {
-        const result = last.then(() => work({ roomRepository, roomMemberRepository }));
+        const result = last.then(() =>
+          work({ userRepository, roomRepository, roomMemberRepository }),
+        );
         last = result.catch(() => {});
         return result;
       },
     },
   });
-  return { roomService, room, invite, updateInvite: roomRepository.updateInvite };
+  return {
+    roomService,
+    room,
+    invite,
+    withdrawnUserIds,
+    updateInvite: roomRepository.updateInvite,
+    findByInviteCode: roomRepository.findByInviteCode,
+    join: roomMemberRepository.join,
+  };
 }
 
 const notUsed = () => Promise.reject(new Error('쓰지 않음'));
@@ -78,9 +115,11 @@ function setupCreate() {
     transactionRepository: {
       run: (work) =>
         work({
+          userRepository: { lockActive: notUsed },
           roomRepository: {
             create: createRoom,
             findInvite: notUsed,
+            findByInviteCode: notUsed,
             updateInvite: notUsed,
             lockActive: notUsed,
             transferOwner: notUsed,
@@ -288,6 +327,7 @@ function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = [])
           id: ROOM_ID,
           title: '일본 여행 방',
           inviteExpiresAt: VALID_INVITE.inviteExpiresAt,
+          lastMessageId: 30,
           memberCount: 3,
         }
       : null,
@@ -482,5 +522,103 @@ describe('RoomService 초대 조회', () => {
       status: 404,
       code: 'INVITE_NOT_FOUND',
     });
+  });
+});
+
+describe('RoomService 초대로 참여', () => {
+  beforeEach(() => {
+    setNow('2026-12-07T23:59:59.999Z');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('새 멤버로 넣고, 이전 대화는 읽은 것으로 저장한다', async () => {
+    const { roomService, room, join } = setup([7]);
+
+    await expect(roomService.join('8', VALID_INVITE.inviteCode)).resolves.toEqual({ roomId: '1' });
+
+    expect(room.members).toEqual([7, 8]);
+    expect(join).toHaveBeenCalledExactlyOnceWith(ROOM_ID, 8, 30);
+  });
+
+  it('나갔던 사람도 다시 들어올 수 있다', async () => {
+    const { roomService, room } = setup([7, 8]);
+    await roomService.leave('8', ROOM_ID);
+
+    await roomService.join('8', VALID_INVITE.inviteCode);
+
+    expect(room.members).toEqual([7, 8]);
+  });
+
+  it('동시에 두 번 눌러도 한 번만 들어가고 둘 다 성공한다', async () => {
+    const { roomService, join } = setup([7]);
+
+    const results = await Promise.all([
+      roomService.join('8', VALID_INVITE.inviteCode),
+      roomService.join('8', VALID_INVITE.inviteCode),
+    ]);
+
+    expect(results).toEqual([{ roomId: '1' }, { roomId: '1' }]);
+    expect(join).toHaveBeenCalledOnce();
+  });
+
+  it('만료 시각이 되면 들어갈 수 없다', async () => {
+    setNow('2026-12-08T00:00:00.000Z');
+    const { roomService, join } = setup([7]);
+
+    await expect(roomService.join('8', VALID_INVITE.inviteCode)).rejects.toMatchObject({
+      status: 410,
+      code: 'INVITE_EXPIRED',
+    });
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('이미 멤버면 만료된 코드여도 방 id 를 돌려주고 아무것도 바꾸지 않는다', async () => {
+    setNow('2026-12-08T00:00:00.000Z');
+    const { roomService, join } = setup([7, 8]);
+
+    await expect(roomService.join('8', VALID_INVITE.inviteCode)).resolves.toEqual({ roomId: '1' });
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('없는 코드면 INVITE_NOT_FOUND', async () => {
+    const { roomService } = setup([7]);
+
+    await expect(roomService.join('8', 'no-such-01')).rejects.toMatchObject({
+      status: 404,
+      code: 'INVITE_NOT_FOUND',
+    });
+  });
+
+  it('방을 잠그는 사이 코드가 새것으로 바뀌었으면 들어갈 수 없다', async () => {
+    const { roomService, invite, findByInviteCode, join } = setup([7]);
+    findByInviteCode.mockImplementationOnce(async () => {
+      invite.inviteCode = 'new-code-1';
+      return {
+        id: ROOM_ID,
+        title: '일본 여행 방',
+        inviteExpiresAt: VALID_INVITE.inviteExpiresAt,
+        lastMessageId: 30,
+        memberCount: 1,
+      };
+    });
+
+    await expect(roomService.join('8', VALID_INVITE.inviteCode)).rejects.toMatchObject({
+      code: 'INVITE_NOT_FOUND',
+    });
+    expect(join).not.toHaveBeenCalled();
+  });
+
+  it('탈퇴한 사용자는 토큰이 남아 있어도 들어갈 수 없다', async () => {
+    const { roomService, withdrawnUserIds, join } = setup([7]);
+    withdrawnUserIds.add(8);
+
+    await expect(roomService.join('8', VALID_INVITE.inviteCode)).rejects.toMatchObject({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+    });
+    expect(join).not.toHaveBeenCalled();
   });
 });

@@ -50,3 +50,37 @@ describe('GET /invites/:inviteCode', () => {
     },
   );
 });
+
+async function setupJoin() {
+  const join = vi.fn<RoomService['join']>().mockResolvedValue({ roomId: '5' });
+  const { app, createLoggedInUser } = createTestApp({ roomService: { join } });
+  const { user, accessToken } = await createLoggedInUser();
+  return { app, join, user, accessToken };
+}
+
+describe('POST /invites/:inviteCode/join', () => {
+  it('로그인한 사용자를 방에 넣고 방 id 를 돌려준다', async () => {
+    const { app, join, user, accessToken } = await setupJoin();
+
+    const res = await request(app)
+      .post(`/invites/${INVITE_CODE}/join`)
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ roomId: '5' });
+    expect(join).toHaveBeenCalledExactlyOnceWith(user.id.toString(), INVITE_CODE);
+  });
+
+  it('로그인하지 않으면 401, 코드 모양이 올바르지 않으면 400', async () => {
+    const { app, join, accessToken } = await setupJoin();
+
+    const anonymous = await request(app).post(`/invites/${INVITE_CODE}/join`);
+    const invalid = await request(app)
+      .post('/invites/short/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(anonymous.status).toBe(401);
+    expect(invalid.status).toBe(400);
+    expect(join).not.toHaveBeenCalled();
+  });
+});

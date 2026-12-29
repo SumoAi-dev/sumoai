@@ -84,9 +84,11 @@ describe('createSocketServer', () => {
       transactionRepository: {
         run: (work) =>
           work({
+            userRepository: { lockActive: notUsed },
             roomRepository: {
               create: notUsed,
               findInvite: notUsed,
+              findByInviteCode: notUsed,
               updateInvite: notUsed,
               lockActive: async () => true,
               transferOwner: notUsed,
