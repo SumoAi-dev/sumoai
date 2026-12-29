@@ -79,9 +79,84 @@ describe('TokenStore', () => {
   it('로그아웃은 진행 중인 갱신을 기다려 새 리프레시 토큰을 쓴다', async () => {
     const { store, requestTokens } = setup();
     requestTokens.mockResolvedValue(SECOND);
+    const revokeToken = vi.fn<(refreshToken: string) => Promise<void>>().mockResolvedValue();
     void store.refresh('access-1');
 
-    await expect(store.getLatestRefreshToken()).resolves.toBe('refresh-2');
+    await store.signOut(revokeToken);
+
+    expect(revokeToken).toHaveBeenCalledExactlyOnceWith('refresh-2');
+    expect(store.getAccessToken()).toBeNull();
+  });
+
+  it('로그아웃하는 동안 온 갱신은 기다렸다가, 로그아웃되면 보내지 않는다', async () => {
+    const { store, requestTokens, listener } = setup();
+    const logout = Promise.withResolvers<void>();
+
+    const signingOut = store.signOut(() => logout.promise);
+    const refreshing = store.refresh('access-1');
+    logout.resolve();
+
+    await signingOut;
+    await expect(refreshing).resolves.toBeNull();
+    expect(requestTokens).not.toHaveBeenCalled();
+    expect(listener.onExpired).not.toHaveBeenCalled();
+  });
+
+  it('인터넷이 끊겨 로그아웃하지 못하면, 기다리던 갱신을 한 번만 이어서 한다', async () => {
+    const { store, requestTokens } = setup();
+    requestTokens.mockResolvedValue(SECOND);
+    const logout = Promise.withResolvers<void>();
+
+    const signingOut = store.signOut(() => logout.promise);
+    const refreshing = Promise.all([store.refresh('access-1'), store.refresh('access-1')]);
+    logout.reject(new NetworkError(''));
+
+    await expect(signingOut).rejects.toBeInstanceOf(NetworkError);
+    await expect(refreshing).resolves.toEqual(['access-2', 'access-2']);
+    expect(requestTokens).toHaveBeenCalledExactlyOnceWith('refresh-1');
+  });
+
+  it('서버가 로그아웃에 오류로 답하면 로그인을 끝내고, 기다리던 갱신도 보내지 않는다', async () => {
+    const { store, requestTokens } = setup();
+    const logout = Promise.withResolvers<void>();
+
+    const signingOut = store.signOut(() => logout.promise);
+    const refreshing = store.refresh('access-1');
+    logout.reject(new ApiError(500, null, ''));
+
+    await expect(signingOut).rejects.toBeInstanceOf(ApiError);
+    await expect(refreshing).resolves.toBeNull();
+    expect(requestTokens).not.toHaveBeenCalled();
+    expect(store.getAccessToken()).toBeNull();
+  });
+
+  it('로그아웃을 기다리는 사이 다른 사람이 로그인하면 그 로그인은 지우지 않는다', async () => {
+    const { store } = setup();
+    const logout = Promise.withResolvers<void>();
+
+    const signingOut = store.signOut(() => logout.promise);
+    store.start(OTHER_USER);
+    logout.resolve();
+    await signingOut;
+
+    expect(store.getAccessToken()).toBe('other-1');
+  });
+
+  it('폐기 응답을 기다리는 사이 다른 사람이 로그인해도 그 로그인은 지우지 않는다', async () => {
+    const { store } = setup();
+    const started = Promise.withResolvers<void>();
+    const logout = Promise.withResolvers<void>();
+
+    const signingOut = store.signOut(() => {
+      started.resolve();
+      return logout.promise;
+    });
+    await started.promise;
+    store.start(OTHER_USER);
+    logout.resolve();
+    await signingOut;
+
+    expect(store.getAccessToken()).toBe('other-1');
   });
 });
 

@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { GoogleLoginResponse } from '@sumo-ai/shared';
 import { deleteMe, postConsents, postDevLogin, postGoogleLogin, postLogout } from '@/lib/api';
 import { toAppError } from '@/lib/appError';
+import { clearRoomSessions } from '@/lib/roomSession';
 import { tokenStore } from '@/lib/session';
 
 // 서버 로그인으로 받은 토큰과 사용자. 리프레시 토큰은 tokenStore 만 갖고 있다.
@@ -62,6 +63,7 @@ function AuthProvider({ children }: AuthProviderProps) {
 
   const startNewSession = () => {
     sessionGeneration.current += 1;
+    clearRoomSessions();
     return sessionGeneration.current;
   };
 
@@ -150,10 +152,7 @@ function AuthProvider({ children }: AuthProviderProps) {
     if (session) {
       const generation = sessionGeneration.current;
       try {
-        const refreshToken = await tokenStore.getLatestRefreshToken();
-        if (refreshToken !== null) {
-          await postLogout(refreshToken);
-        }
+        await tokenStore.signOut(postLogout);
       } catch (error) {
         if (toAppError(error).kind === 'network') {
           throw error;

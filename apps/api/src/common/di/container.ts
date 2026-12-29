@@ -20,6 +20,7 @@ import {
   MessageSocketController,
   RoomController,
   RoomSocketController,
+  ReportController,
   UserController,
   VoteController,
 } from '#controllers';
@@ -38,6 +39,7 @@ import {
   RoomRepository,
   TransactionRepository,
   UserConsentRepository,
+  ReportRepository,
   UserRepository,
   VoteRepository,
 } from '#repositories';
@@ -45,6 +47,7 @@ import {
   AiService,
   AuthService,
   MessageService,
+  ReportService,
   RoomService,
   UserService,
   VoteService,
@@ -66,6 +69,7 @@ export interface Cradle {
 
   // repositories
   userRepository: UserRepository;
+  reportRepository: ReportRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
   roomRepository: RoomRepository;
@@ -81,6 +85,7 @@ export interface Cradle {
   voteService: VoteService;
   roomService: RoomService;
   messageService: MessageService;
+  reportService: ReportService;
 
   // middlewares
   requireAuth: RequestHandler;
@@ -91,6 +96,7 @@ export interface Cradle {
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
+  reportController: ReportController;
   devAuthController: DevAuthController;
   voteController: VoteController;
   roomController: RoomController;
@@ -135,6 +141,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    reportRepository: asClass(ReportRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     refreshTokenRepository: asClass(RefreshTokenRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -175,6 +185,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    reportService: asClass(ReportService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     voteService: asClass(VoteService, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -208,6 +222,10 @@ export const createContainer = () => {
     }),
 
     userController: asClass(UserController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    reportController: asClass(ReportController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

@@ -1,3 +1,5 @@
+import { REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason } from '@sumo-ai/shared';
+import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '@/styles/theme';
 
@@ -7,18 +9,28 @@ interface ReportDialogProps {
   // 신고할 메시지. null 이면 창을 닫는다.
   // time 이 없으면(AI 창의 AI 말) 보낸 사람만 보인다.
   target: { author: string; time?: string; text: string } | null;
+  isSubmitting?: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (reason: ReportReason) => void;
 }
 
-// 모달인 이유는, 해당 부분이 따로 주소가 필요하지도 않고, 기능이 한 가지만 있는 것이기 때문에 컴포넌트로 정리함.
-function ReportDialog({ target, onCancel, onConfirm }: ReportDialogProps) {
+// 신고 사유를 고른 뒤에만 제출한다. 확인만 하고 닫히던 창을 실제 저장으로 바꾼다.
+function ReportDialog({ target, isSubmitting = false, onCancel, onConfirm }: ReportDialogProps) {
+  const [reason, setReason] = useState<ReportReason | null>(null);
+
+  const handleConfirm = () => {
+    if (!reason || isSubmitting) {
+      return;
+    }
+    onConfirm(reason);
+  };
+
   return (
     <Modal transparent visible={target !== null} animationType="fade" onRequestClose={onCancel}>
       <Pressable accessibilityLabel="닫기" onPress={onCancel} style={styles.backdrop} />
       <View style={styles.center} pointerEvents="box-none">
         <View accessibilityRole="alert" style={styles.dialog}>
-          <Text style={styles.title}>이 메시지를 신고할까요?</Text>
+          <Text style={styles.title}>신고 사유를 골라 주세요</Text>
           {target && (
             <View style={styles.quote}>
               <Text style={styles.quoteMeta}>
@@ -29,6 +41,24 @@ function ReportDialog({ target, onCancel, onConfirm }: ReportDialogProps) {
               </Text>
             </View>
           )}
+          <View style={styles.reasons}>
+            {REPORT_REASONS.map((item) => {
+              const isSelected = reason === item;
+              return (
+                <Pressable
+                  key={item}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setReason(item)}
+                  style={[styles.reason, isSelected && styles.reasonSelected]}
+                >
+                  <Text style={[styles.reasonText, isSelected && styles.reasonTextSelected]}>
+                    {REPORT_REASON_LABELS[item]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <Text style={styles.description}>
             신고한 메시지는 운영자가 확인해요.{'\n'}신고한 사실은 상대에게 알려지지 않아요.
           </Text>
@@ -42,10 +72,11 @@ function ReportDialog({ target, onCancel, onConfirm }: ReportDialogProps) {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              onPress={onConfirm}
-              style={[styles.button, styles.reportButton]}
+              accessibilityState={{ disabled: reason === null || isSubmitting }}
+              onPress={handleConfirm}
+              style={[styles.button, styles.reportButton, reason === null && styles.reportDisabled]}
             >
-              <Text style={styles.reportText}>신고하기</Text>
+              <Text style={styles.reportText}>{isSubmitting ? '보내는 중' : '신고하기'}</Text>
             </Pressable>
           </View>
         </View>
@@ -91,6 +122,26 @@ const styles = StyleSheet.create({
     ...theme.typography.caption13,
     color: theme.color.text.secondary,
   },
+  reasons: {
+    marginTop: 14,
+    gap: 8,
+  },
+  reason: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: theme.color.bg.neutral,
+  },
+  reasonSelected: {
+    backgroundColor: theme.color.brand.primaryTint,
+  },
+  reasonText: {
+    ...theme.typography.body15,
+    color: theme.color.text.primary,
+  },
+  reasonTextSelected: {
+    color: theme.color.brand.primary,
+  },
   description: {
     ...theme.typography.caption13,
     marginTop: theme.space.md,
@@ -114,6 +165,9 @@ const styles = StyleSheet.create({
   },
   reportButton: {
     backgroundColor: theme.color.status.error,
+  },
+  reportDisabled: {
+    opacity: 0.45,
   },
   cancelText: {
     ...theme.typography.body15Medium,

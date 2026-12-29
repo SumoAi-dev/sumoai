@@ -17,6 +17,7 @@ interface MyInfoScreenProps {
   myInfo: MyInfo;
   onEditProfilePress: () => void;
   onTermsPress: () => void;
+  onAdminPress: () => void;
   onLogout: () => void;
   onWithdraw: () => void;
   onTabPress: (tab: TabKey) => void;
@@ -27,6 +28,7 @@ function MyInfoScreen({
   myInfo,
   onEditProfilePress,
   onTermsPress,
+  onAdminPress,
   onLogout,
   onWithdraw,
   onTabPress,
@@ -109,6 +111,10 @@ function MyInfoScreen({
         <View style={styles.links}>
           <Pressable accessibilityRole="link" onPress={onTermsPress} hitSlop={LINK_HIT_SLOP}>
             <Text style={styles.link}>이용약관</Text>
+          </Pressable>
+          <Text style={styles.linkSeparator}>|</Text>
+          <Pressable accessibilityRole="link" onPress={onAdminPress} hitSlop={LINK_HIT_SLOP}>
+            <Text style={styles.link}>신고 관리</Text>
           </Pressable>
           <Text style={styles.linkSeparator}>|</Text>
           <Pressable accessibilityRole="button" onPress={handleLogoutPress} hitSlop={LINK_HIT_SLOP}>

@@ -12,6 +12,8 @@ export type User = {
   profileImageUrl: string | null;
   // 탈퇴하면 시각이 찍힌다
   deletedAt: Date | null;
+  // 관리자가 일시 정지하면 시각이 찍힌다
+  suspendedAt: Date | null;
 };
 
 export type CreateUserInput = Pick<
@@ -30,6 +32,7 @@ function toUser(row: User): User {
     email: row.email,
     profileImageUrl: row.profileImageUrl,
     deletedAt: row.deletedAt,
+    suspendedAt: row.suspendedAt,
   };
 }
 
@@ -43,6 +46,14 @@ export class UserRepository {
   async findById(id: number): Promise<User | null> {
     const row = await this.db.orm.public.User.where({ id }).first();
     return row ? toUser(row) : null;
+  }
+
+  async findByIds(ids: readonly number[]): Promise<User[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows = await this.db.orm.public.User.where((user) => user.id.in([...ids])).all();
+    return rows.map(toUser);
   }
 
   // 트랜잭션 안에서만 쓴다. 탈퇴하지 않은 사용자의 줄을 잠그고 돌려준다 (없거나 탈퇴했으면 null).
@@ -99,5 +110,13 @@ export class UserRepository {
       profileImageUrl: null,
       deletedAt: now,
     });
+  }
+
+  // 일시 정지. 이미 탈퇴한 사람은 바꾸지 않는다.
+  async suspend(id: number, now = new Date()): Promise<User | null> {
+    const row = await this.db.orm.public.User.where({ id })
+      .where((user) => user.deletedAt.isNull())
+      .update({ suspendedAt: now });
+    return row ? toUser(row) : null;
   }
 }

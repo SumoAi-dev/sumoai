@@ -1,5 +1,5 @@
 import type { AuthTokens } from '@sumo-ai/shared';
-import { ApiError } from '@/lib/api/client';
+import { ApiError, NetworkError } from '@/lib/api/client';
 
 export type SessionTokens = Pick<AuthTokens, 'accessToken' | 'refreshToken'>;
 
@@ -9,6 +9,8 @@ type Session = {
   issuedAccessTokens: Set<string>;
   // 진행 중인 갱신. 여럿이 동시에 부르면 같은 결과를 나눠 받는다.
   refreshing: Promise<string | null> | null;
+  // 진행 중인 로그아웃. 끝날 때까지 새 갱신은 기다린다.
+  signingOut: Promise<void> | null;
 };
 
 type Listener = {
@@ -38,6 +40,7 @@ export class TokenStore {
       tokens: { accessToken, refreshToken },
       issuedAccessTokens: new Set([accessToken]),
       refreshing: null,
+      signingOut: null,
     };
   }
 
@@ -56,6 +59,13 @@ export class TokenStore {
     if (!session?.issuedAccessTokens.has(staleToken)) {
       return null;
     }
+    // 로그아웃 중이면 결과를 기다린다. 로그아웃됐으면 갱신하지 않고, 인터넷이 끊겨 실패했으면 이어서 갱신한다.
+    while (session.signingOut) {
+      await session.signingOut.catch(() => null);
+    }
+    if (this.session !== session) {
+      return null;
+    }
     // 다른 요청이 이미 새로 받아 두었다
     if (session.tokens.accessToken !== staleToken) {
       return session.tokens.accessToken;
@@ -66,14 +76,40 @@ export class TokenStore {
     return session.refreshing;
   }
 
-  // 로그아웃할 때 폐기할 리프레시 토큰. 갱신 중이면 끝나기를 기다려 새 토큰을 준다.
-  async getLatestRefreshToken(): Promise<string | null> {
-    try {
-      await this.session?.refreshing;
-    } catch {
-      // 갱신에 실패했으면 갖고 있던 토큰을 그대로 준다
+  // 가장 새 리프레시 토큰을 revokeToken 으로 폐기하고 로그인을 끝낸다. 갱신 중이면 끝나기를 기다린다.
+  // 인터넷이 끊겨 실패하면 에러를 던지고 로그인을 유지한다. 서버가 오류로 답하면 에러를 던지되 로그인은 끝낸다.
+  async signOut(revokeToken: (refreshToken: string) => Promise<void>): Promise<void> {
+    const { session } = this;
+    if (!session) {
+      return;
     }
-    return this.session?.tokens.refreshToken ?? null;
+    session.signingOut ??= this.requestSignOut(session, revokeToken).finally(() => {
+      session.signingOut = null;
+    });
+    return session.signingOut;
+  }
+
+  private async requestSignOut(
+    session: Session,
+    revokeToken: (refreshToken: string) => Promise<void>,
+  ): Promise<void> {
+    // 갱신에 실패했으면 갖고 있던 토큰을 그대로 폐기한다
+    await session.refreshing?.catch(() => null);
+    if (this.session !== session) {
+      return;
+    }
+    let shouldKeepSession = false;
+    try {
+      await revokeToken(session.tokens.refreshToken);
+    } catch (error) {
+      shouldKeepSession = error instanceof NetworkError;
+      throw error;
+    } finally {
+      // 기다리던 갱신이 깨어나기 전에 여기서 바로 비운다. 늦으면 폐기한 토큰으로 갱신하게 된다.
+      if (!shouldKeepSession && this.session === session) {
+        this.session = null;
+      }
+    }
   }
 
   private async requestNewTokens(session: Session): Promise<string | null> {

@@ -69,6 +69,17 @@ export class MessageRepository {
     return rows.map(toRecord);
   }
 
+  // 방에서 이 메시지 바로 뒤에 온 메시지를 오래된 것부터 limit 개까지 찾는다.
+  async findAfter(roomId: number, afterId: number, limit: number): Promise<MessageRecord[]> {
+    const rows = await this.db.orm.public.Message.where({ roomId })
+      .where((message) => message.id.gt(afterId))
+      .include('sender')
+      .orderBy((message) => message.id.asc())
+      .limit(limit)
+      .all();
+    return rows.map(toRecord);
+  }
+
   // 이 사용자가 같은 clientMessageId 로 이미 저장한 메시지
   async findByClientMessageId(
     senderId: number,

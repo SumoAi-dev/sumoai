@@ -57,6 +57,10 @@ type Deps = {
 // 결과만 돌려주고 커밋한 뒤에 에러를 던진다.
 type RefreshResult = { kind: 'issued'; tokens: AuthTokens } | { kind: 'rejected' | 'reused' };
 
+// 폐기한 지 이 시간이 안 된 리프레시 토큰이 다시 오면, 새 토큰 응답을 못 받은 앱이 다시 보낸 것으로 본다.
+// 앱은 15초 안에 답이 없으면 요청을 끊으므로, 끊고 다시 보내는 시간까지 넉넉히 잡았다.
+const REFRESH_RETRY_GRACE_MS = 60_000;
+
 // 닉네임에 쓸 수 없는 글자 (한글 · 영문 · 숫자가 아닌 것)
 const NICKNAME_DISALLOWED_CHARACTERS = /[^가-힣a-zA-Z0-9]/g;
 
@@ -136,11 +140,15 @@ export class AuthService {
     if (!user || user.deletedAt !== null || !isDevUser(user)) {
       throw userNotFound();
     }
+    if (user.suspendedAt !== null) {
+      throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
     return this.issueLogin(user);
   }
 
   // 리프레시 토큰으로 새 토큰을 받는다. 쓴 토큰은 폐기하고 새것을 준다(회전).
   // 이미 폐기된 토큰이 다시 오면 누군가 복사해 간 것으로 보고, 이 사용자의 토큰을 모두 폐기한다(도난 감지).
+  // 다만 방금 폐기한 토큰이면(REFRESH_RETRY_GRACE_MS) 거절만 하고 다른 기기의 로그인은 그대로 둔다.
   // 모든 단계를 한 트랜잭션에서, 사용자 줄을 잠근 채로 한다. 그래서
   // - 옛 토큰 폐기와 새 토큰 저장이 함께 성공하거나 함께 취소된다.
   // - 같은 사용자의 회전 · 도난 감지 · 탈퇴가 동시에 와도 하나씩 처리되어, 일괄 폐기 뒤에 새 토큰이 살아남지 않는다.
@@ -155,7 +163,7 @@ export class AuthService {
         }
 
         const user = await userRepository.lockActive(record.userId);
-        if (!user) {
+        if (!user || user.suspendedAt !== null) {
           return { kind: 'rejected' };
         }
 
@@ -166,6 +174,9 @@ export class AuthService {
         }
 
         if (current.revokedAt !== null) {
+          if (Date.now() - current.revokedAt.getTime() <= REFRESH_RETRY_GRACE_MS) {
+            return { kind: 'rejected' };
+          }
           await refreshTokenRepository.revokeAllForUser(user.id);
           return { kind: 'reused' };
         }
@@ -201,6 +212,9 @@ export class AuthService {
     if (!user || user.deletedAt !== null) {
       throw userNotFound();
     }
+    if (user.suspendedAt !== null) {
+      throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
     return { user: toAuthUser(user), hasAgreedTerms: await this.hasAgreedTerms(user.id) };
   }
 
@@ -234,9 +248,15 @@ export class AuthService {
     const tokens = await this.transactionRepository.run(
       async ({ userRepository, refreshTokenRepository }) => {
         const activeUser = await userRepository.lockActive(user.id);
+        if (activeUser?.suspendedAt !== null && activeUser?.suspendedAt !== undefined) {
+          return 'suspended';
+        }
         return activeUser ? this.createTokens(refreshTokenRepository, activeUser.id) : null;
       },
     );
+    if (tokens === 'suspended') {
+      throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
     if (!tokens) {
       throw userNotFound();
     }

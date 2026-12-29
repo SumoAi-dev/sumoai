@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { env } from '#common/config/env.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
@@ -216,7 +216,33 @@ describe('AuthService 동시 요청', () => {
   });
 });
 
+// 가짜 시계를 앞으로 돌린다
+function passSeconds(seconds: number) {
+  vi.setSystemTime(Date.now() + seconds * 1000);
+}
+
 describe('AuthService 도난 감지', () => {
+  // 폐기한 뒤 흐른 시간에 따라 결과가 달라서 시계만 가짜로 바꾼다
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('쓴 토큰이 60초 안에 다시 오면 거절만 하고, 다른 기기는 로그인을 유지한다', async () => {
+    const { authService } = setup();
+    const phone = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+    const laptop = await authService.loginWithGoogle(GOOD_ID_TOKEN);
+
+    // 폰이 새 토큰 응답을 못 받아 같은 토큰을 다시 보낸다
+    await authService.refresh(phone.refreshToken);
+    passSeconds(60);
+    await expectHttpError(authService.refresh(phone.refreshToken), 'REFRESH_TOKEN_INVALID');
+
+    await expect(authService.refresh(laptop.refreshToken)).resolves.toBeDefined();
+  });
+
   it('폐기된 리프레시 토큰이 다시 오면, 그 사용자의 토큰을 모두 폐기한다', async () => {
     const { authService } = setup();
     // 재영의 폰에서 토큰 A 를 복사해 간 상황
@@ -226,7 +252,8 @@ describe('AuthService 도난 감지', () => {
     // 해커가 먼저 A 로 새 토큰 B 를 받는다
     const attacker = await authService.refresh(stolenToken);
 
-    // 재영의 앱이 A 로 리프레시 → 이미 폐기된 A 가 다시 왔으니 도난으로 본다
+    // 60초가 지나 재영의 앱이 A 로 리프레시 → 이미 폐기된 A 가 다시 왔으니 도난으로 본다
+    passSeconds(61);
     await expectHttpError(authService.refresh(stolenToken), 'REFRESH_TOKEN_INVALID');
 
     // 해커의 B 도 함께 폐기되어 쓸 수 없다
@@ -243,6 +270,7 @@ describe('AuthService 도난 감지', () => {
     });
 
     await authService.refresh(login.refreshToken);
+    passSeconds(61);
     await expectHttpError(authService.refresh(login.refreshToken), 'REFRESH_TOKEN_INVALID');
 
     expect(otherUserToken.revokedAt).toBeNull();
