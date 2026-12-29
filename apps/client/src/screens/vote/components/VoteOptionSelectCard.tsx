@@ -1,28 +1,40 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import CheckIcon from '@/components/ui/icons/CheckIcon';
 import { theme } from '@/styles/theme';
 
 interface VoteOptionSelectCardProps {
   title: string;
   description: string;
+  // 여러 개 고르는 투표면 네모 체크박스, 아니면 동그란 라디오 버튼
+  isMultiple: boolean;
   isSelected: boolean;
   onPress: () => void;
 }
 
-// 투표 전 화면의 선택지 카드 (라디오 버튼)
+// 투표 전 화면의 선택지 카드
 function VoteOptionSelectCard({
   title,
   description,
+  isMultiple,
   isSelected,
   onPress,
 }: VoteOptionSelectCardProps) {
   return (
     <Pressable
-      accessibilityRole="radio"
+      accessibilityRole={isMultiple ? 'checkbox' : 'radio'}
       accessibilityState={{ checked: isSelected }}
       onPress={onPress}
       style={[styles.card, isSelected ? styles.cardSelected : styles.cardDefault]}
     >
-      <View style={[styles.radio, isSelected ? styles.radioSelected : styles.radioDefault]} />
+      {isMultiple ? (
+        <View
+          style={[styles.checkbox, isSelected ? styles.checkboxSelected : styles.checkboxDefault]}
+        >
+          {isSelected ? <CheckIcon size={14} color={theme.color.text.onDark} /> : null}
+        </View>
+      ) : (
+        <View style={[styles.radio, isSelected ? styles.radioSelected : styles.radioDefault]} />
+      )}
       <View style={styles.texts}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.description}>{description}</Text>
@@ -60,6 +72,20 @@ const styles = StyleSheet.create({
     borderColor: theme.color.brand.primary,
   },
   radioDefault: {
+    borderWidth: 1.5,
+    borderColor: theme.color.icon.muted,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxSelected: {
+    backgroundColor: theme.color.brand.primary,
+  },
+  checkboxDefault: {
     borderWidth: 1.5,
     borderColor: theme.color.icon.muted,
   },

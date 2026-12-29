@@ -48,6 +48,14 @@ export class UserRepository {
     return row ? toUser(row) : null;
   }
 
+  async findByIds(ids: readonly number[]): Promise<User[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows = await this.db.orm.public.User.where((user) => user.id.in([...ids])).all();
+    return rows.map(toUser);
+  }
+
   // 트랜잭션 안에서만 쓴다. 탈퇴하지 않은 사용자의 줄을 잠그고 돌려준다 (없거나 탈퇴했으면 null).
   // 같은 사용자의 토큰 발급 · 갱신 · 도난 감지 · 탈퇴 · 약관 동의가 동시에 와도 하나씩 차례로 처리된다.
   // 다른 테이블이 이 사용자를 가리키는 줄을 넣는 것(외래키 확인)은 막지 않도록 FOR NO KEY UPDATE 를 쓴다.

@@ -4,7 +4,7 @@ import {
   type ReportTargetType,
 } from '@sumo-ai/shared';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -59,26 +59,32 @@ export default function AdminReportDetailScreen() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const [isActing, setIsActing] = useState(false);
   const [punishment, setPunishment] = useState<Punishment | null>(null);
+  // 조회를 시작하거나 처분이 끝날 때마다 올린다. 번호가 달라진 옛 조회 응답은 버려서 처분 결과를 덮지 않는다.
+  const loadVersion = useRef(0);
 
   useEffect(() => {
     if (!accessToken || !id) {
       return undefined;
     }
-    let isCurrent = true;
+    loadVersion.current += 1;
+    const version = loadVersion.current;
+    let isMounted = true;
+    const isCurrent = () => isMounted && version === loadVersion.current;
     getAdminReport(accessToken, id)
       .then((body) => {
-        if (isCurrent) {
+        if (isCurrent()) {
           setReport(body.report);
+          setErrorText(null);
         }
         return undefined;
       })
       .catch(() => {
-        if (isCurrent) {
+        if (isCurrent()) {
           setErrorText('신고를 불러오지 못했어요.');
         }
       });
     return () => {
-      isCurrent = false;
+      isMounted = false;
     };
   }, [accessToken, id]);
 
@@ -94,7 +100,9 @@ export default function AdminReportDetailScreen() {
           : action === 'suspend'
             ? await postAdminReportSuspend(accessToken, id)
             : await postAdminReportWithdraw(accessToken, id);
+      loadVersion.current += 1;
       setReport(body.report);
+      setErrorText(null);
       showToast(
         action === 'review'
           ? '확인 완료로 바꿨어요'

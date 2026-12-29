@@ -22,9 +22,10 @@ const ROOM_DETAIL: RoomDetailResponse = {
 async function setup() {
   const listRooms = vi.fn<RoomService['list']>().mockResolvedValue({ rooms: [ROOM_SUMMARY] });
   const getRoom = vi.fn<RoomService['get']>().mockResolvedValue(ROOM_DETAIL);
+  const markRead = vi.fn<RoomService['markRead']>().mockResolvedValue();
   const leaveRoom = vi.fn<RoomService['leave']>().mockResolvedValue();
   const { app, createLoggedInUser, socketProvider } = createTestApp({
-    roomService: { list: listRooms, get: getRoom, leave: leaveRoom },
+    roomService: { list: listRooms, get: getRoom, markRead, leave: leaveRoom },
   });
   const removeUserFromRoom = vi.spyOn(socketProvider, 'removeUserFromRoom');
   const { user, accessToken } = await createLoggedInUser();
@@ -34,9 +35,16 @@ async function setup() {
       .set('Authorization', `Bearer ${accessToken}`);
   const get = (path: string) =>
     request(app).get(path).set('Authorization', `Bearer ${accessToken}`);
+  const read = (roomId: string, body: object) =>
+    request(app)
+      .put(`/rooms/${roomId}/read`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send(body);
   return {
     app,
     get,
+    read,
+    markRead,
     listRooms,
     getRoom,
     leave,
@@ -110,5 +118,29 @@ describe('GET /rooms', () => {
     ]);
 
     expect(responses.map((res) => res.status)).toEqual([401, 401, 400]);
+  });
+});
+
+describe('PUT /rooms/:roomId/read', () => {
+  it('읽은 메시지를 저장하고 204', async () => {
+    const { read, markRead, userId } = await setup();
+
+    const res = await read('1', { messageId: '120' });
+
+    expect(res.status).toBe(204);
+    expect(markRead).toHaveBeenCalledWith(userId, 1, 120);
+  });
+
+  it('로그인하지 않으면 401, 메시지 id 가 올바르지 않으면 400', async () => {
+    const { app, read, markRead } = await setup();
+
+    const responses = await Promise.all([
+      request(app).put('/rooms/1/read').send({ messageId: '120' }),
+      read('1', { messageId: 'abc' }),
+      read('1', {}),
+    ]);
+
+    expect(responses.map((res) => res.status)).toEqual([401, 400, 400]);
+    expect(markRead).not.toHaveBeenCalled();
   });
 });

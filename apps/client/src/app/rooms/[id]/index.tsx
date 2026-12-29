@@ -1,5 +1,4 @@
 import {
-  MESSAGE_MAX_LENGTH,
   MESSAGE_PAGE_DEFAULT_LIMIT,
   type AiChatLogMessage,
   type ReportReason,
@@ -30,6 +29,7 @@ import ReportDialog from '@/components/chat-room/ReportDialog';
 import ErrorBanner from '@/components/ui/ErrorBanner';
 import useMessagesQuery from '@/hooks/queries/useMessagesQuery';
 import useRoomQuery from '@/hooks/queries/useRoomQuery';
+import { useMarkRoomRead } from '@/hooks/useMarkRoomRead';
 import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
 import { useRoomChat } from '@/hooks/useRoomChat';
 import { postReport } from '@/lib/api';
@@ -84,6 +84,9 @@ export default function ChatRoomScreen() {
     () => mergeMessages(messagesData?.pages.flatMap((page) => page.messages) ?? [], liveMessages),
     [messagesData, liveMessages],
   );
+
+  // 대화를 화면에 보여 준 뒤에만 읽은 것으로 저장한다
+  useMarkRoomRead(roomId, isLoading ? undefined : savedMessages[0]?.id);
 
   const messages = useMemo(() => {
     const latestAt = Date.parse(savedMessages[0]?.createdAt ?? '') || 0;
@@ -147,7 +150,7 @@ export default function ChatRoomScreen() {
   const handleVoteCreatePress = () => router.push({ pathname: '/vote/create', params: { roomId } });
   // AI 답변 · 요약을 내 메시지로 방에 보낸다. 방 사람들 모두에게 보인다.
   const handleShareToRoom = (text: string) => {
-    sendMessage(text.replaceAll('**', '').slice(0, MESSAGE_MAX_LENGTH));
+    sendMessage(text);
     handleAiClose();
   };
   // 목록을 뒤집어 그려서 '끝'은 화면 맨 위다. 위로 다 올리면 더 오래된 메시지를 받는다.

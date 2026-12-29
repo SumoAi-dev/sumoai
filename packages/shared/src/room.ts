@@ -31,3 +31,8 @@ export type RoomDetailResponse = {
   // 지금 방에 있는 멤버. 먼저 들어온 사람이 앞이다.
   members: RoomMember[];
 };
+
+// PUT /rooms/:roomId/read. 이 메시지까지 읽었다고 저장한다.
+export type RoomReadRequest = {
+  messageId: string;
+};

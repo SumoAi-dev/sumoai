@@ -5,10 +5,7 @@ import {
   type MessageSendRequest,
 } from '@sumo-ai/shared';
 import { z } from 'zod';
-import { roomIdSchema } from './room.dto.ts';
-
-// 메시지 id 도 방 id 와 같은 규칙(문자열로 받은 양의 정수)이다.
-const messageIdSchema = roomIdSchema;
+import { messageIdSchema, roomIdSchema } from './room.dto.ts';
 
 // 앞뒤 공백은 빼고 저장한다. 공백만 있는 메시지는 받지 않는다.
 export const messageSendSchema = z.object({

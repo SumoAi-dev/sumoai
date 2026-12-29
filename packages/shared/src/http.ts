@@ -17,7 +17,7 @@ export type ApiErrorCode =
   | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
   | 'ROOM_NOT_FOUND' // 404 채팅방이 없거나 멤버가 아님
-  | 'MESSAGE_NOT_FOUND' // 404 메시지 없음 (다른 방의 메시지일 때도)
+  | 'MESSAGE_NOT_FOUND' // 404 메시지가 없거나 그 방의 메시지가 아님
   | 'REPORT_NOT_FOUND' // 404 신고 없음
   | 'FORBIDDEN' // 403 관리자가 아님
   | 'ACCOUNT_SUSPENDED' // 403 관리자가 일시 정지한 계정

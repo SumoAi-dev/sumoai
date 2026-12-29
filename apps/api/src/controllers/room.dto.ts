@@ -1,4 +1,4 @@
-import type { RoomJoinRequest } from '@sumo-ai/shared';
+import type { RoomJoinRequest, RoomReadRequest } from '@sumo-ai/shared';
 import { z } from 'zod';
 
 const ROOM_ID_PATTERN = /^[1-9]\d*$/;
@@ -10,9 +10,16 @@ export const roomIdSchema = z
   .transform(Number)
   .refine(Number.isSafeInteger);
 
+// 메시지 id 도 방 id 와 같은 규칙(문자열로 받은 양의 정수)이다.
+export const messageIdSchema = roomIdSchema;
+
 export const roomJoinSchema = z.object({
   roomId: roomIdSchema,
 }) satisfies z.ZodType<{ roomId: number }, RoomJoinRequest>;
 
 // 주소의 방 id. 예) /rooms/1/members/me
 export const roomParamsSchema = z.object({ roomId: roomIdSchema });
+
+export const roomReadSchema = z.object({
+  messageId: messageIdSchema,
+}) satisfies z.ZodType<{ messageId: number }, RoomReadRequest>;

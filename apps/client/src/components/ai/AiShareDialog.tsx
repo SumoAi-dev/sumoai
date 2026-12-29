@@ -1,3 +1,4 @@
+import { MESSAGE_MAX_LENGTH } from '@sumo-ai/shared';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -34,6 +35,9 @@ function ShareDialogBody({ roomName, memberCount, text, onCancel, onConfirm }: A
   const [sharedText, setSharedText] = useState(text);
   const [draft, setDraft] = useState<string | null>(null);
   const isEditing = draft !== null;
+  // 채팅방에는 굵게 표시(**) 없이 글자만 보낸다.
+  const plainText = (draft ?? sharedText).replaceAll('**', '').trim();
+  const isTooLong = plainText.length > MESSAGE_MAX_LENGTH;
 
   // ponytail: 입력칸은 굵게(**)를 못 보여 줘서 고치기 시작하면 굵게 표시를 뺀다. 굵게까지 고치려면 서식 입력기가 필요하다.
   const handleEditPress = () => setDraft(sharedText.replaceAll('**', ''));
@@ -83,6 +87,13 @@ function ShareDialogBody({ roomName, memberCount, text, onCancel, onConfirm }: A
             </Pressable>
           )}
 
+          {isTooLong && (
+            <Text style={styles.tooLong} accessibilityLiveRegion="polite">
+              {MESSAGE_MAX_LENGTH.toLocaleString()}자까지 보낼 수 있어요. 지금{' '}
+              {plainText.length.toLocaleString()}자예요. 내용을 눌러 줄여 주세요.
+            </Text>
+          )}
+
           <View style={styles.actions}>
             <Pressable
               onPress={isEditing ? handleEditCancel : onCancel}
@@ -92,9 +103,15 @@ function ShareDialogBody({ roomName, memberCount, text, onCancel, onConfirm }: A
               <Text style={styles.cancelText}>취소</Text>
             </Pressable>
             <Pressable
-              onPress={isEditing ? handleEditDone : () => onConfirm(sharedText)}
+              onPress={isEditing ? handleEditDone : () => onConfirm(plainText)}
+              disabled={!isEditing && isTooLong}
               accessibilityRole="button"
-              style={[styles.button, styles.confirmButton]}
+              accessibilityState={{ disabled: !isEditing && isTooLong }}
+              style={[
+                styles.button,
+                styles.confirmButton,
+                !isEditing && isTooLong && styles.disabledButton,
+              ]}
             >
               <Text style={styles.confirmText}>{isEditing ? '수정 완료' : '보내기'}</Text>
             </Pressable>
@@ -127,6 +144,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: theme.color.text.tertiary,
   },
+  tooLong: {
+    ...theme.typography.caption13,
+    marginTop: theme.space.sm,
+    color: theme.color.status.error,
+  },
+  disabledButton: { opacity: 0.4 },
   box: {
     marginTop: theme.space.lg,
     paddingVertical: 13,

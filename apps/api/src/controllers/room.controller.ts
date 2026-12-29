@@ -4,10 +4,10 @@ import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
 import type { SocketProvider } from '#providers';
 import type { RoomService } from '#services';
-import { roomParamsSchema } from './room.dto.ts';
+import { roomParamsSchema, roomReadSchema } from './room.dto.ts';
 
 type Deps = {
-  roomService: Pick<RoomService, 'list' | 'get' | 'leave'>;
+  roomService: Pick<RoomService, 'list' | 'get' | 'markRead' | 'leave'>;
   socketProvider: Pick<SocketProvider, 'removeUserFromRoom'>;
   requireAuth: RequestHandler;
 };
@@ -35,6 +35,18 @@ export class RoomController {
         const { roomId } = roomParamsSchema.parse(req.params);
         const body: RoomDetailResponse = await roomService.get(getAuthUserId(res), roomId);
         res.json(body);
+      }),
+    );
+
+    // 어디까지 읽었는지 저장 (채팅방 화면)
+    this.router.put(
+      '/:roomId/read',
+      requireAuth,
+      asyncHandler(async (req, res) => {
+        const { roomId } = roomParamsSchema.parse(req.params);
+        const { messageId } = roomReadSchema.parse(req.body);
+        await roomService.markRead(getAuthUserId(res), roomId, messageId);
+        res.status(204).end();
       }),
     );
 

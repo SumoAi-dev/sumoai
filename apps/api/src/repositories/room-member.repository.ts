@@ -1,3 +1,4 @@
+import { or } from '@prisma/orm-postgres/orm-client';
 import type { DbQuery } from '#providers';
 
 // 사용자가 들어가 있는 방과, 그 방에서 어디까지 읽었는지
@@ -19,13 +20,14 @@ export class RoomMemberRepository {
     this.db = db;
   }
 
-  // 지금 이 방에 있는 멤버인지. 나간 멤버 · 지운 방 · 탈퇴한 사용자는 false.
-  // 탈퇴해도 이미 받은 액세스 토큰은 만료될 때까지 통과하므로 여기서 함께 확인한다.
+  // 지금 이 방에서 활동할 수 있는 멤버인지. 나간 멤버 · 지운 방 · 탈퇴하거나 정지된 사용자는 false.
+  // 탈퇴 · 정지돼도 이미 받은 액세스 토큰은 만료될 때까지 통과하므로 여기서 함께 확인한다.
   async isActiveMember(roomId: number, userId: number): Promise<boolean> {
     const row = await this.db.orm.public.RoomMember.where({ roomId, userId })
       .where((member) => member.leftAt.isNull())
       .where((member) => member.room.some((room) => room.deletedAt.isNull()))
       .where((member) => member.user.some((user) => user.deletedAt.isNull()))
+      .where((member) => member.user.some((user) => user.suspendedAt.isNull()))
       .first();
     return row !== null;
   }
@@ -57,7 +59,7 @@ export class RoomMemberRepository {
     return row?.userId ?? null;
   }
 
-  // 사용자가 지금 들어가 있는 방. isActiveMember 와 같은 조건이다.
+  // 사용자가 지금 들어가 있는 방. 정지는 이 API 를 부르기 전에 requireAuth 가 막는다.
   async findJoinedRooms(userId: number): Promise<JoinedRoom[]> {
     const rows = await this.db.orm.public.RoomMember.where({ userId })
       .where((member) => member.leftAt.isNull())
@@ -72,5 +74,18 @@ export class RoomMemberRepository {
       createdAt: room.createdAt,
       lastReadMessageId,
     }));
+  }
+
+  // messageId 까지 읽었다고 저장한다. 이미 더 뒤까지 읽었으면 그대로 둔다.
+  // 여러 기기에서 보낸 요청이 순서가 바뀌어 도착해도 읽은 곳이 뒤로 가지 않는다.
+  // 저장했으면 true. 이미 더 뒤까지 읽었거나 방에 없으면 false.
+  async markRead(roomId: number, userId: number, messageId: number): Promise<boolean> {
+    const count = await this.db.orm.public.RoomMember.where({ roomId, userId })
+      .where((member) => member.leftAt.isNull())
+      .where((member) =>
+        or(member.lastReadMessageId.isNull(), member.lastReadMessageId.lt(messageId)),
+      )
+      .updateAndCount({ lastReadMessageId: messageId });
+    return count > 0;
   }
 }
