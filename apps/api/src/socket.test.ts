@@ -85,6 +85,7 @@ describe('createSocketServer', () => {
         run: (work) =>
           work({
             roomRepository: {
+              create: notUsed,
               lockActive: async () => true,
               transferOwner: notUsed,
               softDelete: notUsed,
@@ -92,6 +93,7 @@ describe('createSocketServer', () => {
             roomMemberRepository: {
               isActiveMember,
               leave: notUsed,
+              join: notUsed,
               findOldestActiveUserId: notUsed,
             },
           }),

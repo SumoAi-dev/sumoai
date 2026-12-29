@@ -13,11 +13,15 @@ function setup(userIds: number[]) {
     leave: async (_roomId: number, userId: number) => {
       room.members = room.members.filter((member) => member !== userId);
     },
+    join: async (_roomId: number, userId: number) => {
+      room.members.push(userId);
+    },
     findOldestActiveUserId: async () => room.members[0] ?? null,
     findJoinedRooms: async () => [],
     markRead: async () => true,
   };
   const roomRepository = {
+    create: async ({ title }: { title: string }) => ({ id: ROOM_ID, title }),
     lockActive: async (roomId: number) => roomId === ROOM_ID && !room.isDeleted,
     transferOwner: async (_roomId: number, fromUserId: number, toUserId: number) => {
       if (room.ownerId === fromUserId) {
