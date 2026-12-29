@@ -4,6 +4,7 @@ import type { DbQuery } from '#providers';
 // messages 테이블의 한 줄 + 보낸 사람
 export type MessageRecord = {
   id: number;
+  clientMessageId: string | null;
   roomId: number;
   senderType: 'user' | 'ai' | 'system';
   sender: { id: number; nickname: string | null; profileImageUrl: string | null } | null;
@@ -34,6 +35,7 @@ type Deps = { db: DbQuery };
 function toRecord(row: MessageRecord): MessageRecord {
   return {
     id: row.id,
+    clientMessageId: row.clientMessageId,
     roomId: row.roomId,
     senderType: row.senderType,
     sender: row.sender && {

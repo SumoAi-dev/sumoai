@@ -77,6 +77,7 @@ describe('RoomService 방 나가기', () => {
 function createMessage(id: number, createdAt: string): MessageRecord {
   return {
     id,
+    clientMessageId: null,
     roomId: ROOM_ID,
     senderType: 'user',
     sender: { id: 8, nickname: '민지', profileImageUrl: null },

@@ -1,6 +1,7 @@
 import type { ChatMessage } from '@sumo-ai/shared';
 import { describe, expect, it } from 'vitest';
-import { toAiChatLog, toChatRoomMessages } from './chatRoomMessage';
+import type { PendingMessage } from '@/hooks/useRoomChat';
+import { toAiChatLog, toChatRoomMessages, toPendingRows } from './chatRoomMessage';
 
 const NOW = new Date(2026, 11, 28, 15, 0, 0);
 const ME = '1';
@@ -9,6 +10,7 @@ const MINJI = { id: '2', nickname: '민지', photoUrl: null };
 function createMessage(id: number, date: Date, input: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id: id.toString(),
+    clientMessageId: null,
     roomId: '1',
     senderType: 'user',
     sender: MINJI,
@@ -94,5 +96,35 @@ describe('toAiChatLog', () => {
     );
 
     expect(toAiChatLog(rows)).toEqual([{ author: '나', text: '메시지 2' }]);
+  });
+});
+
+const createPending = (clientMessageId: string, status: PendingMessage['status']) => ({
+  roomId: '1',
+  content: clientMessageId,
+  clientMessageId,
+  status,
+});
+
+describe('toPendingRows', () => {
+  it('아직 저장되지 않은 메시지를 상태와 함께 보여 준다', () => {
+    const saved = [createMessage(1, today(9))];
+
+    expect(
+      toPendingRows([createPending('b', 'sending'), createPending('a', 'failed')], saved),
+    ).toEqual([
+      { id: 'b', type: 'mine', text: 'b', status: 'sending' },
+      { id: 'a', type: 'mine', text: 'a', status: 'failed' },
+    ]);
+  });
+
+  it('저장됐는데 답만 못 받은 메시지는 뺀다', () => {
+    const saved = [createMessage(1, today(9), { clientMessageId: 'a' })];
+    const rows = toPendingRows(
+      [createPending('b', 'sending'), createPending('a', 'failed')],
+      saved,
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(['b']);
   });
 });

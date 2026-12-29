@@ -4,6 +4,7 @@ import { mergeMessages } from './mergeMessages';
 
 const createMessage = (id: number): ChatMessage => ({
   id: id.toString(),
+  clientMessageId: null,
   roomId: '1',
   senderType: 'user',
   sender: null,

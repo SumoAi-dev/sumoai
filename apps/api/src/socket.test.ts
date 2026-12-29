@@ -16,6 +16,7 @@ const OTHER_USER_ID = '8';
 const ROOM_ID = '1';
 const MESSAGE: ChatMessage = {
   id: '100',
+  clientMessageId: '3f0b8a52-6c1e-4a57-9d0e-2b7c5f1a9e34',
   roomId: ROOM_ID,
   senderType: 'user',
   sender: { id: USER_ID, nickname: '재영', photoUrl: null },
