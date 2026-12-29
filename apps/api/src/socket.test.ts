@@ -86,6 +86,8 @@ describe('createSocketServer', () => {
           work({
             roomRepository: {
               create: notUsed,
+              findInvite: notUsed,
+              updateInvite: notUsed,
               lockActive: async () => true,
               transferOwner: notUsed,
               softDelete: notUsed,

@@ -41,7 +41,9 @@ import { MemoryVoteRepository } from './memory-vote-repository.util.ts';
 // 메시지 · 채팅방 API 는 가짜 함수를 넘겨서 확인한다. 서비스의 흐름은 각 service.test.ts 에서 본다.
 type Options = {
   isDevLoginEnabled?: boolean;
-  roomService?: Partial<Pick<RoomService, 'list' | 'get' | 'create' | 'markRead' | 'leave'>>;
+  roomService?: Partial<
+    Pick<RoomService, 'list' | 'get' | 'create' | 'getInvite' | 'markRead' | 'leave'>
+  >;
   listMessages?: MessageService['list'];
 };
 
@@ -95,6 +97,7 @@ export function createTestApp({
         list: async () => ({ rooms: [] }),
         get: async () => ({ id: '1', title: '', createdAt: '', members: [] }),
         create: async () => ({ id: '1', title: '' }),
+        getInvite: async () => ({ inviteCode: '', inviteExpiresAt: '' }),
         markRead: async () => {},
         leave: async () => {},
         ...roomService,

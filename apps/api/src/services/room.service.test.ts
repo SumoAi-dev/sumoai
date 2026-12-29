@@ -8,10 +8,15 @@ import type {
 import { RoomService } from './room.service.ts';
 
 const ROOM_ID = 1;
+const VALID_INVITE = {
+  inviteCode: 'old-code-1',
+  inviteExpiresAt: new Date('2026-12-08T00:00:00.000Z'),
+};
 
 // 1번 방에 userIds 순서대로 들어와 있고, 맨 앞이 방장인 상태
 function setup(userIds: number[]) {
   const room = { ownerId: userIds[0], isDeleted: false, members: [...userIds] };
+  const invite = { ...VALID_INVITE };
   const roomMemberRepository = {
     isActiveMember: async (roomId: number, userId: number) =>
       roomId === ROOM_ID && !room.isDeleted && room.members.includes(userId),
@@ -27,6 +32,10 @@ function setup(userIds: number[]) {
   };
   const roomRepository = {
     create: async ({ title }: { title: string }) => ({ id: ROOM_ID, title }),
+    findInvite: async () => ({ ...invite }),
+    updateInvite: vi.fn(async (_roomId: number, inviteCode: string, inviteExpiresAt: Date) => {
+      Object.assign(invite, { inviteCode, inviteExpiresAt });
+    }),
     lockActive: async (roomId: number) => roomId === ROOM_ID && !room.isDeleted,
     transferOwner: async (_roomId: number, fromUserId: number, toUserId: number) => {
       if (room.ownerId === fromUserId) {
@@ -51,7 +60,7 @@ function setup(userIds: number[]) {
       },
     },
   });
-  return { roomService, room };
+  return { roomService, room, invite, updateInvite: roomRepository.updateInvite };
 }
 
 const notUsed = () => Promise.reject(new Error('쓰지 않음'));
@@ -71,6 +80,8 @@ function setupCreate() {
         work({
           roomRepository: {
             create: createRoom,
+            findInvite: notUsed,
+            updateInvite: notUsed,
             lockActive: notUsed,
             transferOwner: notUsed,
             softDelete: notUsed,
@@ -134,6 +145,70 @@ describe('RoomService 방 만들기', () => {
     join.mockRejectedValue(new Error('저장 실패'));
 
     await expect(roomService.create('7', '일본 여행 방')).rejects.toThrow('저장 실패');
+  });
+});
+
+const setNow = (now: string) => vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+
+describe('RoomService 초대 코드', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('만료 전이면 있던 코드를 그대로 돌려준다', async () => {
+    setNow('2026-12-07T23:59:59.999Z');
+    const { roomService, updateInvite } = setup([7, 8]);
+
+    // 방장이 아닌 멤버도 받을 수 있다
+    const invite = await roomService.getInvite('8', ROOM_ID);
+
+    expect(invite).toEqual({
+      inviteCode: 'old-code-1',
+      inviteExpiresAt: '2026-12-08T00:00:00.000Z',
+    });
+    expect(updateInvite).not.toHaveBeenCalled();
+  });
+
+  it('만료되면 7일 뒤에 만료되는 새 코드를 저장하고 돌려준다', async () => {
+    // 만료 시각이 된 순간부터 만료다
+    setNow('2026-12-08T00:00:00.000Z');
+    const { roomService, invite: saved } = setup([7]);
+
+    const invite = await roomService.getInvite('7', ROOM_ID);
+
+    expect(invite.inviteCode).toMatch(/^[\w-]{10}$/);
+    expect(invite.inviteCode).not.toBe('old-code-1');
+    expect(invite.inviteExpiresAt).toBe('2026-12-15T00:00:00.000Z');
+    expect(saved).toEqual({
+      inviteCode: invite.inviteCode,
+      inviteExpiresAt: new Date(invite.inviteExpiresAt),
+    });
+  });
+
+  it('만료된 뒤 여러 명이 동시에 눌러도 같은 코드를 받는다', async () => {
+    setNow('2026-12-09T00:00:00.000Z');
+    const { roomService, updateInvite } = setup([7, 8]);
+
+    const [first, second] = await Promise.all([
+      roomService.getInvite('7', ROOM_ID),
+      roomService.getInvite('8', ROOM_ID),
+    ]);
+
+    expect(first).toEqual(second);
+    expect(updateInvite).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['멤버가 아니면', '10', ROOM_ID],
+    ['방이 없으면', '7', 2],
+  ])('%s ROOM_NOT_FOUND 이고 코드를 바꾸지 않는다', async (_name, userId, roomId) => {
+    setNow('2026-12-09T00:00:00.000Z');
+    const { roomService, updateInvite } = setup([7, 8]);
+
+    await expect(roomService.getInvite(userId, roomId)).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
+    expect(updateInvite).not.toHaveBeenCalled();
   });
 });
 
