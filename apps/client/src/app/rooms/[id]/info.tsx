@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigationContainerRef, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,6 +24,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { theme } from '@/styles/theme';
 import { formatCalendarDate } from '@/utils/formatRelativeTime';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
+import { isViewingRoom } from '@/utils/isViewingRoom';
 import { toLoadErrorMessage } from '@/utils/toLoadErrorMessage';
 
 const DRAWER_WIDTH = 318; // 닫혀있을 때 정도
@@ -166,6 +167,7 @@ function createDrawerController(roomId: string) {
 export default function RoomInfoScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const navigationRef = useNavigationContainerRef();
   const { id: roomId } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const { data, dataUpdatedAt, isLoading, error, refetch } = useRoomQuery(roomId);
@@ -195,8 +197,11 @@ export default function RoomInfoScreen() {
       console.warn('[room-info] 방 나가기 실패', toAppError(leaveError), leaveError);
       return;
     }
-    // 정보 패널과 그 아래 채팅방을 함께 닫고 목록으로 간다
-    router.dismissTo('/rooms');
+    // 정보 패널과 그 아래 채팅방을 함께 닫고 목록으로 간다.
+    // 응답을 기다리는 사이 다른 방이나 화면으로 갔으면, 보고 있는 화면을 닫지 않는다.
+    if (isViewingRoom(navigationRef.getRootState(), roomId)) {
+      router.dismissTo('/rooms');
+    }
   };
 
   const drawerTranslateX = progress.interpolate({
