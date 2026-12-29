@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
-import type { AiService } from '#services';
+import type { AiService, RoomService } from '#services';
+import { roomIdSchema } from './room.dto.ts';
 
 // 한 번에 넘기는 대화 양을 막는다. 너무 길면 비용 · 시간이 커진다.
 // 긴 글 · 많은 메시지는 거절하지 않고 잘라서, 이후 요청이 계속 실패하지 않게 한다.
@@ -46,12 +47,16 @@ const ReplyBody = z.object({
 
 const SuggestionsBody = z.object({ roomTitle, messages: filledChatLog });
 
-type Deps = { aiService: AiService; requireAuth: RequestHandler };
+type Deps = {
+  aiService: AiService;
+  roomService: Pick<RoomService, 'assertMember'>;
+  requireAuth: RequestHandler;
+};
 
 export class AiController {
   readonly router = Router();
 
-  constructor({ aiService, requireAuth }: Deps) {
+  constructor({ aiService, roomService, requireAuth }: Deps) {
     // AI 는 서버 계정의 크레딧을 쓰므로 로그인한 사용자만 부른다.
     this.router.use(requireAuth);
 
@@ -60,9 +65,14 @@ export class AiController {
       asyncHandler(async (req, res) => {
         const body = SummaryBody.parse(req.body);
         // userId 는 본문이 아니라 로그인 토큰에서 꺼낸다.
-        const summary: AiSummaryResponse = await aiService
-          .summarize(getAuthUserId(res), body)
-          .catch(aiFailed);
+        const userId = getAuthUserId(res);
+        // 방을 나간 사람은 예전에 만든 정리본도 받지 못한다. 정리본은 사용자별이라 남은 멤버의 것은 그대로다.
+        // 새 방 화면('new')과 예시 방처럼 DB 에 없는 방은 id 가 숫자가 아니라서 확인하지 않는다.
+        const room = roomIdSchema.safeParse(body.roomId);
+        if (room.success) {
+          await roomService.assertMember(userId, room.data);
+        }
+        const summary: AiSummaryResponse = await aiService.summarize(userId, body).catch(aiFailed);
         res.json(summary);
       }),
     );

@@ -21,6 +21,9 @@ export const ERROR_MESSAGES = {
   // 회원 탈퇴
   withdrawFailed: '탈퇴하지 못했어요. 다시 시도해 주세요.',
 
+  // 채팅방. 없는 방이거나 내가 멤버가 아닐 때 (404 ROOM_NOT_FOUND)
+  roomNotFound: '채팅방을 찾을 수 없어요.',
+
   // 프로필 수정
   profileSaveFailed: '저장하지 못했어요 · 입력한 내용은 그대로예요',
 } as const;

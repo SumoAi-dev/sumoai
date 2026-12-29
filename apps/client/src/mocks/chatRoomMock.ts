@@ -1,3 +1,4 @@
+import type { ChatRoomMessage } from '@/components/chat-room/chatRoomMessage';
 import { SAMPLE_MEMBERS, type Member } from '@/mocks/members';
 
 // 화면 구성을 보려고 넣어 둔 예시 데이터. API 를 붙이면 지운다.
@@ -11,12 +12,6 @@ export interface RoomSummary {
   isFromAi: boolean;
   unreadCount: number;
 }
-
-export type ChatMessage =
-  | { id: string; type: 'member'; author: string; time: string; text: string }
-  | { id: string; type: 'mine'; text: string }
-  | { id: string; type: 'aiStatus'; text: string }
-  | { id: string; type: 'ai'; time: string; text: string; actionLabel: string };
 
 export type RoomMember = Member;
 
@@ -73,7 +68,7 @@ export function findSampleRoom(id: string | undefined): RoomSummary {
   return sampleRooms.find((room) => room.id === id) ?? japanTripRoom;
 }
 
-export const sampleMessages: ChatMessage[] = [
+export const sampleMessages: ChatRoomMessage[] = [
   {
     id: 'm1',
     type: 'member',
@@ -110,7 +105,7 @@ export const sampleMessages: ChatMessage[] = [
 // 정한 것: 날짜, 예산(10만 원 → 15만 원으로 바뀜), 숙소 예약 담당
 // 못 정한 것: 숙소 위치(경포 · 안목), 저녁 메뉴(회 · 고기), 교통편(답 없음)
 // 분석에서 빠져야 하는 것: ㅋㅋㅋㅋ, 😂 / 남아야 하는 것: 👍
-const aiTestMessages: ChatMessage[] = [
+const aiTestMessages: ChatRoomMessage[] = [
   {
     id: 't1',
     type: 'member',
@@ -167,7 +162,7 @@ const aiTestMessages: ChatMessage[] = [
 ];
 
 // 전용 대화가 없는 방은 일본 여행 대화를 보여 준다.
-export function findSampleMessages(roomId: string): ChatMessage[] {
+export function findSampleMessages(roomId: string): ChatRoomMessage[] {
   return roomId === aiTestRoom.id ? aiTestMessages : sampleMessages;
 }
 

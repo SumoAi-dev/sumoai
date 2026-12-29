@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { JoinedRoom, MessageRecord } from '#repositories';
 import { RoomService } from './room.service.ts';
 
 const ROOM_ID = 1;
@@ -13,6 +14,7 @@ function setup(userIds: number[]) {
       room.members = room.members.filter((member) => member !== userId);
     },
     findOldestActiveUserId: async () => room.members[0] ?? null,
+    findJoinedRooms: async () => [],
   };
   const roomRepository = {
     lockActive: async (roomId: number) => roomId === ROOM_ID && !room.isDeleted,
@@ -28,7 +30,9 @@ function setup(userIds: number[]) {
   // 방 잠금처럼, 앞선 트랜잭션이 끝난 뒤 다음 것을 실행한다.
   let last: Promise<unknown> = Promise.resolve();
   const roomService = new RoomService({
+    roomRepository: { findWithMembers: async () => null },
     roomMemberRepository,
+    messageRepository: { findByIds: async () => [], countUnread: async () => new Map() },
     transactionRepository: {
       run: (work) => {
         const result = last.then(() => work({ roomRepository, roomMemberRepository }));
@@ -75,6 +79,112 @@ describe('RoomService 방 나가기', () => {
       code: 'ROOM_NOT_FOUND',
     });
     expect(room.members).toEqual([7, 8]);
+  });
+});
+
+function createMessage(id: number, createdAt: string): MessageRecord {
+  return {
+    id,
+    roomId: ROOM_ID,
+    senderType: 'user',
+    sender: { id: 8, nickname: '민지', profileImageUrl: null },
+    type: 'text',
+    content: `메시지 ${id}`,
+    createdAt: new Date(createdAt),
+  };
+}
+
+function createJoinedRoom(id: number, input: Partial<JoinedRoom> = {}): JoinedRoom {
+  return {
+    id,
+    title: `방 ${id}`,
+    lastMessageId: null,
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    lastReadMessageId: null,
+    ...input,
+  };
+}
+
+function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = []) {
+  const countUnread = vi.fn(async () => new Map([[1, 3]]));
+  const findWithMembers = vi.fn(async (id: number) => ({
+    id,
+    title: '일본 여행 방',
+    createdAt: new Date('2026-12-01T00:00:00.000Z'),
+    members: [{ id: 7, nickname: '재영', profileImageUrl: 'https://example.com/7.png' }],
+  }));
+  const roomService = new RoomService({
+    roomRepository: { findWithMembers },
+    roomMemberRepository: {
+      isActiveMember: async (_roomId, userId) => userId === 7,
+      findJoinedRooms: async () => joinedRooms,
+    },
+    messageRepository: {
+      findByIds: async (ids) => messages.filter((message) => ids.includes(message.id)),
+      countUnread,
+    },
+    transactionRepository: { run: () => Promise.reject(new Error('쓰지 않음')) },
+  });
+  return { roomService, countUnread, findWithMembers };
+}
+
+describe('RoomService 방 조회', () => {
+  it('최근에 대화한 방이 앞이고, 메시지가 없는 방은 만든 시각으로 순서를 정한다', async () => {
+    const { roomService } = setupQueries(
+      [
+        createJoinedRoom(1, { lastMessageId: 10 }),
+        createJoinedRoom(2, { createdAt: new Date('2026-12-15T00:00:00.000Z') }),
+        createJoinedRoom(3, { lastMessageId: 11 }),
+      ],
+      [
+        createMessage(10, '2026-12-10T00:00:00.000Z'),
+        createMessage(11, '2026-12-20T00:00:00.000Z'),
+      ],
+    );
+
+    const { rooms } = await roomService.list('7');
+
+    expect(rooms.map((room) => [room.id, room.lastMessage?.id ?? null])).toEqual([
+      ['3', '11'],
+      ['2', null],
+      ['1', '10'],
+    ]);
+  });
+
+  it('방마다 읽은 곳을 넘겨 안 읽은 개수를 세고, 결과에 없는 방은 0 이다', async () => {
+    const { roomService, countUnread } = setupQueries([
+      createJoinedRoom(1, { lastReadMessageId: 5 }),
+      createJoinedRoom(2),
+    ]);
+
+    const { rooms } = await roomService.list('7');
+
+    expect(countUnread).toHaveBeenCalledWith(7, [
+      { roomId: 1, lastReadMessageId: 5 },
+      { roomId: 2, lastReadMessageId: null },
+    ]);
+    expect(Object.fromEntries(rooms.map((room) => [room.id, room.unreadCount]))).toEqual({
+      '1': 3,
+      '2': 0,
+    });
+  });
+
+  it('방 정보를 앱에 보낼 모양으로 돌려준다', async () => {
+    const { roomService } = setupQueries([]);
+
+    expect(await roomService.get('7', ROOM_ID)).toEqual({
+      id: '1',
+      title: '일본 여행 방',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      members: [{ id: '7', nickname: '재영', photoUrl: 'https://example.com/7.png' }],
+    });
+  });
+
+  it('멤버가 아니면 방 정보를 찾지 않고 ROOM_NOT_FOUND', async () => {
+    const { roomService, findWithMembers } = setupQueries([]);
+
+    await expect(roomService.get('8', ROOM_ID)).rejects.toMatchObject({ code: 'ROOM_NOT_FOUND' });
+    expect(findWithMembers).not.toHaveBeenCalled();
   });
 });
 
