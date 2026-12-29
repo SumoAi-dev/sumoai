@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import CloseIcon from '@/components/ui/icons/CloseIcon';
 import LockIcon from '@/components/ui/icons/LockIcon';
 import { FONT_FAMILY, theme } from '@/styles/theme';
-import type { VoteFieldTone } from '@/mocks/voteFormMock';
+import type { VoteFieldTone } from '@/screens/vote/voteForm';
 
 interface VoteInputFieldProps {
   value: string;
@@ -16,6 +16,9 @@ interface VoteInputFieldProps {
   onDeletePress?: () => void;
   // false 면 × 가 흐려지고 안 눌린다 (선택지 최소 2개).
   canDelete?: boolean;
+  maxLength?: number;
+  // 입력 규칙에 어긋나면 테두리를 빨갛게 한다. 문구는 칸 아래에 화면이 따로 보여 준다.
+  hasError?: boolean;
 }
 
 // 투표 만들기 · 수정 화면의 입력칸 (주제, 선택지)
@@ -27,11 +30,13 @@ function VoteInputField({
   optionNumber,
   onDeletePress,
   canDelete = true,
+  maxLength,
+  hasError = false,
 }: VoteInputFieldProps) {
   const isLocked = tone === 'locked';
 
   return (
-    <View style={[styles.field, toneStyles[tone]]}>
+    <View style={[styles.field, toneStyles[tone], hasError && styles.fieldError]}>
       {optionNumber === undefined ? null : (
         <View style={[styles.number, isLocked && styles.numberLocked]}>
           <Text style={styles.numberLabel}>{optionNumber}</Text>
@@ -43,6 +48,7 @@ function VoteInputField({
         placeholderTextColor={theme.color.text.placeholder}
         onChangeText={onChangeText}
         editable={!isLocked}
+        maxLength={maxLength}
         accessibilityLabel={placeholder}
         style={[styles.input, isLocked && styles.inputLocked]}
       />
@@ -72,6 +78,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
     borderRadius: theme.radius.md,
+  },
+  fieldError: {
+    borderColor: theme.color.status.error,
   },
   number: {
     width: 22,

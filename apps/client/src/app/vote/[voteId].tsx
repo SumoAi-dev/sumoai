@@ -1,29 +1,105 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
+import useNow from '@/hooks/common/useNow';
+import { useCastBallotMutation, useDeleteVoteMutation } from '@/hooks/mutations/useVoteMutations';
+import useVoteQuery from '@/hooks/queries/useVoteQuery';
+import { toAppError } from '@/lib/appError';
+import { useToast } from '@/providers/ToastProvider';
+import VoteMessageScreen from '@/screens/vote/components/VoteMessageScreen';
+import { getLoadErrorMessage } from '@/screens/vote/voteErrors';
 import VoteScreen from '@/screens/vote/VoteScreen';
-import { getVoteMock } from '@/mocks/voteMock';
+import { toServerVoteId } from '@/utils/devVoteRoute';
+import { getRouteParam } from '@/utils/getRouteParam';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
 
-function getRoomId(roomId: string | string[] | undefined) {
-  if (Array.isArray(roomId)) {
-    return roomId[0] || undefined;
-  }
-  return roomId || undefined;
-}
-
-// /vote/open → 진행 중, /vote/closed → 종료
+// /vote/12 → 투표 상세 · 투표하기 · 결과 · 종료
 export default function VoteRoute() {
   const router = useRouter();
-  const { voteId, roomId } = useLocalSearchParams<{ voteId: string; roomId?: string }>();
-  const vote = getVoteMock(voteId);
-  const chatRoomId = getRoomId(roomId);
+  const { showToast } = useToast();
+  const isFocused = useIsFocused();
+  const now = useNow();
+  const params = useLocalSearchParams<{ voteId: string; roomId?: string }>();
+  const voteId = toServerVoteId(params.voteId);
+  const chatRoomId = getRouteParam(params.roomId);
   const chatHref = chatRoomId
     ? ({ pathname: '/rooms/[id]', params: { id: chatRoomId } } as const)
     : '/rooms';
+
+  const { data: vote, error, isFetching, refetch } = useVoteQuery(voteId);
+  const castBallot = useCastBallotMutation(voteId);
+  const removeVote = useDeleteVoteMutation(voteId);
+  const loadError = error ? toAppError(error) : null;
+  const isGone = loadError?.kind === 'gone';
+
+  // 삭제된 투표를 열었거나, 보는 사이 삭제됐으면 안내하고 돌아간다.
+  // 내가 지운 직후에는 아래 handleDelete 가 이미 안내했으니 하지 않는다.
+  // 위에 수정 화면이 떠 있으면 그 화면이 안내하므로, 이 화면으로 돌아왔을 때 한다.
+  const shouldLeave = isGone && isFocused && !removeVote.isSuccess;
+  const hasLeft = useRef(false);
+  useEffect(() => {
+    if (shouldLeave && !hasLeft.current) {
+      hasLeft.current = true;
+      showToast(ERROR_MESSAGES.voteDeleted);
+      goBackOrReplace('/rooms');
+    }
+  }, [shouldLeave, showToast]);
+
+  const handleSubmit = async (optionIds: string[]) => {
+    try {
+      await castBallot.mutateAsync(optionIds);
+      return true;
+    } catch (submitError) {
+      const { code, kind } = toAppError(submitError);
+      if (code === 'VOTE_CLOSED') {
+        showToast(ERROR_MESSAGES.voteClosed);
+      }
+      // 마감 · 삭제 · 수정으로 상태가 바뀌어 거절됐으면 최신 투표를 다시 받는다
+      if (kind !== 'network' && kind !== 'server') {
+        void refetch();
+      }
+      return false;
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      await removeVote.mutateAsync();
+      showToast('투표를 삭제했어요');
+      goBackOrReplace('/rooms');
+    } catch (deleteError) {
+      const { code, kind } = toAppError(deleteError);
+      if (kind === 'gone') {
+        void refetch();
+        return;
+      }
+      showToast(
+        code === 'NOT_VOTE_CREATOR'
+          ? ERROR_MESSAGES.voteNotCreator
+          : ERROR_MESSAGES.voteDeleteFailed,
+      );
+    }
+  };
+
+  if (!vote || isGone) {
+    return (
+      <VoteMessageScreen
+        title="투표"
+        message={loadError && !isGone && !isFetching ? getLoadErrorMessage(loadError) : null}
+        onBackPress={() => goBackOrReplace(chatHref)}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
 
   return (
     <VoteScreen
       key={vote.id}
       vote={vote}
+      now={now}
+      isSubmitting={castBallot.isPending}
+      hasSubmitFailed={castBallot.isError}
+      isDeleting={removeVote.isPending || removeVote.isSuccess}
       onBackPress={() => goBackOrReplace(chatHref)}
       onEditPress={() =>
         router.push({
@@ -32,6 +108,8 @@ export default function VoteRoute() {
         })
       }
       onToChatPress={() => router.dismissTo(chatHref)}
+      onSubmit={handleSubmit}
+      onDelete={handleDelete}
     />
   );
 }
