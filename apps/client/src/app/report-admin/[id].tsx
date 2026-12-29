@@ -119,7 +119,7 @@ export default function AdminReportDetailScreen() {
 
   const handlePunishCancel = () => setPunishment(null);
   const handlePunishConfirm = () => {
-    if (!punishment) {
+    if (!punishment || isActing) {
       return;
     }
     setPunishment(null);
@@ -193,9 +193,10 @@ export default function AdminReportDetailScreen() {
               ))
             )}
 
-            <View style={styles.actions}>
+            <View style={[styles.actions, isActing && styles.actionsBusy]}>
               <Pressable
                 accessibilityRole="button"
+                disabled={isActing}
                 onPress={() => void runAction('review')}
                 style={styles.secondaryButton}
               >
@@ -205,6 +206,7 @@ export default function AdminReportDetailScreen() {
                 <>
                   <Pressable
                     accessibilityRole="button"
+                    disabled={isActing}
                     onPress={() => setPunishment('suspend')}
                     style={styles.secondaryButton}
                   >
@@ -212,6 +214,7 @@ export default function AdminReportDetailScreen() {
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
+                    disabled={isActing}
                     onPress={() => setPunishment('withdraw')}
                     style={styles.dangerButton}
                   >
@@ -263,6 +266,7 @@ const styles = StyleSheet.create({
   },
   note: { ...theme.typography.body15, color: theme.color.text.tertiary },
   actions: { marginTop: 18, gap: 8 },
+  actionsBusy: { opacity: 0.5 },
   secondaryButton: {
     height: 48,
     borderRadius: theme.radius.md,
