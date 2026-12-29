@@ -477,6 +477,8 @@ class Seeder {
       targetType: 'message',
       targetId: spam.id,
       snapshot: { target: { id: spam.id, content: spam.content }, before: [], after: [] },
+      reason: 'spam',
+      reportedUserId: withdrawn.id,
     });
   }
 
@@ -685,11 +687,12 @@ class Seeder {
     const reports = [
       ...faker.helpers
         .arrayElements(this.#reportables, countPerType)
-        .map(({ message, others }) => ({
+        .map(({ message, sender, others }) => ({
           reporterId: faker.helpers.arrayElement(others).id,
           roomId: message.roomId,
           targetType: 'message' as const,
           targetId: message.id,
+          reportedUserId: sender.id,
           content: message.content,
           writtenAt: message.createdAt,
         })),
@@ -704,6 +707,7 @@ class Seeder {
           roomId: message.roomId,
           targetType: 'user' as const,
           targetId: sender.id,
+          reportedUserId: sender.id,
           content: message.content,
           writtenAt: message.createdAt,
         })),
@@ -713,6 +717,7 @@ class Seeder {
         roomId: message.roomId,
         targetType: 'ai_message' as const,
         targetId: message.id,
+        reportedUserId: null,
         content: message.content,
         writtenAt: message.createdAt,
       })),
@@ -725,6 +730,13 @@ class Seeder {
         return {
           ...report,
           snapshot: { target: { id: report.targetId, content }, before: [], after: [] },
+          reason: faker.helpers.arrayElement([
+            'abuse',
+            'spam',
+            'harassment',
+            'sexual',
+            'other',
+          ] as const),
           status: isReviewed ? ('reviewed' as const) : ('open' as const),
           createdAt,
           reviewedAt: isReviewed ? this.#between(createdAt) : null,

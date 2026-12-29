@@ -17,6 +17,10 @@ export type ApiErrorCode =
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
   | 'ROOM_NOT_FOUND' // 404 채팅방이 없거나 멤버가 아님
   | 'MESSAGE_NOT_FOUND' // 404 메시지가 없거나 그 방의 메시지가 아님
+  | 'REPORT_NOT_FOUND' // 404 신고 없음
+  | 'FORBIDDEN' // 403 관리자가 아님
+  | 'ACCOUNT_SUSPENDED' // 403 관리자가 일시 정지한 계정
+  | 'REPORT_ALREADY_EXISTS' // 409 같은 대상을 이미 신고함
   | 'OUTDATED_TERMS' // 409 앱이 보여 준 약관 버전이 지금과 다름
   | 'NOT_ROOM_MEMBER' // 403 내가 속하지 않은 방의 데이터
   | 'NOT_FOUND' // 404 리소스 없음 (방 · 투표)

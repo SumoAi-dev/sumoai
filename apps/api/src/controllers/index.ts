@@ -7,5 +7,6 @@ export { MessageController } from './message.controller.ts';
 export { MessageSocketController } from './message-socket.controller.ts';
 export { RoomController } from './room.controller.ts';
 export { RoomSocketController } from './room-socket.controller.ts';
+export { ReportController } from './report.controller.ts';
 export { UserController } from './user.controller.ts';
 export { VoteController } from './vote.controller.ts';

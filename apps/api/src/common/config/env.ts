@@ -20,6 +20,8 @@ const schema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   // 개발용 로그인. 로컬 개발에서만 true 로 둔다 (common/config/dev-login.util.ts 참고). 비우면 꺼짐
   DEV_LOGIN_ENABLED: z.enum(['true', 'false', '']).default('false'),
+  // 신고 관리 화면을 볼 수 있는 이메일. 쉼표로 여러 개. 비우면 개발에서만 시드 재영(user1@example.com)을 허용한다.
+  ADMIN_EMAILS: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -43,6 +45,19 @@ export const env = {
     parsed.data.DEV_LOGIN_ENABLED === 'true',
     process.env.NODE_ENV,
   ),
+  adminEmails: resolveAdminEmails(parsed.data.ADMIN_EMAILS, parsed.data.NODE_ENV === 'production'),
 };
+
+// 운영에서 목록이 비면 아무도 관리자가 아니다. 개발에서 비면 시드 재영만 연다.
+function resolveAdminEmails(raw: string, isProduction: boolean): string[] {
+  const listed = raw
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email !== '');
+  if (listed.length > 0) {
+    return listed;
+  }
+  return isProduction ? [] : ['user1@example.com'];
+}
 
 export type Env = typeof env;

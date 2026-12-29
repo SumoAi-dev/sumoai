@@ -4,4 +4,5 @@ export { AuthService } from './auth.service.ts';
 export { MessageService } from './message.service.ts';
 export { RoomService } from './room.service.ts';
 export { UserService } from './user.service.ts';
+export { ReportService, type CreateReportInput } from './report.service.ts';
 export { VoteService } from './vote.service.ts';

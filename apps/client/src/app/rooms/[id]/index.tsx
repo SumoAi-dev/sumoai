@@ -1,4 +1,8 @@
-import { MESSAGE_PAGE_DEFAULT_LIMIT, type AiChatLogMessage } from '@sumo-ai/shared';
+import {
+  MESSAGE_PAGE_DEFAULT_LIMIT,
+  type AiChatLogMessage,
+  type ReportReason,
+} from '@sumo-ai/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -28,21 +32,24 @@ import useRoomQuery from '@/hooks/queries/useRoomQuery';
 import { useMarkRoomRead } from '@/hooks/useMarkRoomRead';
 import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
 import { useRoomChat } from '@/hooks/useRoomChat';
+import { postReport } from '@/lib/api';
+import { toAppError } from '@/lib/appError';
 import { useAuth } from '@/providers/AuthProvider';
 import { useIsSocketConnected } from '@/providers/SocketProvider';
+import { useToast } from '@/providers/ToastProvider';
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
 import { mergeMessages } from '@/utils/mergeMessages';
 import { toLoadErrorMessage } from '@/utils/toLoadErrorMessage';
 
-type ReportTarget = { author: string; time: string; text: string };
+type ReportTarget = { id: string; author: string; time: string; text: string };
 
 function toReportTarget(message: ChatRoomMessage): ReportTarget | null {
   if (message.type === 'member') {
-    return { author: message.author, time: message.time, text: message.text };
+    return { id: message.id, author: message.author, time: message.time, text: message.text };
   }
   if (message.type === 'ai') {
-    return { author: 'AI', time: message.time, text: message.text };
+    return { id: message.id, author: 'AI', time: message.time, text: message.text };
   }
   return null;
 }
@@ -52,7 +59,6 @@ const EMPTY_CHAT_LOG: AiChatLogMessage[] = [];
 const handleBackPress = () => goBackOrReplace('/rooms');
 
 // 채팅방. 지난 메시지는 조회 API 로, 새 메시지는 소켓으로 받는다.
-// 복사 · 신고 전송은 확인 창까지만 뜬다.
 export default function ChatRoomScreen() {
   const router = useRouter();
   const { id: roomId, ai } = useLocalSearchParams<{ id: string; ai?: string }>();
@@ -70,6 +76,8 @@ export default function ChatRoomScreen() {
   const myUserId = user?.id ?? null;
 
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [isReporting, setIsReporting] = useState(false);
+  const { showToast } = useToast();
 
   // 저장된 메시지 (최신이 맨 앞)
   const savedMessages = useMemo(
@@ -112,9 +120,39 @@ export default function ChatRoomScreen() {
     router.push({ pathname: '/rooms/[id]/info', params: { id: roomId } });
   const handleReportPress = (message: ChatRoomMessage) => setReportTarget(toReportTarget(message));
   const handleReportClose = () => setReportTarget(null);
+  const handleReportConfirm = async (reason: ReportReason) => {
+    if (!reportTarget || !accessToken || isReporting) {
+      return;
+    }
+    setIsReporting(true);
+    try {
+      await postReport(accessToken, {
+        targetType: 'message',
+        reason,
+        roomId,
+        messageId: reportTarget.id,
+      });
+      // 기다리는 사이 다른 메시지의 신고 창을 열었으면 그 창은 닫지 않는다.
+      setReportTarget((current) => (current?.id === reportTarget.id ? null : current));
+      showToast('신고를 접수했어요');
+    } catch (caught) {
+      showToast(
+        toAppError(caught).code === 'REPORT_ALREADY_EXISTS'
+          ? '이미 신고한 메시지예요'
+          : '신고하지 못했어요. 다시 시도해 주세요.',
+      );
+    } finally {
+      setIsReporting(false);
+    }
+  };
   const handleAiOpen = () => router.setParams({ ai: '1' });
   const handleAiClose = () => router.setParams({ ai: undefined });
   const handleVoteCreatePress = () => router.push({ pathname: '/vote/create', params: { roomId } });
+  // AI 답변 · 요약을 내 메시지로 방에 보낸다. 방 사람들 모두에게 보인다.
+  const handleShareToRoom = (text: string) => {
+    sendMessage(text);
+    handleAiClose();
+  };
   // 목록을 뒤집어 그려서 '끝'은 화면 맨 위다. 위로 다 올리면 더 오래된 메시지를 받는다.
   const handleEndReached = () => {
     if (hasNextPage && !messagesQuery.isFetching && !messagesQuery.isFetchNextPageError) {
@@ -199,9 +237,11 @@ export default function ChatRoomScreen() {
       </KeyboardAvoidingView>
 
       <ReportDialog
+        key={reportTarget?.id ?? 'closed'}
         target={reportTarget}
+        isSubmitting={isReporting}
         onCancel={handleReportClose}
-        onConfirm={handleReportClose}
+        onConfirm={(reason) => void handleReportConfirm(reason)}
       />
 
       {/* 닫아도 요약 · 대화를 유지하려고 패널을 지우지 않고 숨긴다. */}
@@ -218,6 +258,7 @@ export default function ChatRoomScreen() {
             chatLog={chatLog}
             onClose={handleAiClose}
             onAskVote={handleVoteCreatePress}
+            onShareToRoom={handleShareToRoom}
           />
         )}
       </View>

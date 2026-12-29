@@ -6,6 +6,7 @@ import type { DevAuthController } from './dev-auth.controller.ts';
 import type { HealthController } from './health.controller.ts';
 import type { MessageController } from './message.controller.ts';
 import type { RoomController } from './room.controller.ts';
+import type { ReportController } from './report.controller.ts';
 import type { UserController } from './user.controller.ts';
 import type { VoteController } from './vote.controller.ts';
 
@@ -17,6 +18,7 @@ type Deps = {
   userController: UserController;
   roomController: RoomController;
   messageController: MessageController;
+  reportController: ReportController;
   devAuthController: DevAuthController;
   voteController: VoteController;
 };
@@ -33,6 +35,7 @@ export class Controller {
     userController,
     roomController,
     messageController,
+    reportController,
     devAuthController,
     voteController,
   }: Deps) {
@@ -48,5 +51,7 @@ export class Controller {
     this.router.use(voteController.router);
     this.router.use('/rooms', roomController.router);
     this.router.use('/rooms', messageController.router);
+    this.router.use('/reports', reportController.router);
+    this.router.use('/admin/reports', reportController.adminRouter);
   }
 }
