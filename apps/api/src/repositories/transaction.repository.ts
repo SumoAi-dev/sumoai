@@ -5,12 +5,14 @@ import { RoomMemberRepository } from './room-member.repository.ts';
 import { RoomRepository } from './room.repository.ts';
 import { UserConsentRepository } from './user-consent.repository.ts';
 import { UserRepository } from './user.repository.ts';
+import { VoteRepository } from './vote.repository.ts';
 
 // 트랜잭션 안에서 쓰는 저장소 묶음. 모두 같은 tx 로 쿼리를 보낸다.
 export type TransactionRepositories = {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  voteRepository: VoteRepository;
   roomRepository: RoomRepository;
   roomMemberRepository: RoomMemberRepository;
   messageRepository: MessageRepository;
@@ -25,7 +27,7 @@ export type TransactionRunner<R> = {
 type Deps = { db: Db };
 
 // 여러 저장 작업을 하나의 트랜잭션으로 묶는다. work 가 끝나면 커밋하고, 에러를 던지면 모두 되돌린다.
-// 예: 탈퇴(개인정보 비우기 + 토큰 폐기), 리프레시(옛 토큰 폐기 + 새 토큰 저장)
+// 예: 탈퇴(방 나가기 + 개인정보 비우기 + 토큰 폐기), 리프레시(옛 토큰 폐기 + 새 토큰 저장)
 export class TransactionRepository {
   private readonly db: Db;
 
@@ -39,6 +41,7 @@ export class TransactionRepository {
         userRepository: new UserRepository({ db: tx }),
         refreshTokenRepository: new RefreshTokenRepository({ db: tx }),
         userConsentRepository: new UserConsentRepository({ db: tx }),
+        voteRepository: new VoteRepository({ db: tx }),
         roomRepository: new RoomRepository({ db: tx }),
         roomMemberRepository: new RoomMemberRepository({ db: tx }),
         messageRepository: new MessageRepository({ db: tx }),

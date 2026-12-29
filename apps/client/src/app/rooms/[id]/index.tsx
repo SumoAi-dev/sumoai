@@ -16,6 +16,7 @@ import ChatHeader from '@/components/chat-room/ChatHeader';
 import {
   toAiChatLog,
   toChatRoomMessages,
+  toPendingRows,
   type ChatRoomMessage,
 } from '@/components/chat-room/chatRoomMessage';
 import MessageComposer from '@/components/chat-room/MessageComposer';
@@ -81,16 +82,8 @@ export default function ChatRoomScreen() {
 
   const messages = useMemo(() => {
     const latestAt = Date.parse(savedMessages[0]?.createdAt ?? '') || 0;
-    const pendingRows = pendingMessages.map(
-      ({ clientMessageId, content, status }): ChatRoomMessage => ({
-        id: clientMessageId,
-        type: 'mine',
-        text: content,
-        status,
-      }),
-    );
     return [
-      ...pendingRows,
+      ...toPendingRows(pendingMessages, savedMessages),
       ...toChatRoomMessages(savedMessages, {
         myUserId,
         now: new Date(Math.max(dataUpdatedAt, latestAt)),

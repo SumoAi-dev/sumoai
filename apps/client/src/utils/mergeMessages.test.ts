@@ -4,6 +4,7 @@ import { mergeMessages } from './mergeMessages';
 
 const createMessage = (id: number): ChatMessage => ({
   id: id.toString(),
+  clientMessageId: null,
   roomId: '1',
   senderType: 'user',
   sender: null,
@@ -24,5 +25,29 @@ describe('mergeMessages', () => {
       '9',
       '8',
     ]);
+  });
+
+  it('다시 조회한 범위보다 오래된 소켓 메시지는 빼고, 그 앞을 조회하면 빠짐없이 보여 준다', () => {
+    const live = [101].map(createMessage);
+    const latestPage = [105, 104, 103].map(createMessage);
+    const olderPage = [102, 101, 100].map(createMessage);
+    const toIds = (fetched: ChatMessage[]) =>
+      mergeMessages(fetched, live).map((message) => message.id);
+
+    expect(toIds(latestPage)).toEqual(['105', '104', '103']);
+    expect(toIds([...latestPage, ...olderPage])).toEqual([
+      '105',
+      '104',
+      '103',
+      '102',
+      '101',
+      '100',
+    ]);
+  });
+
+  it('조회한 메시지가 없으면 소켓으로 받은 것을 모두 보여 준다', () => {
+    const live = [2, 1].map(createMessage);
+
+    expect(mergeMessages([], live).map((message) => message.id)).toEqual(['2', '1']);
   });
 });

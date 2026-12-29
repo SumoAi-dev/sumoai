@@ -17,6 +17,9 @@ export type AiQuestion = {
   options: AiQuestionOption[];
 };
 
+// 질문 카드에서 고른 답. itemKey 로 항목을 가른다. chip 은 화면에 보일 글자라 다른 항목과 겹칠 수 있다.
+export type AiDecision = { itemKey: string; chip: string; label: string };
+
 // AI 에게 넘기는 단체방 대화 한 줄
 export type AiChatLogMessage = { author: string; text: string };
 
@@ -46,7 +49,7 @@ export function aiChatWindowKey(messages: AiChatLogMessage[]): string {
     .join('\n');
 }
 
-// 정리본 세 줄. 그 뒤에는 사용자가 고른 답 줄이 붙는다.
+// 정리본 세 줄. 고른 답은 해당 줄에 반영하고, 짝이 없을 때만 뒤에 붙는다.
 export const SUMMARY_LINE_COUNT = 3;
 // 답변 요청에 넣는 정리본 줄 수 상한 (api 가 이보다 많으면 거절한다)
 export const MAX_SUMMARY_LINES = 50;
@@ -80,6 +83,8 @@ export type AiSummaryRequest = {
   roomId?: string;
   // 없으면 직접 누른 요약으로 본다. 10개 미만에서도 요약할 수 있다.
   trigger?: AiSummaryTrigger;
+  // 질문 카드에서 이미 고른 답. 정해진 것으로 보고 다시 묻지 않게 한다.
+  decisions?: AiDecision[];
 };
 
 export type AiSummaryResponse = {

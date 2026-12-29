@@ -13,6 +13,7 @@ const PAGE: MessageListResponse = {
   messages: [
     {
       id: '120',
+      clientMessageId: null,
       roomId: '1',
       senderType: 'user',
       sender: { id: '7', nickname: '재영', photoUrl: null },

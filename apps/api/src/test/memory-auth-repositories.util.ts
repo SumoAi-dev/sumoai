@@ -129,18 +129,10 @@ export class MemoryUserConsentRepository {
 }
 
 // 진짜 TransactionRepository 처럼 work 에 저장소 묶음을 넘긴다. 메모리라 되돌리기(롤백)는 하지 않는다.
-export class MemoryTransactionRepository {
-  constructor(
-    private readonly repositories: {
-      userRepository: MemoryUserRepository;
-      refreshTokenRepository: MemoryRefreshTokenRepository;
-      userConsentRepository: MemoryUserConsentRepository;
-    },
-  ) {}
+export class MemoryTransactionRepository<R> {
+  constructor(private readonly repositories: R) {}
 
-  run<T>(
-    work: (repositories: MemoryTransactionRepository['repositories']) => Promise<T>,
-  ): Promise<T> {
+  run<T>(work: (repositories: R) => Promise<T>): Promise<T> {
     return work(this.repositories);
   }
 }
