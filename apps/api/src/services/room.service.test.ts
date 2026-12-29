@@ -15,6 +15,7 @@ function setup(userIds: number[]) {
     },
     findOldestActiveUserId: async () => room.members[0] ?? null,
     findJoinedRooms: async () => [],
+    markRead: async () => true,
   };
   const roomRepository = {
     lockActive: async (roomId: number) => roomId === ROOM_ID && !room.isDeleted,
@@ -114,11 +115,14 @@ function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = [])
     createdAt: new Date('2026-12-01T00:00:00.000Z'),
     members: [{ id: 7, nickname: '재영', profileImageUrl: 'https://example.com/7.png' }],
   }));
+  const markRead = vi.fn(async () => true);
+  const isActiveMember = vi.fn(async (_roomId: number, userId: number) => userId === 7);
   const roomService = new RoomService({
     roomRepository: { findWithMembers },
     roomMemberRepository: {
-      isActiveMember: async (_roomId, userId) => userId === 7,
+      isActiveMember,
       findJoinedRooms: async () => joinedRooms,
+      markRead,
     },
     messageRepository: {
       findByIds: async (ids) => messages.filter((message) => ids.includes(message.id)),
@@ -126,7 +130,7 @@ function setupQueries(joinedRooms: JoinedRoom[], messages: MessageRecord[] = [])
     },
     transactionRepository: { run: () => Promise.reject(new Error('쓰지 않음')) },
   });
-  return { roomService, countUnread, findWithMembers };
+  return { roomService, countUnread, findWithMembers, markRead, isActiveMember };
 }
 
 describe('RoomService 방 조회', () => {
@@ -186,6 +190,48 @@ describe('RoomService 방 조회', () => {
 
     await expect(roomService.get('8', ROOM_ID)).rejects.toMatchObject({ code: 'ROOM_NOT_FOUND' });
     expect(findWithMembers).not.toHaveBeenCalled();
+  });
+});
+
+describe('RoomService 읽음 저장', () => {
+  const MESSAGE = createMessage(10, '2026-12-10T00:00:00.000Z');
+
+  it('읽은 메시지를 저장한다', async () => {
+    const { roomService, markRead } = setupQueries([], [MESSAGE]);
+
+    await roomService.markRead('7', ROOM_ID, 10);
+
+    expect(markRead).toHaveBeenCalledWith(ROOM_ID, 7, 10);
+  });
+
+  it('이미 더 뒤까지 읽었으면 저장하지 않아도 성공이다', async () => {
+    const { roomService, markRead } = setupQueries([], [MESSAGE]);
+    markRead.mockResolvedValue(false);
+
+    await expect(roomService.markRead('7', ROOM_ID, 10)).resolves.toBeUndefined();
+  });
+
+  it('멤버인지 확인한 뒤 방을 나가서 저장하지 못했으면 ROOM_NOT_FOUND', async () => {
+    const { roomService, markRead, isActiveMember } = setupQueries([], [MESSAGE]);
+    markRead.mockImplementation(async () => {
+      isActiveMember.mockResolvedValue(false);
+      return false;
+    });
+
+    await expect(roomService.markRead('7', ROOM_ID, 10)).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
+  });
+
+  it.each([
+    ['멤버가 아니면', '8', MESSAGE, 'ROOM_NOT_FOUND'],
+    ['다른 방의 메시지면', '7', { ...MESSAGE, roomId: 2 }, 'MESSAGE_NOT_FOUND'],
+    ['없는 메시지면', '7', { ...MESSAGE, id: 11 }, 'MESSAGE_NOT_FOUND'],
+  ])('%s 저장하지 않는다', async (_name, userId, message, code) => {
+    const { roomService, markRead } = setupQueries([], [message]);
+
+    await expect(roomService.markRead(userId, ROOM_ID, 10)).rejects.toMatchObject({ code });
+    expect(markRead).not.toHaveBeenCalled();
   });
 });
 
