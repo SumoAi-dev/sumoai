@@ -22,13 +22,14 @@ function appWith(reportService: Partial<ReportService>) {
   return app;
 }
 
-const body = {
-  targetType: 'message',
+const body = { targetType: 'message', reason: 'spam', roomId: '1', messageId: '13' };
+
+const aiBody = {
+  targetType: 'ai_message',
   reason: 'spam',
-  roomTitle: '일본 여행 방',
-  clientTargetId: 'm1',
-  author: '민지',
-  content: '광고입니다',
+  roomId: '1',
+  clientTargetId: 'ai-1',
+  content: '이상한 답',
   before: [],
   after: [],
 };
@@ -47,7 +48,7 @@ describe('POST /reports', () => {
     const res = await request(appWith({ create })).post('/reports').send(body);
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: '9' });
-    expect(create).toHaveBeenCalledWith('1', body);
+    expect(create).toHaveBeenCalledWith('1', { ...body, roomId: 1, messageId: 13 });
   });
 
   it('본문이나 앞뒤 대화가 2000자를 넘으면 잘라서 받는다', async () => {
@@ -55,11 +56,12 @@ describe('POST /reports', () => {
     const long = '가'.repeat(2001);
     const res = await request(appWith({ create }))
       .post('/reports')
-      .send({ ...body, content: long, before: [{ author: 'AI', content: long }] });
+      .send({ ...aiBody, content: long, before: [{ author: 'AI', content: long }] });
     expect(res.status).toBe(201);
     const clipped = '가'.repeat(2000);
     expect(create).toHaveBeenCalledWith('1', {
-      ...body,
+      ...aiBody,
+      roomId: 1,
       content: clipped,
       before: [{ author: 'AI', content: clipped }],
     });

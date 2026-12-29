@@ -1,20 +1,39 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CreateReportRequest } from '@sumo-ai/shared';
-import { reportTargetId } from '#common/utils/report-target-id.util.ts';
-import type { CreateReportInput, ReportRecord } from '#repositories';
+import { aiReportTargetId } from '#common/utils/report-target-id.util.ts';
+import type { MessageRecord, NewReport, ReportRecord } from '#repositories';
 import { MemoryUserRepository } from '../test/memory-auth-repositories.util.ts';
-import { ReportService } from './report.service.ts';
+import { ReportService, type CreateReportInput } from './report.service.ts';
+import { roomNotFound } from './room.service.ts';
 
-const INPUT: CreateReportRequest = {
+const ROOM_ID = 1;
+// 사용자 2가 쓴 메시지
+const INPUT: CreateReportInput = {
   targetType: 'message',
   reason: 'spam',
-  roomTitle: '방',
-  clientTargetId: 'm1',
-  author: '민지',
-  content: '광고',
-  before: [],
-  after: [],
+  roomId: ROOM_ID,
+  messageId: 13,
 };
+
+function message(id: number, senderId: number | null, content: string, roomId = ROOM_ID) {
+  return {
+    id,
+    clientMessageId: null,
+    roomId,
+    senderType: senderId === null ? 'ai' : 'user',
+    sender: senderId === null ? null : { id: senderId, nickname: '민지', profileImageUrl: null },
+    type: 'text',
+    content,
+    createdAt: new Date(),
+  } satisfies MessageRecord;
+}
+
+const MESSAGES = [
+  message(11, 3, '하나'),
+  message(12, null, 'AI 답'),
+  message(13, 2, '광고'),
+  message(14, 3, '넷'),
+  message(20, 2, '다른 방', 2),
+];
 
 class MemoryReportRepository {
   readonly reports: ReportRecord[] = [];
@@ -41,7 +60,7 @@ class MemoryReportRepository {
   }
 
   // DB 의 중복 불가처럼, 확인과 저장 사이에 다른 요청이 끼어들지 못하게 한 번에 한다.
-  async create(input: CreateReportInput): Promise<ReportRecord> {
+  async create(input: NewReport): Promise<ReportRecord> {
     if (this.findSame(input.reporterId, input.targetType, input.targetId)) {
       throw new Error('duplicate key value violates unique constraint');
     }
@@ -60,10 +79,6 @@ class MemoryReportRepository {
     const report = await this.findById(id);
     if (report) report.status = 'reviewed';
     return report;
-  }
-
-  async findRoomIdByTitle() {
-    return null;
   }
 
   async findRoomTitle() {
@@ -100,6 +115,20 @@ async function setup() {
   const reportService = new ReportService({
     env: { adminEmails: ['user1@example.com'] },
     reportRepository,
+    messageRepository: {
+      findByIds: async (ids) => MESSAGES.filter(({ id }) => ids.includes(id)),
+      findByRoomId: async ({ roomId, beforeId = Infinity, limit }) =>
+        MESSAGES.filter((row) => row.roomId === roomId && row.id < beforeId)
+          .toReversed()
+          .slice(0, limit),
+      findAfter: async (roomId, afterId, limit) =>
+        MESSAGES.filter((row) => row.roomId === roomId && row.id > afterId).slice(0, limit),
+    },
+    roomService: {
+      assertMember: async (_userId, roomId) => {
+        if (roomId !== ROOM_ID) throw roomNotFound();
+      },
+    },
     userRepository,
     refreshTokenRepository: { revokeAllForUser: async () => undefined },
     userService: { withdraw },
@@ -120,16 +149,56 @@ async function setup() {
 }
 
 describe('ReportService 신고 접수', () => {
-  it('닉네임만으로 처분 대상을 정하지 않고, 처분도 막는다', async () => {
-    const { reportService, withdraw } = await setup();
+  it('저장된 메시지에서 작성자와 앞뒤 대화를 읽고, 그 사람을 정지할 수 있다', async () => {
+    const { reportService, disconnectUser } = await setup();
     const { id } = await reportService.create('3', INPUT);
 
     const detail = await reportService.get('1', id);
-    expect(detail.reportedUser).toBeNull();
-    expect(detail.reportedNickname).toBe('민지');
-    await expect(reportService.suspend('1', id)).rejects.toMatchObject({ status: 400 });
-    await expect(reportService.withdrawReported('1', id)).rejects.toMatchObject({ status: 400 });
-    expect(withdraw).not.toHaveBeenCalled();
+    expect(detail.reportedUser?.id).toBe('2');
+    expect(detail.snapshot).toMatchObject({
+      target: { id: 13, author: '민지', content: '광고' },
+      before: [
+        { author: '민지', content: '하나' },
+        { author: 'AI', content: 'AI 답' },
+      ],
+      after: [{ author: '민지', content: '넷' }],
+    });
+    await reportService.suspend('1', id);
+    expect(disconnectUser).toHaveBeenCalledWith('2');
+  });
+
+  it('다른 방 메시지 · 없는 메시지 · 내 메시지 · 내가 없는 방은 신고할 수 없다', async () => {
+    const { reportService, reportRepository } = await setup();
+    const report = (change: { messageId?: number; roomId?: number }) =>
+      reportService.create('3', { ...INPUT, ...change });
+
+    await expect(report({ messageId: 20 })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' });
+    await expect(report({ messageId: 99 })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' });
+    await expect(report({ messageId: 11 })).rejects.toMatchObject({ status: 400 });
+    await expect(report({ roomId: 2, messageId: 20 })).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
+    expect(reportRepository.reports).toHaveLength(0);
+  });
+
+  it('AI 답변 신고는 처분 대상이 없다', async () => {
+    const { reportService } = await setup();
+    const inChat = await reportService.create('3', { ...INPUT, messageId: 12 });
+    const inPanel = await reportService.create('3', {
+      targetType: 'ai_message',
+      reason: 'other',
+      roomId: ROOM_ID,
+      clientTargetId: 'ai-1',
+      content: '이상한 답',
+      before: [],
+      after: [],
+    });
+
+    for (const { id } of [inChat, inPanel]) {
+      const detail = await reportService.get('1', id);
+      expect(detail).toMatchObject({ targetType: 'ai_message', reportedUser: null });
+      await expect(reportService.suspend('1', id)).rejects.toMatchObject({ status: 400 });
+    }
   });
 
   it('같은 신고가 동시에 와도 하나만 저장하고 나머지는 409', async () => {
@@ -147,10 +216,10 @@ describe('ReportService 신고 접수', () => {
     expect(reportRepository.reports).toHaveLength(1);
   });
 
-  it('비슷한 메시지 id 가 같은 대상으로 겹치지 않는다', () => {
-    const first = reportTargetId('message', '방', 'Aa');
-    expect(first).not.toBe(reportTargetId('message', '방', 'BB'));
-    expect(first).toBe(reportTargetId('message', '방', 'Aa'));
+  it('비슷한 말풍선 id 가 같은 대상으로 겹치지 않는다', () => {
+    const first = aiReportTargetId(1, 'Aa');
+    expect(first).not.toBe(aiReportTargetId(1, 'BB'));
+    expect(first).toBe(aiReportTargetId(1, 'Aa'));
     expect(Number.isSafeInteger(first)).toBe(true);
   });
 });

@@ -158,9 +158,8 @@ function AiRoomPanel({
       await postReport(accessToken, {
         targetType: 'ai_message',
         reason,
-        roomTitle: roomName || '채팅방',
+        roomId: roomId ?? '',
         clientTargetId: reportTarget.id,
-        author: 'AI',
         content: reportTarget.text,
         before: index < 0 ? [] : aiReportLines(messages.slice(Math.max(0, index - 3), index)),
         after: index < 0 ? [] : aiReportLines(messages.slice(index + 1, index + 4)),

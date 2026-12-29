@@ -1,18 +1,42 @@
 import type {
   AdminReportDetail,
   AdminReportListItem,
-  CreateReportRequest,
   CreateReportResponse,
+  ReportReason,
   ReportSnapshot,
+  ReportSnapshotLine,
 } from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
-import { reportTargetId } from '#common/utils/report-target-id.util.ts';
+import { aiReportTargetId } from '#common/utils/report-target-id.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
 import type { Env } from '#common/config/env.ts';
 import type { SocketProvider } from '#providers';
-import type { ReportRecord, ReportRepository, UserRepository } from '#repositories';
-import type { RefreshTokenRepository } from '#repositories';
+import type {
+  MessageRecord,
+  MessageRepository,
+  NewReport,
+  RefreshTokenRepository,
+  ReportRecord,
+  ReportRepository,
+  UserRepository,
+} from '#repositories';
+import type { RoomService } from './room.service.ts';
 import type { UserService } from './user.service.ts';
+
+// 신고한 말 앞뒤로 함께 남기는 대화 수
+const NEARBY_COUNT = 3;
+
+export type CreateReportInput =
+  | { targetType: 'message'; reason: ReportReason; roomId: number; messageId: number }
+  | {
+      targetType: 'ai_message';
+      reason: ReportReason;
+      roomId: number;
+      clientTargetId: string;
+      content: string;
+      before: ReportSnapshotLine[];
+      after: ReportSnapshotLine[];
+    };
 
 type Deps = {
   env: Pick<Env, 'adminEmails'>;
@@ -23,10 +47,11 @@ type Deps = {
     | 'listNewest'
     | 'create'
     | 'markReviewed'
-    | 'findRoomIdByTitle'
     | 'findRoomTitle'
     | 'findMessageSenderId'
   >;
+  messageRepository: Pick<MessageRepository, 'findByIds' | 'findByRoomId' | 'findAfter'>;
+  roomService: Pick<RoomService, 'assertMember'>;
   userRepository: Pick<UserRepository, 'findById' | 'suspend'>;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revokeAllForUser'>;
   userService: Pick<UserService, 'withdraw'>;
@@ -41,6 +66,12 @@ function reportAlreadyExists() {
   return new HttpError(409, 'REPORT_ALREADY_EXISTS', '이미 신고한 메시지입니다.');
 }
 
+const SENDER_LABEL = { user: '알 수 없음', ai: 'AI', system: '시스템' };
+
+function toLine({ sender, senderType, content }: MessageRecord): ReportSnapshotLine {
+  return { author: sender?.nickname ?? SENDER_LABEL[senderType], content: content ?? '' };
+}
+
 function previewOf(snapshot: ReportSnapshot): string {
   return snapshot.target.content?.trim() || '(내용 없음)';
 }
@@ -48,6 +79,8 @@ function previewOf(snapshot: ReportSnapshot): string {
 export class ReportService {
   private readonly env: Deps['env'];
   private readonly reportRepository: Deps['reportRepository'];
+  private readonly messageRepository: Deps['messageRepository'];
+  private readonly roomService: Deps['roomService'];
   private readonly userRepository: Deps['userRepository'];
   private readonly refreshTokenRepository: Deps['refreshTokenRepository'];
   private readonly userService: Deps['userService'];
@@ -56,6 +89,8 @@ export class ReportService {
   constructor({
     env,
     reportRepository,
+    messageRepository,
+    roomService,
     userRepository,
     refreshTokenRepository,
     userService,
@@ -63,44 +98,30 @@ export class ReportService {
   }: Deps) {
     this.env = env;
     this.reportRepository = reportRepository;
+    this.messageRepository = messageRepository;
+    this.roomService = roomService;
     this.userRepository = userRepository;
     this.refreshTokenRepository = refreshTokenRepository;
     this.userService = userService;
     this.socketProvider = socketProvider;
   }
 
-  // 로그인한 사람이 메시지 또는 AI 답변을 신고한다. 같은 대상은 한 번만 받는다.
-  async create(userId: string, input: CreateReportRequest): Promise<CreateReportResponse> {
+  // 방 멤버가 메시지 또는 AI 답변을 신고한다. 같은 대상은 한 번만 받는다.
+  async create(userId: string, input: CreateReportInput): Promise<CreateReportResponse> {
     const reporterId = parseUserId(userId);
-    const targetId = reportTargetId(input.targetType, input.roomTitle, input.clientTargetId);
+    await this.roomService.assertMember(userId, input.roomId);
+    const report =
+      input.targetType === 'message'
+        ? await this.toMessageReport(reporterId, input)
+        : this.toAiReport(reporterId, input);
+
     const findExisting = () =>
-      this.reportRepository.findSameTarget(reporterId, input.targetType, targetId);
+      this.reportRepository.findSameTarget(reporterId, report.targetType, report.targetId);
     if (await findExisting()) {
       throw reportAlreadyExists();
     }
-
-    const roomId = await this.reportRepository.findRoomIdByTitle(input.roomTitle);
-
-    const snapshot: ReportSnapshot = {
-      target: { id: input.clientTargetId, content: input.content, author: input.author },
-      before: input.before,
-      after: input.after,
-      roomTitle: input.roomTitle,
-      clientTargetId: input.clientTargetId,
-    };
-
     try {
-      const created = await this.reportRepository.create({
-        reporterId,
-        roomId,
-        targetType: input.targetType,
-        targetId,
-        snapshot,
-        reason: input.reason,
-        // 앱이 보낸 이름만으로는 누가 썼는지 확인할 수 없어 처분 대상을 비워 둔다.
-        // TODO: 앱 채팅이 서버 메시지 id 를 쓰면, 그 메시지의 senderId 를 넣는다.
-        reportedUserId: null,
-      });
+      const created = await this.reportRepository.create(report);
       return { id: String(created.id) };
     } catch (error) {
       // 같은 신고가 동시에 오면 둘 다 위 확인을 통과하고 한쪽이 중복 불가에 걸린다.
@@ -109,6 +130,59 @@ export class ReportService {
       }
       throw error;
     }
+  }
+
+  // 앱이 보낸 글을 믿지 않고 저장된 메시지에서 읽는다. 내용을 꾸며 남을 처분받게 할 수 없다.
+  private async toMessageReport(
+    reporterId: number,
+    { roomId, messageId, reason }: Extract<CreateReportInput, { targetType: 'message' }>,
+  ): Promise<NewReport> {
+    const [message] = await this.messageRepository.findByIds([messageId]);
+    if (!message || message.roomId !== roomId) {
+      throw new HttpError(404, 'MESSAGE_NOT_FOUND', '메시지를 찾을 수 없습니다.');
+    }
+    const senderId = message.sender?.id ?? null;
+    if (senderId === reporterId) {
+      throw new HttpError(400, 'VALIDATION_FAILED', '내 메시지는 신고할 수 없습니다.');
+    }
+    const [before, after] = await Promise.all([
+      this.messageRepository.findByRoomId({ roomId, beforeId: messageId, limit: NEARBY_COUNT }),
+      this.messageRepository.findAfter(roomId, messageId, NEARBY_COUNT),
+    ]);
+    return {
+      reporterId,
+      roomId,
+      targetType: message.senderType === 'ai' ? 'ai_message' : 'message',
+      targetId: messageId,
+      snapshot: {
+        target: { id: messageId, ...toLine(message) },
+        before: before.toReversed().map(toLine),
+        after: after.map(toLine),
+      },
+      reason,
+      reportedUserId: senderId,
+    };
+  }
+
+  private toAiReport(
+    reporterId: number,
+    input: Extract<CreateReportInput, { targetType: 'ai_message' }>,
+  ): NewReport {
+    const { roomId, clientTargetId, content, before, after, reason } = input;
+    return {
+      reporterId,
+      roomId,
+      targetType: 'ai_message',
+      targetId: aiReportTargetId(roomId, clientTargetId),
+      snapshot: {
+        target: { id: clientTargetId, content, author: SENDER_LABEL.ai },
+        before,
+        after,
+        clientTargetId,
+      },
+      reason,
+      reportedUserId: null,
+    };
   }
 
   async list(adminUserId: string): Promise<AdminReportListItem[]> {
@@ -192,10 +266,9 @@ export class ReportService {
     return report;
   }
 
-  // 시드 신고는 targetId 가 실제 id 라 대상 종류로 다시 찾는다.
-  // 앱에서 넣은 신고(clientTargetId 있음)의 targetId 는 해시라, 찾으면 엉뚱한 사람이 나온다.
+  // 시드 신고처럼 reportedUserId 가 비어 있으면 대상 종류로 다시 찾는다.
   private async resolveReportedUserId(report: ReportRecord): Promise<number | null> {
-    if (report.reportedUserId !== null || report.snapshot.clientTargetId !== undefined) {
+    if (report.reportedUserId !== null) {
       return report.reportedUserId;
     }
     if (report.targetType === 'user') {

@@ -1,5 +1,7 @@
 import { REPORT_REASONS, type CreateReportRequest } from '@sumo-ai/shared';
 import { z } from 'zod';
+import type { CreateReportInput } from '#services';
+import { roomIdSchema } from './room.dto.ts';
 
 const MAX_CONTENT_LENGTH = 2000;
 
@@ -11,16 +13,24 @@ const line = z.object({
   content: z.string().trim().transform(clip),
 });
 
-export const createReportSchema = z.object({
-  targetType: z.enum(['message', 'ai_message']),
-  reason: z.enum(REPORT_REASONS),
-  roomTitle: z.string().trim().min(1).max(100),
-  clientTargetId: z.string().trim().min(1).max(100),
-  author: z.string().trim().min(1).max(40),
-  content: z.string().trim().min(1).transform(clip),
-  before: z.array(line).max(10),
-  after: z.array(line).max(10),
-}) satisfies z.ZodType<CreateReportRequest>;
+export const createReportSchema = z.discriminatedUnion('targetType', [
+  z.object({
+    targetType: z.literal('message'),
+    reason: z.enum(REPORT_REASONS),
+    roomId: roomIdSchema,
+    // 메시지 id 도 방 id 와 같은 규칙(문자열로 받은 양의 정수)이다.
+    messageId: roomIdSchema,
+  }),
+  z.object({
+    targetType: z.literal('ai_message'),
+    reason: z.enum(REPORT_REASONS),
+    roomId: roomIdSchema,
+    clientTargetId: z.string().trim().min(1).max(100),
+    content: z.string().trim().min(1).transform(clip),
+    before: z.array(line).max(10),
+    after: z.array(line).max(10),
+  }),
+]) satisfies z.ZodType<CreateReportInput, CreateReportRequest>;
 
 export const reportIdSchema = z.object({
   id: z.string().regex(/^\d+$/),

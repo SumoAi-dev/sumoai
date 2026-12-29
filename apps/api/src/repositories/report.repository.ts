@@ -15,7 +15,7 @@ export type ReportRecord = {
   reviewedAt: Date | null;
 };
 
-export type CreateReportInput = {
+export type NewReport = {
   reporterId: number;
   roomId: number | null;
   targetType: ReportTargetType;
@@ -101,7 +101,7 @@ export class ReportRepository {
     return rows.map(toReport);
   }
 
-  async create(input: CreateReportInput): Promise<ReportRecord> {
+  async create(input: NewReport): Promise<ReportRecord> {
     const row = await this.db.orm.public.Report.create(input);
     return toReport(row);
   }
@@ -112,16 +112,6 @@ export class ReportRepository {
       reviewedAt: now,
     });
     return row ? toReport(row) : null;
-  }
-
-  // 방 제목이 같은 방이 여럿이면 먼저 만들어진 방을 고른다.
-  // ponytail: 채팅방 목록이 아직 예시 데이터라 제목으로만 잇는다. 방 id 를 서버가 주면 그걸로 바꾼다.
-  async findRoomIdByTitle(title: string): Promise<number | null> {
-    const row = await this.db.orm.public.Room.where({ title })
-      .where((room) => room.deletedAt.isNull())
-      .orderBy((room) => room.id.asc())
-      .first();
-    return row?.id ?? null;
   }
 
   async findRoomTitle(roomId: number): Promise<string | null> {

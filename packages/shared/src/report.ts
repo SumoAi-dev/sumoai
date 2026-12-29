@@ -31,17 +31,25 @@ export type ReportSnapshot = {
 };
 
 // POST /reports
-export type CreateReportRequest = {
-  targetType: 'message' | 'ai_message';
-  reason: ReportReason;
-  roomTitle: string;
-  // 앱 안의 메시지 id. 채팅이 아직 서버에 없어서 이 값으로 같은 메시지를 구분한다.
-  clientTargetId: string;
-  author: string;
-  content: string;
-  before: ReportSnapshotLine[];
-  after: ReportSnapshotLine[];
-};
+export type CreateReportRequest =
+  | {
+      // 단체방 메시지. 원문 · 작성자 · 앞뒤 대화는 서버가 저장된 메시지에서 읽는다.
+      targetType: 'message';
+      reason: ReportReason;
+      roomId: string;
+      messageId: string;
+    }
+  | {
+      // AI 창의 답변. 서버에 저장되지 않아서 앱이 내용을 함께 보낸다.
+      targetType: 'ai_message';
+      reason: ReportReason;
+      roomId: string;
+      // 앱 안의 말풍선 id. 같은 답변을 두 번 신고하는지 이 값으로 구분한다.
+      clientTargetId: string;
+      content: string;
+      before: ReportSnapshotLine[];
+      after: ReportSnapshotLine[];
+    };
 
 export type CreateReportResponse = {
   id: string;
