@@ -31,10 +31,26 @@ export type GoogleLoginResponse = AuthTokens & {
   hasAgreedTerms: boolean;
 };
 
-// POST /auth/admin-login → 응답은 구글 로그인(GoogleLoginResponse)과 같다
-export type AdminLoginRequest = {
+// 이메일 회원가입 규칙. 앱(입력할 때)과 서버(저장할 때)가 같이 쓴다.
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 100;
+const EMAIL_MAX_LENGTH = 254;
+const EMAIL_PATTERN = /^[^\s@:,]+@[^\s@:,]+\.[^\s@:,]+$/;
+
+export function isValidEmail(email: string): boolean {
+  const trimmed = email.trim();
+  return trimmed.length <= EMAIL_MAX_LENGTH && EMAIL_PATTERN.test(trimmed);
+}
+
+// POST /auth/login → 응답은 구글 로그인(GoogleLoginResponse)과 같다
+export type EmailLoginRequest = {
   email: string;
   password: string;
+};
+
+// POST /auth/signup → 응답은 구글 로그인(GoogleLoginResponse)과 같다
+export type SignupRequest = EmailLoginRequest & {
+  nickname: string;
 };
 
 // POST /auth/refresh

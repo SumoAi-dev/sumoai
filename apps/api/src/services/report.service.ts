@@ -20,6 +20,7 @@ import type {
   ReportRepository,
   UserRepository,
 } from '#repositories';
+import { EMAIL_PROVIDER } from './auth.service.ts';
 import type { RoomService } from './room.service.ts';
 import type { UserService } from './user.service.ts';
 
@@ -249,7 +250,8 @@ export class ReportService {
   private async requireAdmin(userId: string): Promise<void> {
     const user = await this.userRepository.findById(parseUserId(userId));
     const email = user?.email?.toLowerCase() ?? '';
-    if (!email || !this.env.adminEmails.includes(email)) {
+    // 이메일 가입은 주인인지 확인하지 않으므로, 관리자 이메일을 적어 가입해도 관리자로 보지 않는다.
+    if (!email || user?.provider === EMAIL_PROVIDER || !this.env.adminEmails.includes(email)) {
       throw new HttpError(403, 'FORBIDDEN', '관리자만 볼 수 있습니다.');
     }
   }

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ec6f08e9f028e3d9646db56d872147159b6fec6230c67290bf7969a9e3a0e669'>;
+  StorageHashBase<'9caa4f840bcb54f90ad1977871f2ba603b8ba82e8da9c9f333b42b5890527532'>;
 export type ExecutionHash =
   ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
@@ -557,6 +557,7 @@ export namespace Models {
     email: FieldOutputTypes['public']['User']['email'];
     id: FieldOutputTypes['public']['User']['id'];
     nickname: FieldOutputTypes['public']['User']['nickname'];
+    passwordHash: FieldOutputTypes['public']['User']['passwordHash'];
     profileImageUrl: FieldOutputTypes['public']['User']['profileImageUrl'];
     provider: FieldOutputTypes['public']['User']['provider'];
     providerUserId: FieldOutputTypes['public']['User']['providerUserId'];
@@ -1888,6 +1889,12 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
                 readonly nickname: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly password_hash: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -3278,6 +3285,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly passwordHash: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly profileImageUrl: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -3467,6 +3478,7 @@ type ContractBase = Omit<
                 readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
                 readonly nickname: { readonly column: 'nickname' };
+                readonly passwordHash: { readonly column: 'password_hash' };
                 readonly profileImageUrl: { readonly column: 'profile_image_url' };
                 readonly provider: { readonly column: 'provider' };
                 readonly providerUserId: { readonly column: 'provider_user_id' };

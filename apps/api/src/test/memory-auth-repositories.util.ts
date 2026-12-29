@@ -12,6 +12,7 @@ import type {
 export class MemoryUserRepository {
   private nextId = 1;
   readonly users = new Map<number, User>();
+  private readonly passwordHashes = new Map<number, string>();
 
   async findById(id: number): Promise<User | null> {
     return this.users.get(id) ?? null;
@@ -30,10 +31,15 @@ export class MemoryUserRepository {
     return null;
   }
 
-  async create(input: CreateUserInput): Promise<User> {
+  async findPasswordHash(id: number): Promise<string | null> {
+    return this.passwordHashes.get(id) ?? null;
+  }
+
+  async create({ passwordHash, ...input }: CreateUserInput): Promise<User> {
     const user: User = { id: this.nextId, ...input, deletedAt: null, suspendedAt: null };
     this.nextId += 1;
     this.users.set(user.id, user);
+    if (passwordHash) this.passwordHashes.set(user.id, passwordHash);
     return user;
   }
 
@@ -71,6 +77,7 @@ export class MemoryUserRepository {
     user.email = null;
     user.profileImageUrl = null;
     user.deletedAt = now;
+    this.passwordHashes.delete(id);
   }
 }
 

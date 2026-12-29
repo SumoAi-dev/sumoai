@@ -91,6 +91,7 @@ describe('AuthService 로그인', () => {
     const userConsentRepository = new MemoryUserConsentRepository();
     const loginAs = (name: string | null, email: string) =>
       new AuthService({
+        env: { adminAccounts },
         googleAuthProvider: {
           async verifyIdToken() {
             return { googleSub: `sub-${email}`, email, name, picture: null };
@@ -273,13 +274,13 @@ describe('AuthService getMe', () => {
   });
 });
 
-describe('AuthService 관리자 로그인', () => {
+describe('AuthService 이메일 로그인', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('맞는 비밀번호면 토큰을 주고, 다시 로그인해도 같은 사용자다', async () => {
+  it('관리자는 가입 없이 로그인하고, 다시 로그인해도 같은 사용자다', async () => {
     const { authService, userRepository } = setup();
-    const first = await authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
-    const second = await authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const first = await authService.loginWithEmail(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const second = await authService.loginWithEmail(ADMIN_EMAIL, ADMIN_PASSWORD);
 
     expect(first.user).toMatchObject({ email: ADMIN_EMAIL, nickname: '관리자' });
     expect(second.user.id).toBe(first.user.id);
@@ -288,10 +289,10 @@ describe('AuthService 관리자 로그인', () => {
 
   it('틀린 비밀번호와 없는 이메일은 같은 오류이고 사용자를 만들지 않는다', async () => {
     const { authService, userRepository } = setup();
-    await expectHttpError(authService.loginAsAdmin(ADMIN_EMAIL, 'x'), 'ADMIN_LOGIN_FAILED');
+    await expectHttpError(authService.loginWithEmail(ADMIN_EMAIL, 'x'), 'LOGIN_FAILED');
     await expectHttpError(
-      authService.loginAsAdmin('nobody@example.com', ADMIN_PASSWORD),
-      'ADMIN_LOGIN_FAILED',
+      authService.loginWithEmail('nobody@example.com', ADMIN_PASSWORD),
+      'LOGIN_FAILED',
     );
     expect(userRepository.users.size).toBe(0);
   });
@@ -300,18 +301,57 @@ describe('AuthService 관리자 로그인', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { authService } = setup();
     const results = await Promise.allSettled(
-      Array.from({ length: 8 }, () => authService.loginAsAdmin(ADMIN_EMAIL, 'x')),
+      Array.from({ length: 8 }, () => authService.loginWithEmail(ADMIN_EMAIL, 'x')),
     );
     const codes = results.map((result) => result.status === 'rejected' && result.reason.code);
-    expect(codes.filter((code) => code === 'ADMIN_LOGIN_FAILED')).toHaveLength(5);
+    expect(codes.filter((code) => code === 'LOGIN_FAILED')).toHaveLength(5);
     expect(codes.filter((code) => code === 'TOO_MANY_ATTEMPTS')).toHaveLength(3);
     await expectHttpError(
-      authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD),
+      authService.loginWithEmail(ADMIN_EMAIL, ADMIN_PASSWORD),
       'TOO_MANY_ATTEMPTS',
     );
 
     vi.setSystemTime(Date.now() + 60_001);
-    const login = await authService.loginAsAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const login = await authService.loginWithEmail(ADMIN_EMAIL, ADMIN_PASSWORD);
     expect(login.user.email).toBe(ADMIN_EMAIL);
+  });
+});
+
+describe('AuthService 회원가입', () => {
+  const SIGNUP = { email: 'new@example.com', password: 'password-1', nickname: '새사람' };
+
+  it('가입하면 바로 로그인되고, 같은 비밀번호로만 다시 로그인된다', async () => {
+    const { authService, userRepository } = setup();
+    const signedUp = await authService.signup(SIGNUP);
+    expect(signedUp).toMatchObject({ user: { nickname: '새사람' }, hasAgreedTerms: false });
+    expect(JSON.stringify([...userRepository.users.values()])).not.toContain(SIGNUP.password);
+
+    const login = await authService.loginWithEmail(SIGNUP.email, SIGNUP.password);
+    expect(login.user.id).toBe(signedUp.user.id);
+    await expectHttpError(authService.loginWithEmail(SIGNUP.email, 'password-2'), 'LOGIN_FAILED');
+  });
+
+  it('이미 가입한 이메일과 관리자 이메일로는 가입할 수 없다', async () => {
+    const { authService } = setup();
+    await authService.signup(SIGNUP);
+    await expectHttpError(authService.signup(SIGNUP), 'EMAIL_ALREADY_USED');
+    await expectHttpError(
+      authService.signup({ ...SIGNUP, email: ADMIN_EMAIL }),
+      'EMAIL_ALREADY_USED',
+    );
+  });
+
+  it('한 사람이 막혀도 다른 이메일은 로그인된다', async () => {
+    const { authService } = setup();
+    await authService.signup(SIGNUP);
+    await Promise.allSettled(
+      Array.from({ length: 6 }, () => authService.loginWithEmail(ADMIN_EMAIL, 'x')),
+    );
+    await expectHttpError(
+      authService.loginWithEmail(ADMIN_EMAIL, ADMIN_PASSWORD),
+      'TOO_MANY_ATTEMPTS',
+    );
+    const login = await authService.loginWithEmail(SIGNUP.email, SIGNUP.password);
+    expect(login.user.nickname).toBe('새사람');
   });
 });

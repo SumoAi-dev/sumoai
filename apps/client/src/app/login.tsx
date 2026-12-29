@@ -12,6 +12,19 @@ import LoginScreen from '@/screens/login/LoginScreen';
 // 비워 두면 자동 로그인하지 않는다.
 const DEV_AUTO_LOGIN_PROVIDER_USER_ID = process.env.EXPO_PUBLIC_DEV_AUTO_LOGIN ?? '';
 
+function toLoginErrorMessage(error: unknown): string {
+  switch (toAppError(error).code) {
+    case 'LOGIN_FAILED':
+      return ERROR_MESSAGES.wrongPassword;
+    case 'TOO_MANY_ATTEMPTS':
+      return ERROR_MESSAGES.loginBlocked;
+    case 'ACCOUNT_SUSPENDED':
+      return ERROR_MESSAGES.accountSuspended;
+    default:
+      return ERROR_MESSAGES.loginFailed;
+  }
+}
+
 // 자동 로그인은 앱을 켠 뒤 한 번만 한다. 로그아웃해서 이 화면에 다시 와도 또 로그인하지 않게
 // 컴포넌트 밖(앱이 켜져 있는 동안 유지되는 곳)에 기록한다.
 let hasTriedDevAutoLogin = false;
@@ -24,8 +37,14 @@ function cancelDevAutoLogin() {
 export default function LoginRoute() {
   const router = useRouter();
   const { showToast } = useToast();
-  const { signInWithGoogle, signInAsDevUser, signInWithMock, hasWithdrawn, clearWithdrawNotice } =
-    useAuth();
+  const {
+    signInWithEmail,
+    signInWithGoogle,
+    signInAsDevUser,
+    signInWithMock,
+    hasWithdrawn,
+    clearWithdrawNotice,
+  } = useAuth();
   const { data: devUsersData } = useDevUsersQuery();
   const devUsers = devUsersData?.users ?? [];
   // 지금 기다리는 서버 로그인. 사람이 누른 로그인(manual)을 기다리는 중이면 다시 들어온 요청을 무시한다
@@ -52,7 +71,7 @@ export default function LoginRoute() {
     } catch (error) {
       // 인터넷 끊김 · 서버 오류 · 구글 토큰 확인 실패 모두 같은 안내 (지시서 2-1)
       console.warn('[login] 서버 로그인 실패', toAppError(error), error);
-      showToast(ERROR_MESSAGES.loginFailed);
+      showToast(toLoginErrorMessage(error));
     } finally {
       // 자동 로그인이 끝나도, 그사이 시작된 사람의 로그인 표시는 지우지 않는다
       if (pendingSignIn.current === kind) {
@@ -66,6 +85,16 @@ export default function LoginRoute() {
   const handleGoogleIdToken = (idToken: string) => {
     cancelDevAutoLogin();
     void runSignIn(() => signInWithGoogle(idToken));
+  };
+
+  const handleEmailLogin = (email: string, password: string) => {
+    cancelDevAutoLogin();
+    void runSignIn(() => signInWithEmail(email, password));
+  };
+
+  const handleSignupPress = () => {
+    cancelDevAutoLogin();
+    router.push('/signup');
   };
 
   const handleDevUserPress = (user: DevUser) => {
@@ -100,10 +129,10 @@ export default function LoginRoute() {
       // 웹: 구글 버튼을 누른 순간. 구글 창을 닫더라도 그 뒤에 자동 로그인이 끼어들지 않게 한다.
       onGoogleSignInStart={cancelDevAutoLogin}
       withdrawNotice={hasWithdrawn ? '탈퇴했어요. 이용해 주셔서 고마워요' : null}
-      onAdminLoginPress={() => {
-        cancelDevAutoLogin();
-        router.push('/admin-login');
-      }}
+      onEmailLogin={handleEmailLogin}
+      onSignupPress={handleSignupPress}
+      // TODO: 메일 발송 서비스를 정하면 비밀번호 재설정을 붙인다.
+      onFindPasswordPress={() => showToast('비밀번호 찾기는 준비하고 있어요')}
       devUsers={devUsers}
       onDevUserPress={handleDevUserPress}
     />

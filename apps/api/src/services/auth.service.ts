@@ -6,12 +6,13 @@ import {
   type DevUsersResponse,
   type GoogleLoginResponse,
   type MeResponse,
+  type SignupRequest,
 } from '@sumo-ai/shared';
 import type { Env } from '#common/config/env.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
-import { verifyAdminPassword } from '#common/utils/admin-account.util.ts';
 import { toAuthUser } from '#common/utils/auth-user.util.ts';
 import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
+import { hashPassword, verifyPassword } from '#common/utils/password.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
 import type { GoogleAuthProvider, TokenProvider } from '#providers';
 import type {
@@ -24,11 +25,14 @@ import type {
 } from '#repositories';
 
 const GOOGLE_PROVIDER = 'google';
+export const EMAIL_PROVIDER = 'email';
 const ADMIN_PROVIDER = 'admin';
 const ADMIN_NICKNAME = '관리자';
-// 관리자 로그인을 연달아 이만큼 틀리면 잠시 막는다
-const ADMIN_MAX_ATTEMPTS = 5;
-const ADMIN_BLOCK_MS = 60_000;
+// 한 이메일로 연달아 이만큼 틀리면 잠시 막는다
+const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_BLOCK_MS = 60_000;
+// 기억하는 이메일이 이만큼 쌓이면 시간이 지난 기록을 지운다
+const LOGIN_ATTEMPTS_SWEEP_SIZE = 1000;
 // 개발용 로그인 목록에 보여 줄 최대 사용자 수
 const DEV_USER_LIST_LIMIT = 10;
 // 개발용 로그인은 시드 사용자만 대상으로 한다. 시드의 providerUserId 는 seed-1, seed-2 … 이고,
@@ -55,7 +59,7 @@ type Deps = {
   tokenProvider: TokenProvider;
   userRepository: Pick<
     UserRepository,
-    'findById' | 'findByProvider' | 'create' | 'findActiveSeedUsers'
+    'findById' | 'findByProvider' | 'findPasswordHash' | 'create' | 'findActiveSeedUsers'
   >;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revoke'>;
   userConsentRepository: Pick<UserConsentRepository, 'findAgreedByUserId'>;
@@ -88,14 +92,22 @@ function invalidRefreshToken() {
   return new HttpError(401, 'REFRESH_TOKEN_INVALID', '다시 로그인해 주세요.');
 }
 
+function loginFailed() {
+  return new HttpError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 올바르지 않습니다.');
+}
+
+function emailAlreadyUsed() {
+  return new HttpError(409, 'EMAIL_ALREADY_USED', '이미 가입된 이메일입니다.');
+}
+
 function userNotFound() {
   return new HttpError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
 }
 
 export class AuthService {
-  // ponytail: 서버 메모리에 관리자 전체를 한 번에 센다. 서버를 여러 대 띄우면 대수만큼 더 시도할 수 있으니 그때 DB 로 옮긴다.
-  private adminAttempts = 0;
-  private adminBlockedUntil = 0;
+  // 이메일 → 연달아 틀린 횟수와 기록이 풀리는 시각
+  // ponytail: 서버 메모리에 이메일별로만 센다. 서버를 여러 대 띄우거나 IP 별 제한이 필요하면 DB 나 앞단(프록시)으로 옮긴다.
+  private readonly loginAttempts = new Map<string, { count: number; expiresAt: number }>();
   private readonly env: Deps['env'];
   private readonly googleAuthProvider: Deps['googleAuthProvider'];
   private readonly tokenProvider: TokenProvider;
@@ -135,33 +147,81 @@ export class AuthService {
     return this.issueLogin(user);
   }
 
-  // 관리자 로그인. 계정은 서버 설정에만 있고, 처음 로그인하면 users 에 줄을 만든다.
-  async loginAsAdmin(email: string, password: string): Promise<GoogleLoginResponse> {
-    if (Date.now() < this.adminBlockedUntil) {
+  // 이메일 로그인. 관리자 계정은 서버 설정에만 있고, 처음 로그인하면 users 에 줄을 만든다.
+  async loginWithEmail(email: string, password: string): Promise<GoogleLoginResponse> {
+    this.countLoginAttempt(email);
+    const admin = this.env.adminAccounts.find((account) => account.email === email);
+    const user = admin ? null : await this.userRepository.findByProvider(EMAIL_PROVIDER, email);
+    const passwordHash =
+      admin?.passwordHash ?? (user && (await this.userRepository.findPasswordHash(user.id)));
+    if (!(await verifyPassword(passwordHash, password))) {
+      throw loginFailed();
+    }
+    this.loginAttempts.delete(email);
+
+    if (admin) {
+      return this.issueLogin(
+        await this.findOrCreateUser({
+          provider: ADMIN_PROVIDER,
+          providerUserId: email,
+          nickname: ADMIN_NICKNAME,
+          email,
+          profileImageUrl: null,
+        }),
+      );
+    }
+    if (!user) {
+      throw loginFailed();
+    }
+    return this.issueLogin(user);
+  }
+
+  // 이메일 회원가입.
+  // TODO: 메일 발송이 생기면 이메일 주인인지 확인한다. 그전까지 이 이메일로는 관리자가 될 수 없다 (report.service.ts).
+  async signup({ email, password, nickname }: SignupRequest): Promise<GoogleLoginResponse> {
+    const isTaken = async () =>
+      this.env.adminAccounts.some((account) => account.email === email) ||
+      (await this.userRepository.findByProvider(EMAIL_PROVIDER, email)) !== null;
+    if (await isTaken()) {
+      throw emailAlreadyUsed();
+    }
+
+    const passwordHash = await hashPassword(password);
+    let user: User;
+    try {
+      user = await this.userRepository.create({
+        provider: EMAIL_PROVIDER,
+        providerUserId: email,
+        nickname,
+        email,
+        profileImageUrl: null,
+        passwordHash,
+      });
+    } catch (error) {
+      // 같은 이메일로 동시에 가입하면 한쪽이 중복 불가에 걸린다.
+      if (await isTaken()) {
+        throw emailAlreadyUsed();
+      }
+      throw error;
+    }
+    return this.issueLogin(user);
+  }
+
+  // 비밀번호를 확인하기 전에 세어서, 한꺼번에 보낸 요청도 제한에 걸리게 한다.
+  // 없는 이메일도 똑같이 세어서, 막히는지로 가입 여부를 알 수 없게 한다.
+  private countLoginAttempt(email: string): void {
+    const now = Date.now();
+    if (this.loginAttempts.size >= LOGIN_ATTEMPTS_SWEEP_SIZE) {
+      for (const [key, { expiresAt }] of this.loginAttempts) {
+        if (expiresAt <= now) this.loginAttempts.delete(key);
+      }
+    }
+    const previous = this.loginAttempts.get(email);
+    const count = previous && previous.expiresAt > now ? previous.count : 0;
+    if (count >= LOGIN_MAX_ATTEMPTS) {
       throw new HttpError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 시도해 주세요.');
     }
-    // 확인하기 전에 세어서, 한꺼번에 보낸 요청도 제한에 걸리게 한다.
-    this.adminAttempts += 1;
-    if (this.adminAttempts >= ADMIN_MAX_ATTEMPTS) {
-      this.adminAttempts = 0;
-      this.adminBlockedUntil = Date.now() + ADMIN_BLOCK_MS;
-    }
-
-    const account = this.env.adminAccounts.find((item) => item.email === email);
-    if (!(await verifyAdminPassword(account, password))) {
-      throw new HttpError(401, 'ADMIN_LOGIN_FAILED', '이메일 또는 비밀번호가 올바르지 않습니다.');
-    }
-    this.adminAttempts = 0;
-    this.adminBlockedUntil = 0;
-
-    const user = await this.findOrCreateUser({
-      provider: ADMIN_PROVIDER,
-      providerUserId: email,
-      nickname: ADMIN_NICKNAME,
-      email,
-      profileImageUrl: null,
-    });
-    return this.issueLogin(user);
+    this.loginAttempts.set(email, { count: count + 1, expiresAt: now + LOGIN_BLOCK_MS });
   }
 
   // 개발용 로그인 목록. 서버에 DEV_LOGIN_ENABLED=true 일 때만 경로가 있다 (dev-auth.controller.ts).

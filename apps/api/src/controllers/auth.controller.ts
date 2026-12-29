@@ -4,10 +4,11 @@ import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
 import type { AuthService } from '#services';
 import {
-  adminLoginSchema,
+  emailLoginSchema,
   googleLoginSchema,
   logoutSchema,
   refreshTokenSchema,
+  signupSchema,
 } from './auth.dto.ts';
 
 type Deps = {
@@ -30,13 +31,22 @@ export class AuthController {
       }),
     );
 
-    // 관리자 로그인 (이메일 · 비밀번호). 계정은 서버 설정(ADMIN_ACCOUNTS)에만 있고 가입은 없다.
+    // 이메일 로그인. 서버 설정(ADMIN_ACCOUNTS)의 관리자도 여기로 로그인한다.
     this.router.post(
-      '/admin-login',
+      '/login',
       asyncHandler(async (req, res) => {
-        const { email, password } = adminLoginSchema.parse(req.body);
-        const body: GoogleLoginResponse = await authService.loginAsAdmin(email, password);
+        const { email, password } = emailLoginSchema.parse(req.body);
+        const body: GoogleLoginResponse = await authService.loginWithEmail(email, password);
         res.json(body);
+      }),
+    );
+
+    // 이메일 회원가입. 가입하면 바로 로그인된다.
+    this.router.post(
+      '/signup',
+      asyncHandler(async (req, res) => {
+        const body: GoogleLoginResponse = await authService.signup(signupSchema.parse(req.body));
+        res.status(201).json(body);
       }),
     );
 

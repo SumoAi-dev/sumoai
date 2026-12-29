@@ -1,10 +1,11 @@
 import {
   REQUIRED_CONSENTS,
-  type AdminLoginRequest,
   type AgreeConsentsResponse,
   type DevUsersResponse,
+  type EmailLoginRequest,
   type GoogleLoginResponse,
   type RefreshTokenResponse,
+  type SignupRequest,
   type UpdateProfileResponse,
 } from '@sumo-ai/shared';
 import { apiGet, apiRequest } from './client';
@@ -15,9 +16,13 @@ import { apiGet, apiRequest } from './client';
 export const postGoogleLogin = (idToken: string) =>
   apiRequest<GoogleLoginResponse>('/auth/google', { method: 'POST', body: { idToken } });
 
-// 관리자 로그인 (이메일 · 비밀번호)
-export const postAdminLogin = (body: AdminLoginRequest) =>
-  apiRequest<GoogleLoginResponse>('/auth/admin-login', { method: 'POST', body });
+// 이메일 로그인 (관리자도 같다)
+export const postEmailLogin = (body: EmailLoginRequest) =>
+  apiRequest<GoogleLoginResponse>('/auth/login', { method: 'POST', body });
+
+// 이메일 회원가입. 가입하면 바로 로그인된다.
+export const postSignup = (body: SignupRequest) =>
+  apiRequest<GoogleLoginResponse>('/auth/signup', { method: 'POST', body });
 
 // 필수 약관의 현재 버전에 동의
 export const postConsents = (accessToken: string) =>

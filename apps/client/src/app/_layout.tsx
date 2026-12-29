@@ -10,7 +10,7 @@ import AppProviders from '@/providers/AppProviders';
 import { useAuth } from '@/providers/AuthProvider';
 
 // 로그인 여부에 따라 보여 줄 수 있는 화면 묶음을 바꾼다.
-// - 로그인 전: login, terms-agree, admin-login 만 열린다. 로그인 후 화면으로 가려 하면 로그인 화면으로 보낸다.
+// - 로그인 전: login, terms-agree, signup 만 열린다. 로그인 후 화면으로 가려 하면 로그인 화면으로 보낸다.
 // - 로그인 후: 로그인 전 묶음이 통째로 사라져서, 뒤로 가기로 로그인 화면에 돌아갈 수 없다.
 //   로그인 화면으로 가려 하면 첫 화면으로 보낸다.
 // - 묶지 않은 화면(terms 등)은 로그인 전후 모두 열린다.
@@ -23,7 +23,7 @@ function RootStack() {
       <Stack.Protected guard={!isLoggedIn} redirectTo="index">
         <Stack.Screen name="login" />
         <Stack.Screen name="terms-agree" />
-        <Stack.Screen name="admin-login" />
+        <Stack.Screen name="signup" />
       </Stack.Protected>
       <Stack.Protected guard={isLoggedIn} redirectTo="login">
         <Stack.Screen name="index" />

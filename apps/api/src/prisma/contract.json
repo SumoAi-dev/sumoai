@@ -1755,6 +1755,13 @@
                   "kind": "scalar"
                 }
               },
+              "passwordHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "profileImageUrl": {
                 "nullable": true,
                 "type": {
@@ -2026,6 +2033,9 @@
                 },
                 "nickname": {
                   "column": "nickname"
+                },
+                "passwordHash": {
+                  "column": "password_hash"
                 },
                 "profileImageUrl": {
                   "column": "profile_image_url"
@@ -4257,6 +4267,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "password_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "profile_image_url": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -4860,7 +4875,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ec6f08e9f028e3d9646db56d872147159b6fec6230c67290bf7969a9e3a0e669"
+    "storageHash": "9caa4f840bcb54f90ad1977871f2ba603b8ba82e8da9c9f333b42b5890527532"
   },
   "execution": {
     "executionHash": "0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c",

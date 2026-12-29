@@ -76,11 +76,13 @@ enum ReportReason {
 // 가입한 사람. 탈퇴하면 줄은 남기고 providerUserId · nickname · profileImageUrl · email 을 비운다.
 model User {
   id                  BigInt(as: number)       @id @default(autoincrement())
-  provider            String // google / kakao
+  provider            String // google / email / admin
   providerUserId      String?                  @map("provider_user_id")
   nickname            String?
   profileImageUrl     String?                  @map("profile_image_url")
   email               String?
+  // 이메일로 가입한 사람만 있다. 원문이 아니라 '솔트:해시'
+  passwordHash        String?                  @map("password_hash")
   createdAt           temporal.CreatedAt       @map("created_at")
   updatedAt           temporal.UpdatedAt       @map("updated_at")
   deletedAt           DateTime?                @map("deleted_at")

@@ -19,7 +19,7 @@ export type User = {
 export type CreateUserInput = Pick<
   User,
   'provider' | 'providerUserId' | 'nickname' | 'email' | 'profileImageUrl'
->;
+> & { passwordHash?: string };
 
 type Deps = { db: DbQuery };
 
@@ -78,6 +78,12 @@ export class UserRepository {
     return row ? toUser(row) : null;
   }
 
+  // 비밀번호 해시는 User 에 넣지 않고 로그인할 때만 따로 읽는다. 다른 곳으로 새지 않게 한다.
+  async findPasswordHash(id: number): Promise<string | null> {
+    const row = await this.db.orm.public.User.where({ id }).first();
+    return row?.passwordHash ?? null;
+  }
+
   async create(input: CreateUserInput): Promise<User> {
     const row = await this.db.orm.public.User.create(input);
     return toUser(row);
@@ -99,6 +105,7 @@ export class UserRepository {
       providerUserId: null,
       nickname: null,
       email: null,
+      passwordHash: null,
       profileImageUrl: null,
       deletedAt: now,
     });

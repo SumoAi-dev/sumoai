@@ -1,9 +1,15 @@
-import type {
-  AdminLoginRequest,
-  DevLoginRequest,
-  GoogleLoginRequest,
-  LogoutRequest,
-  RefreshTokenRequest,
+import {
+  getNicknameProblem,
+  isValidEmail,
+  NICKNAME_PROBLEM_MESSAGES,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  type DevLoginRequest,
+  type EmailLoginRequest,
+  type GoogleLoginRequest,
+  type LogoutRequest,
+  type RefreshTokenRequest,
+  type SignupRequest,
 } from '@sumo-ai/shared';
 import { z } from 'zod';
 
@@ -12,11 +18,31 @@ export const googleLoginSchema = z.object({
   idToken: z.string().min(1),
 }) satisfies z.ZodType<GoogleLoginRequest>;
 
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(isValidEmail, '이메일 형식으로 입력해 주세요');
+
 // 비밀번호 길이를 막아 두어 아주 긴 값으로 서버를 바쁘게 하지 못하게 한다.
-export const adminLoginSchema = z.object({
-  email: z.string().trim().toLowerCase().min(1).max(254),
-  password: z.string().min(1).max(200),
-}) satisfies z.ZodType<AdminLoginRequest>;
+export const emailLoginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+}) satisfies z.ZodType<EmailLoginRequest>;
+
+export const signupSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+  nickname: z
+    .string()
+    .trim()
+    .superRefine((nickname, ctx) => {
+      const problem = getNicknameProblem(nickname);
+      if (problem) {
+        ctx.addIssue({ code: 'custom', message: NICKNAME_PROBLEM_MESSAGES[problem] });
+      }
+    }),
+}) satisfies z.ZodType<SignupRequest>;
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),

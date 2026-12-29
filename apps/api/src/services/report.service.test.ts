@@ -145,7 +145,14 @@ async function setup() {
       reason: 'spam',
       reportedUserId: 2,
     });
-  return { reportService, reportRepository, disconnectUser, withdraw, addReportOnUser2 };
+  return {
+    reportService,
+    reportRepository,
+    userRepository,
+    disconnectUser,
+    withdraw,
+    addReportOnUser2,
+  };
 }
 
 describe('ReportService 신고 접수', () => {
@@ -246,6 +253,18 @@ describe('ReportService 처분', () => {
     const detail = await reportService.withdrawReported('1', String(id));
     expect(detail).toMatchObject({ status: 'reviewed', reportedUser: { isWithdrawn: true } });
     expect(withdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('관리자 이메일로 직접 가입한 사람은 관리자가 아니다', async () => {
+    const { reportService, userRepository } = await setup();
+    const user = await userRepository.create({
+      provider: 'email',
+      providerUserId: 'user1@example.com',
+      nickname: '가짜',
+      email: 'user1@example.com',
+      profileImageUrl: null,
+    });
+    await expect(reportService.list(String(user.id))).rejects.toMatchObject({ status: 403 });
   });
 
   it('관리자가 아니면 403', async () => {
