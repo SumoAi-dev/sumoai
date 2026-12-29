@@ -35,6 +35,7 @@ import {
   MessageRepository,
   RefreshTokenRepository,
   RoomMemberRepository,
+  RoomRepository,
   TransactionRepository,
   UserConsentRepository,
   ReportRepository,
@@ -70,6 +71,7 @@ export interface Cradle {
   reportRepository: ReportRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  roomRepository: RoomRepository;
   voteRepository: VoteRepository;
   roomMemberRepository: RoomMemberRepository;
   messageRepository: MessageRepository;
@@ -146,6 +148,10 @@ export const createContainer = () => {
     }),
 
     userConsentRepository: asClass(UserConsentRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    roomRepository: asClass(RoomRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
 

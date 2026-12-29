@@ -1,15 +1,16 @@
 import type { AuthUser } from '@sumo-ai/shared';
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GoogleLoginResponse } from '@sumo-ai/shared';
 import { deleteMe, postConsents, postDevLogin, postGoogleLogin, postLogout } from '@/lib/api';
 import { toAppError } from '@/lib/appError';
 import { clearRoomSessions } from '@/lib/roomSession';
+import { tokenStore } from '@/lib/session';
 
-// 서버 로그인으로 받은 토큰과 사용자. 메모리에만 두므로 새로고침하거나 앱을 다시 켜면 사라진다.
+// 서버 로그인으로 받은 토큰과 사용자. 리프레시 토큰은 tokenStore 만 갖고 있다.
+// 메모리에만 두므로 새로고침하거나 앱을 다시 켜면 사라진다.
 // TODO: 폰에서는 SecureStore 에 저장하기 (개발 빌드 작업 때)
 interface Session {
   accessToken: string;
-  refreshToken: string;
   user: AuthUser;
 }
 
@@ -70,10 +71,25 @@ function AuthProvider({ children }: AuthProviderProps) {
 
   const clearSession = () => {
     startNewSession();
+    tokenStore.clear();
     setSession(null);
     setIsMockSession(false);
     setHasAgreedTerms(false);
   };
+
+  // 토큰을 새로 받았으면 화면에도 새 토큰을 주고, 받을 수 없으면 로그인 화면으로 보낸다.
+  useEffect(() => {
+    tokenStore.setListener({
+      onRefreshed: ({ accessToken }) =>
+        setSession((current) => (current ? { ...current, accessToken } : current)),
+      onExpired: () => {
+        sessionGeneration.current += 1;
+        setSession(null);
+        setHasAgreedTerms(false);
+      },
+    });
+    return () => tokenStore.setListener(null);
+  }, []);
 
   // 서버 로그인 응답을 받는 공통 순서. 구글 로그인과 개발용 로그인이 같이 쓴다.
   // 기다리는 사이 다른 로그인 · 로그아웃이 시작됐으면 성공이든 실패든 isCurrent: false 로 조용히 끝낸다.
@@ -91,9 +107,9 @@ function AuthProvider({ children }: AuthProviderProps) {
     if (!isCurrentSession(generation)) {
       return { isCurrent: false, hasAgreedTerms: result.hasAgreedTerms };
     }
+    tokenStore.start(result);
     setSession({
       accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
       user: result.user,
     });
     setIsMockSession(false);
@@ -108,6 +124,7 @@ function AuthProvider({ children }: AuthProviderProps) {
 
   const signInWithMock = () => {
     startNewSession();
+    tokenStore.clear();
     setSession(null);
     setIsMockSession(true);
     setHasAgreedTerms(false);
@@ -135,7 +152,10 @@ function AuthProvider({ children }: AuthProviderProps) {
     if (session) {
       const generation = sessionGeneration.current;
       try {
-        await postLogout(session.refreshToken);
+        const refreshToken = await tokenStore.getLatestRefreshToken();
+        if (refreshToken !== null) {
+          await postLogout(refreshToken);
+        }
       } catch (error) {
         if (toAppError(error).kind === 'network') {
           throw error;

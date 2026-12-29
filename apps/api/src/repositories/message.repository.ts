@@ -1,8 +1,10 @@
+import { and, or } from '@prisma/orm-postgres/orm-client';
 import type { DbQuery } from '#providers';
 
 // messages 테이블의 한 줄 + 보낸 사람
 export type MessageRecord = {
   id: number;
+  clientMessageId: string | null;
   roomId: number;
   senderType: 'user' | 'ai' | 'system';
   sender: { id: number; nickname: string | null; profileImageUrl: string | null } | null;
@@ -25,11 +27,15 @@ export type FindMessagesInput = {
   limit: number;
 };
 
+// 방마다 어디까지 읽었는지. 한 번도 읽지 않았으면 lastReadMessageId 가 null
+export type ReadPosition = { roomId: number; lastReadMessageId: number | null };
+
 type Deps = { db: DbQuery };
 
 function toRecord(row: MessageRecord): MessageRecord {
   return {
     id: row.id,
+    clientMessageId: row.clientMessageId,
     roomId: row.roomId,
     senderType: row.senderType,
     sender: row.sender && {
@@ -82,5 +88,38 @@ export class MessageRepository {
       type: 'text',
     });
     return toRecord(row);
+  }
+
+  async findByIds(ids: readonly number[]): Promise<MessageRecord[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows = await this.db.orm.public.Message.where((message) => message.id.in([...ids]))
+      .include('sender')
+      .all();
+    return rows.map(toRecord);
+  }
+
+  // 방마다 읽은 곳 뒤에 온 메시지를 센다 (방 id → 개수). 내가 보낸 것은 세지 않는다.
+  // 방 수만큼 쿼리를 보내지 않고 한 번에 센다. 안 읽은 메시지가 없는 방은 결과에 없다.
+  async countUnread(
+    userId: number,
+    positions: readonly ReadPosition[],
+  ): Promise<Map<number, number>> {
+    if (positions.length === 0) {
+      return new Map();
+    }
+    const rows = await this.db.orm.public.Message.where((message) =>
+      or(
+        ...positions.map(({ roomId, lastReadMessageId }) =>
+          and(message.roomId.eq(roomId), message.id.gt(lastReadMessageId ?? 0)),
+        ),
+      ),
+    )
+      // ai · system 메시지는 senderId 가 비어 있어서 따로 적어야 함께 센다
+      .where((message) => or(message.senderId.isNull(), message.senderId.neq(userId)))
+      .groupBy('roomId')
+      .aggregate((aggregate) => ({ count: aggregate.count() }));
+    return new Map(rows.map((row) => [row.roomId, row.count]));
   }
 }

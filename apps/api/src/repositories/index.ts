@@ -4,14 +4,15 @@ export {
   type CreateTextMessageInput,
   type FindMessagesInput,
   type MessageRecord,
+  type ReadPosition,
 } from './message.repository.ts';
 export {
   RefreshTokenRepository,
   type CreateRefreshTokenInput,
   type RefreshTokenRecord,
 } from './refresh-token.repository.ts';
-export { RoomMemberRepository } from './room-member.repository.ts';
-export { RoomRepository } from './room.repository.ts';
+export { RoomMemberRepository, type JoinedRoom } from './room-member.repository.ts';
+export { RoomRepository, type RoomWithMembers } from './room.repository.ts';
 export {
   TransactionRepository,
   type TransactionRepositories,

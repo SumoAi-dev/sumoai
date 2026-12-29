@@ -1,190 +1,141 @@
-import type { ReportReason, ReportSnapshotLine } from '@sumo-ai/shared';
+import {
+  MESSAGE_MAX_LENGTH,
+  MESSAGE_PAGE_DEFAULT_LIMIT,
+  type AiChatLogMessage,
+} from '@sumo-ai/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AiRoomPanel from '@/components/ai/AiRoomPanel';
 import ChatHeader from '@/components/chat-room/ChatHeader';
+import {
+  toAiChatLog,
+  toChatRoomMessages,
+  toPendingRows,
+  type ChatRoomMessage,
+} from '@/components/chat-room/chatRoomMessage';
 import MessageComposer from '@/components/chat-room/MessageComposer';
 import MessageItem from '@/components/chat-room/MessageItem';
 import ReportDialog from '@/components/chat-room/ReportDialog';
+import ErrorBanner from '@/components/ui/ErrorBanner';
+import useMessagesQuery from '@/hooks/queries/useMessagesQuery';
+import useRoomQuery from '@/hooks/queries/useRoomQuery';
 import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
-import { postReport } from '@/lib/api';
-import { toAppError } from '@/lib/appError';
-import { loadChatMessages, saveChatMessages } from '@/lib/roomSession';
-import { toAiChatLog } from '@/mocks/aiMock';
+import { useRoomChat } from '@/hooks/useRoomChat';
 import { useAuth } from '@/providers/AuthProvider';
-import { useToast } from '@/providers/ToastProvider';
-import {
-  findSampleMessages,
-  findSampleRoom,
-  sampleMembers,
-  type ChatMessage,
-} from '@/mocks/chatRoomMock';
+import { useIsSocketConnected } from '@/providers/SocketProvider';
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
+import { mergeMessages } from '@/utils/mergeMessages';
+import { toLoadErrorMessage } from '@/utils/toLoadErrorMessage';
 
-type ReportTarget = {
-  id: string;
-  author: string;
-  time: string;
-  text: string;
-  targetType: 'message' | 'ai_message';
-};
+type ReportTarget = { author: string; time: string; text: string };
 
-function toReportTarget(message: ChatMessage): ReportTarget | null {
+function toReportTarget(message: ChatRoomMessage): ReportTarget | null {
   if (message.type === 'member') {
-    return {
-      id: message.id,
-      author: message.author,
-      time: message.time,
-      text: message.text,
-      targetType: 'message',
-    };
+    return { author: message.author, time: message.time, text: message.text };
   }
   if (message.type === 'ai') {
-    return {
-      id: message.id,
-      author: 'AI',
-      time: message.time,
-      text: message.text,
-      targetType: 'ai_message',
-    };
+    return { author: 'AI', time: message.time, text: message.text };
   }
   return null;
 }
 
-function chatLine(message: ChatMessage): ReportSnapshotLine | null {
-  if (message.type === 'member') {
-    return { author: message.author, content: message.text };
-  }
-  if (message.type === 'mine') {
-    return { author: '나', content: message.text };
-  }
-  if (message.type === 'ai') {
-    return { author: 'AI', content: message.text };
-  }
-  return null;
-}
-
-function chatLines(messages: ChatMessage[]) {
-  return messages.map(chatLine).filter((line): line is ReportSnapshotLine => line !== null);
-}
-
-function nearbyLines(messages: ChatMessage[], messageId: string) {
-  const index = messages.findIndex((message) => message.id === messageId);
-  if (index < 0) {
-    return { before: [], after: [] };
-  }
-  return {
-    before: chatLines(messages.slice(Math.max(0, index - 3), index)),
-    after: chatLines(messages.slice(index + 1, index + 4)),
-  };
-}
+const EMPTY_CHAT_LOG: AiChatLogMessage[] = [];
 
 const handleBackPress = () => goBackOrReplace('/rooms');
 
-function nowTime() {
-  return new Date().toLocaleTimeString('ko-KR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-}
-
-function nextSeq(messages: ChatMessage[], prefix: string) {
-  return messages.reduce((max, message) => {
-    const match = new RegExp(`^${prefix}-(\\d+)$`).exec(message.id);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0);
-}
-
-// 채팅방. 메시지는 이 앱이 켜져 있는 동안 방마다 기억한다. 복사 · 신고 전송은 확인 창까지만 뜬다.
+// 채팅방. 지난 메시지는 조회 API 로, 새 메시지는 소켓으로 받는다.
+// 복사 · 신고 전송은 확인 창까지만 뜬다.
 export default function ChatRoomScreen() {
   const router = useRouter();
-  const { id, ai } = useLocalSearchParams<{ id: string; ai?: string }>();
-  const room = findSampleRoom(id);
-  const [messages, setMessages] = useState<ChatMessage[]>(
-    () => loadChatMessages(room.id) ?? findSampleMessages(room.id),
-  );
+  const { id: roomId, ai } = useLocalSearchParams<{ id: string; ai?: string }>();
+  const { user, accessToken } = useAuth();
+  const roomQuery = useRoomQuery(roomId);
+  const messagesQuery = useMessagesQuery(roomId);
+  const { data: messagesData, dataUpdatedAt, hasNextPage, isFetchingNextPage } = messagesQuery;
+  const { liveMessages, pendingMessages, sendMessage, retryMessage } = useRoomChat(roomId);
+  const isConnected = useIsSocketConnected();
+  const room = roomQuery.data;
+  const roomTitle = room?.title ?? '';
+  const memberCount = room?.members.length ?? 0;
+  const isLoading = roomQuery.isLoading || messagesQuery.isLoading;
+  const error = roomQuery.error ?? messagesQuery.error;
+  const myUserId = user?.id ?? null;
+
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
-  const nextMineId = useRef(nextSeq(messages, 'mine'));
-  const chatLog = useMemo(() => toAiChatLog(messages), [messages]);
-  const { accessToken } = useAuth();
-  const { showToast } = useToast();
-  const [isReporting, setIsReporting] = useState(false);
+
+  // 저장된 메시지 (최신이 맨 앞)
+  const savedMessages = useMemo(
+    () => mergeMessages(messagesData?.pages.flatMap((page) => page.messages) ?? [], liveMessages),
+    [messagesData, liveMessages],
+  );
+
+  const messages = useMemo(() => {
+    const latestAt = Date.parse(savedMessages[0]?.createdAt ?? '') || 0;
+    return [
+      ...toPendingRows(pendingMessages, savedMessages),
+      ...toChatRoomMessages(savedMessages, {
+        myUserId,
+        now: new Date(Math.max(dataUpdatedAt, latestAt)),
+        hasOlder: hasNextPage,
+      }),
+    ];
+  }, [savedMessages, pendingMessages, myUserId, dataUpdatedAt, hasNextPage]);
+
+  // AI 에는 최근 메시지만 넘긴다. 위로 올려 옛날 대화를 받을 때마다 AI 를 다시 부르지 않게 한다.
+  const chatLog = useMemo(() => {
+    const recent = savedMessages.slice(0, MESSAGE_PAGE_DEFAULT_LIMIT);
+    const rows = toChatRoomMessages(recent, { myUserId, now: new Date(0), hasOlder: true });
+    return toAiChatLog(rows.toReversed());
+  }, [savedMessages, myUserId]);
+
   const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
-    roomTitle: room.title,
-    chatLog,
+    roomTitle,
+    // 방 제목을 받기 전에는 AI 를 부르지 않는다
+    chatLog: room ? chatLog : EMPTY_CHAT_LOG,
     accessToken,
   });
   // AI 창은 주소의 ai=1 로 연다. 정보 패널에서 돌아올 때도 같은 채팅방에 파라미터만 얹는다.
   const isAiOpen = ai === '1';
 
   const handleMenuPress = () =>
-    router.push({ pathname: '/rooms/[id]/info', params: { id: room.id } });
-  const handleReportPress = (message: ChatMessage) => setReportTarget(toReportTarget(message));
+    router.push({ pathname: '/rooms/[id]/info', params: { id: roomId } });
+  const handleReportPress = (message: ChatRoomMessage) => setReportTarget(toReportTarget(message));
   const handleReportClose = () => setReportTarget(null);
-  const handleReportConfirm = async (reason: ReportReason) => {
-    if (!reportTarget || !accessToken || isReporting) {
-      return;
-    }
-    setIsReporting(true);
-    try {
-      const nearby = nearbyLines(messages, reportTarget.id);
-      await postReport(accessToken, {
-        targetType: reportTarget.targetType,
-        reason,
-        roomTitle: room.title,
-        clientTargetId: reportTarget.id,
-        author: reportTarget.author,
-        content: reportTarget.text,
-        before: nearby.before,
-        after: nearby.after,
-      });
-      // 기다리는 사이 다른 메시지의 신고 창을 열었으면 그 창은 닫지 않는다.
-      setReportTarget((current) => (current?.id === reportTarget.id ? null : current));
-      showToast('신고를 접수했어요');
-    } catch (error) {
-      const appError = toAppError(error);
-      showToast(
-        appError.code === 'REPORT_ALREADY_EXISTS'
-          ? '이미 신고한 메시지예요'
-          : '신고하지 못했어요. 다시 시도해 주세요.',
-      );
-    } finally {
-      setIsReporting(false);
-    }
-  };
   const handleAiOpen = () => router.setParams({ ai: '1' });
   const handleAiClose = () => router.setParams({ ai: undefined });
-  const handleVoteCreatePress = () =>
-    router.push({ pathname: '/vote/create', params: { roomId: room.id } });
-  const handleSend = (text: string) => {
-    nextMineId.current += 1;
-    setMessages((current) => [
-      ...current,
-      { id: `mine-${nextMineId.current}`, type: 'mine', text },
-    ]);
-  };
+  const handleVoteCreatePress = () => router.push({ pathname: '/vote/create', params: { roomId } });
+  // AI 답변 · 요약을 내 메시지로 방에 보낸다. 방 사람들 모두에게 보인다.
   const handleShareToRoom = (text: string) => {
-    setMessages((current) => [
-      ...current,
-      {
-        // 신고 대상을 이 id 로 구분한다. 앱을 다시 켜도 예전 글과 겹치지 않게 시각을 쓴다.
-        id: `share-${Date.now()}`,
-        type: 'ai',
-        time: nowTime(),
-        text: text.replaceAll('**', ''),
-        actionLabel: 'AI 창 열기',
-      },
-    ]);
+    sendMessage(text.replaceAll('**', '').slice(0, MESSAGE_MAX_LENGTH));
     handleAiClose();
   };
-
-  useEffect(() => {
-    saveChatMessages(room.id, messages);
-  }, [messages, room.id]);
+  // 목록을 뒤집어 그려서 '끝'은 화면 맨 위다. 위로 다 올리면 더 오래된 메시지를 받는다.
+  const handleEndReached = () => {
+    if (hasNextPage && !messagesQuery.isFetching && !messagesQuery.isFetchNextPageError) {
+      void messagesQuery.fetchNextPage();
+    }
+  };
+  const handleRetry = () => {
+    if (roomQuery.error) {
+      void roomQuery.refetch();
+    }
+    if (messagesQuery.isFetchNextPageError) {
+      void messagesQuery.fetchNextPage();
+    } else if (messagesQuery.error) {
+      void messagesQuery.refetch();
+    }
+  };
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
@@ -194,37 +145,68 @@ export default function ChatRoomScreen() {
       >
         <ChatHeader onBackPress={handleBackPress} onMenuPress={handleMenuPress}>
           <Text style={styles.title} numberOfLines={1}>
-            {room.title}
+            {roomTitle}
           </Text>
-          <Text style={styles.subtitle}>멤버 4 · AI</Text>
+          {room && (
+            <Text style={styles.subtitle}>
+              {isConnected ? `멤버 ${memberCount} · AI` : '연결 중…'}
+            </Text>
+          )}
         </ChatHeader>
 
-        <ScrollView contentContainerStyle={styles.messages}>
-          <Text style={styles.date}>오늘</Text>
-          {messages.map((message) => (
-            <MessageItem
-              key={message.id}
-              message={message}
-              onReportPress={handleReportPress}
-              onAiActionPress={handleAiOpen}
+        {error && (
+          <View style={styles.error}>
+            <ErrorBanner message={toLoadErrorMessage(error)} onRetry={handleRetry} />
+          </View>
+        )}
+
+        {isLoading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator
+              accessibilityLabel="대화 불러오는 중"
+              color={theme.color.brand.primary}
             />
-          ))}
-        </ScrollView>
+          </View>
+        ) : (
+          // inverted: 최신 메시지가 맨 아래에 오고, 들어오자마자 맨 아래가 보인다.
+          <FlatList
+            inverted
+            data={messages}
+            keyExtractor={(message) => message.id}
+            renderItem={({ item }) => (
+              <MessageItem
+                message={item}
+                onReportPress={handleReportPress}
+                onAiActionPress={handleAiOpen}
+                onRetryPress={retryMessage}
+              />
+            )}
+            onEndReached={handleEndReached}
+            ListFooterComponent={
+              isFetchingNextPage ? (
+                <ActivityIndicator
+                  accessibilityLabel="지난 대화 불러오는 중"
+                  color={theme.color.brand.primary}
+                />
+              ) : undefined
+            }
+            style={styles.list}
+            contentContainerStyle={styles.messages}
+          />
+        )}
 
         <MessageComposer
           suggestions={suggestions}
           chipHint={isSuggesting ? 'AI가 보낼 말을 고르는 중이에요' : undefined}
           onAiPress={handleAiOpen}
-          onSend={handleSend}
+          onSend={room ? sendMessage : undefined}
         />
       </KeyboardAvoidingView>
 
       <ReportDialog
-        key={reportTarget?.id ?? 'closed'}
         target={reportTarget}
-        isSubmitting={isReporting}
         onCancel={handleReportClose}
-        onConfirm={(reason) => void handleReportConfirm(reason)}
+        onConfirm={handleReportClose}
       />
 
       {/* 닫아도 요약 · 대화를 유지하려고 패널을 지우지 않고 숨긴다. */}
@@ -232,16 +214,18 @@ export default function ChatRoomScreen() {
         style={isAiOpen ? styles.aiLayer : styles.aiLayerHidden}
         pointerEvents={isAiOpen ? 'auto' : 'none'}
       >
-        <AiRoomPanel
-          key={room.id}
-          roomId={room.id}
-          roomName={room.title}
-          memberCount={sampleMembers.length}
-          chatLog={chatLog}
-          onClose={handleAiClose}
-          onAskVote={handleVoteCreatePress}
-          onShareToRoom={handleShareToRoom}
-        />
+        {room && (
+          <AiRoomPanel
+            key={room.id}
+            roomId={room.id}
+            roomName={room.title}
+            memberCount={memberCount}
+            chatLog={chatLog}
+            onClose={handleAiClose}
+            onAskVote={handleVoteCreatePress}
+            onShareToRoom={handleShareToRoom}
+          />
+        )}
       </View>
     </SafeAreaView>
   );
@@ -266,14 +250,24 @@ const styles = StyleSheet.create({
   aiLayerHidden: {
     display: 'none',
   },
+  error: {
+    paddingTop: theme.space.md,
+    paddingHorizontal: theme.space.lg,
+  },
+  loading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  list: {
+    flex: 1,
+  },
   messages: {
+    // 메시지가 적으면 위에서부터 채운다 (뒤집힌 목록이라 flex-end 가 화면 위쪽이다)
+    flexGrow: 1,
+    justifyContent: 'flex-end',
     gap: theme.space.lg,
     paddingVertical: 20,
     paddingHorizontal: theme.space.lg,
-  },
-  date: {
-    ...theme.typography.small12,
-    textAlign: 'center',
-    color: theme.color.text.placeholder,
   },
 });

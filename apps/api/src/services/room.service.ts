@@ -1,6 +1,13 @@
+import type { RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
+import { toChatMessage } from '#common/utils/chat-message.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
-import type { RoomMemberRepository, RoomRepository, TransactionRunner } from '#repositories';
+import type {
+  MessageRepository,
+  RoomMemberRepository,
+  RoomRepository,
+  TransactionRunner,
+} from '#repositories';
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type RoomTransactionRepositories = {
@@ -19,7 +26,9 @@ export type LeaveRoomRepositories = {
 
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  roomMemberRepository: Pick<RoomMemberRepository, 'isActiveMember'>;
+  roomRepository: Pick<RoomRepository, 'findWithMembers'>;
+  roomMemberRepository: Pick<RoomMemberRepository, 'isActiveMember' | 'findJoinedRooms'>;
+  messageRepository: Pick<MessageRepository, 'findByIds' | 'countUnread'>;
   transactionRepository: TransactionRunner<RoomTransactionRepositories>;
 };
 
@@ -45,11 +54,20 @@ export async function leaveLockedRoom(
 }
 
 export class RoomService {
+  private readonly roomRepository: Deps['roomRepository'];
   private readonly roomMemberRepository: Deps['roomMemberRepository'];
+  private readonly messageRepository: Deps['messageRepository'];
   private readonly transactionRepository: Deps['transactionRepository'];
 
-  constructor({ roomMemberRepository, transactionRepository }: Deps) {
+  constructor({
+    roomRepository,
+    roomMemberRepository,
+    messageRepository,
+    transactionRepository,
+  }: Deps) {
+    this.roomRepository = roomRepository;
     this.roomMemberRepository = roomMemberRepository;
+    this.messageRepository = messageRepository;
     this.transactionRepository = transactionRepository;
   }
 
@@ -59,6 +77,58 @@ export class RoomService {
     if (!isMember) {
       throw roomNotFound();
     }
+  }
+
+  // 내가 들어가 있는 방 목록. 최근에 대화한 방이 앞이고, 메시지가 없는 방은 만든 시각으로 순서를 정한다.
+  async list(userId: string): Promise<RoomListResponse> {
+    const id = parseUserId(userId);
+    const joinedRooms = await this.roomMemberRepository.findJoinedRooms(id);
+    const lastMessageIds = joinedRooms.flatMap(({ lastMessageId }) => lastMessageId ?? []);
+    const [lastMessages, unreadCounts] = await Promise.all([
+      this.messageRepository.findByIds(lastMessageIds),
+      this.messageRepository.countUnread(
+        id,
+        joinedRooms.map((room) => ({
+          roomId: room.id,
+          lastReadMessageId: room.lastReadMessageId,
+        })),
+      ),
+    ]);
+    const lastMessageById = new Map(lastMessages.map((message) => [message.id, message]));
+
+    const rooms = joinedRooms
+      .map((room) => {
+        const lastMessage = lastMessageById.get(room.lastMessageId ?? 0) ?? null;
+        return { room, lastMessage, activeAt: lastMessage?.createdAt ?? room.createdAt };
+      })
+      .toSorted((a, b) => b.activeAt.getTime() - a.activeAt.getTime())
+      .map(({ room, lastMessage }) => ({
+        id: room.id.toString(),
+        title: room.title,
+        lastMessage: lastMessage && toChatMessage(lastMessage),
+        unreadCount: unreadCounts.get(room.id) ?? 0,
+        createdAt: room.createdAt.toISOString(),
+      }));
+    return { rooms };
+  }
+
+  // 방 정보와 멤버. 멤버만 볼 수 있다.
+  async get(userId: string, roomId: number): Promise<RoomDetailResponse> {
+    await this.assertMember(userId, roomId);
+    const room = await this.roomRepository.findWithMembers(roomId);
+    if (!room) {
+      throw roomNotFound();
+    }
+    return {
+      id: room.id.toString(),
+      title: room.title,
+      createdAt: room.createdAt.toISOString(),
+      members: room.members.map((member) => ({
+        id: member.id.toString(),
+        nickname: member.nickname,
+        photoUrl: member.profileImageUrl,
+      })),
+    };
   }
 
   // 멤버인지 확인하고, 방을 잠근 채로 onEnter(실시간 메시지를 받기 시작하는 일)를 실행한다.
