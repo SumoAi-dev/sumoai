@@ -1,6 +1,6 @@
-import type { AiChatLogMessage } from '@sumo-ai/shared';
+import { MESSAGE_PAGE_DEFAULT_LIMIT, type AiChatLogMessage } from '@sumo-ai/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,6 +16,7 @@ import ChatHeader from '@/components/chat-room/ChatHeader';
 import {
   toAiChatLog,
   toChatRoomMessages,
+  toPendingRows,
   type ChatRoomMessage,
 } from '@/components/chat-room/chatRoomMessage';
 import MessageComposer from '@/components/chat-room/MessageComposer';
@@ -25,9 +26,12 @@ import ErrorBanner from '@/components/ui/ErrorBanner';
 import useMessagesQuery from '@/hooks/queries/useMessagesQuery';
 import useRoomQuery from '@/hooks/queries/useRoomQuery';
 import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
+import { useRoomChat } from '@/hooks/useRoomChat';
 import { useAuth } from '@/providers/AuthProvider';
+import { useIsSocketConnected } from '@/providers/SocketProvider';
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
+import { mergeMessages } from '@/utils/mergeMessages';
 import { toLoadErrorMessage } from '@/utils/toLoadErrorMessage';
 
 type ReportTarget = { author: string; time: string; text: string };
@@ -46,7 +50,7 @@ const EMPTY_CHAT_LOG: AiChatLogMessage[] = [];
 
 const handleBackPress = () => goBackOrReplace('/rooms');
 
-// 채팅방. 지난 메시지는 서버에서 받는다. 새로 보낸 메시지는 아직 이 화면에만 쌓인다.
+// 채팅방. 지난 메시지는 조회 API 로, 새 메시지는 소켓으로 받는다.
 // 복사 · 신고 전송은 확인 창까지만 뜬다.
 export default function ChatRoomScreen() {
   const router = useRouter();
@@ -55,6 +59,8 @@ export default function ChatRoomScreen() {
   const roomQuery = useRoomQuery(roomId);
   const messagesQuery = useMessagesQuery(roomId);
   const { data: messagesData, dataUpdatedAt, hasNextPage, isFetchingNextPage } = messagesQuery;
+  const { liveMessages, pendingMessages, sendMessage, retryMessage } = useRoomChat(roomId);
+  const isConnected = useIsSocketConnected();
   const room = roomQuery.data;
   const roomTitle = room?.title ?? '';
   const memberCount = room?.members.length ?? 0;
@@ -62,29 +68,32 @@ export default function ChatRoomScreen() {
   const error = roomQuery.error ?? messagesQuery.error;
   const myUserId = user?.id ?? null;
 
-  // 이 화면에서 보낸 메시지. 서버 메시지처럼 최신이 맨 앞이다.
-  const [sentMessages, setSentMessages] = useState<ChatRoomMessage[]>([]);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
-  const nextMineId = useRef(0);
+
+  // 저장된 메시지 (최신이 맨 앞)
+  const savedMessages = useMemo(
+    () => mergeMessages(messagesData?.pages.flatMap((page) => page.messages) ?? [], liveMessages),
+    [messagesData, liveMessages],
+  );
 
   const messages = useMemo(() => {
-    const received = messagesData?.pages.flatMap((page) => page.messages) ?? [];
+    const latestAt = Date.parse(savedMessages[0]?.createdAt ?? '') || 0;
     return [
-      ...sentMessages,
-      ...toChatRoomMessages(received, {
+      ...toPendingRows(pendingMessages, savedMessages),
+      ...toChatRoomMessages(savedMessages, {
         myUserId,
-        now: new Date(dataUpdatedAt),
+        now: new Date(Math.max(dataUpdatedAt, latestAt)),
         hasOlder: hasNextPage,
       }),
     ];
-  }, [messagesData, sentMessages, myUserId, dataUpdatedAt, hasNextPage]);
+  }, [savedMessages, pendingMessages, myUserId, dataUpdatedAt, hasNextPage]);
 
-  // AI 에는 최근 한 페이지만 넘긴다. 위로 올려 옛날 대화를 받을 때마다 AI 를 다시 부르지 않게 한다.
+  // AI 에는 최근 메시지만 넘긴다. 위로 올려 옛날 대화를 받을 때마다 AI 를 다시 부르지 않게 한다.
   const chatLog = useMemo(() => {
-    const recent = messagesData?.pages[0]?.messages ?? [];
+    const recent = savedMessages.slice(0, MESSAGE_PAGE_DEFAULT_LIMIT);
     const rows = toChatRoomMessages(recent, { myUserId, now: new Date(0), hasOlder: true });
-    return toAiChatLog([...sentMessages, ...rows].toReversed());
-  }, [messagesData, sentMessages, myUserId]);
+    return toAiChatLog(rows.toReversed());
+  }, [savedMessages, myUserId]);
 
   const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
     roomTitle,
@@ -102,11 +111,6 @@ export default function ChatRoomScreen() {
   const handleAiOpen = () => router.setParams({ ai: '1' });
   const handleAiClose = () => router.setParams({ ai: undefined });
   const handleVoteCreatePress = () => router.push({ pathname: '/vote/create', params: { roomId } });
-  const handleSend = (text: string) => {
-    nextMineId.current += 1;
-    const message: ChatRoomMessage = { id: `mine-${nextMineId.current}`, type: 'mine', text };
-    setSentMessages((current) => [message, ...current]);
-  };
   // 목록을 뒤집어 그려서 '끝'은 화면 맨 위다. 위로 다 올리면 더 오래된 메시지를 받는다.
   const handleEndReached = () => {
     if (hasNextPage && !messagesQuery.isFetching && !messagesQuery.isFetchNextPageError) {
@@ -134,7 +138,11 @@ export default function ChatRoomScreen() {
           <Text style={styles.title} numberOfLines={1}>
             {roomTitle}
           </Text>
-          {room && <Text style={styles.subtitle}>멤버 {memberCount} · AI</Text>}
+          {room && (
+            <Text style={styles.subtitle}>
+              {isConnected ? `멤버 ${memberCount} · AI` : '연결 중…'}
+            </Text>
+          )}
         </ChatHeader>
 
         {error && (
@@ -161,6 +169,7 @@ export default function ChatRoomScreen() {
                 message={item}
                 onReportPress={handleReportPress}
                 onAiActionPress={handleAiOpen}
+                onRetryPress={retryMessage}
               />
             )}
             onEndReached={handleEndReached}
@@ -181,7 +190,7 @@ export default function ChatRoomScreen() {
           suggestions={suggestions}
           chipHint={isSuggesting ? 'AI가 보낼 말을 고르는 중이에요' : undefined}
           onAiPress={handleAiOpen}
-          onSend={handleSend}
+          onSend={room ? sendMessage : undefined}
         />
       </KeyboardAvoidingView>
 

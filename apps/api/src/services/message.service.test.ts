@@ -8,7 +8,7 @@ const CREATED_AT = new Date('2026-12-24T03:00:00.000Z');
 
 // 7번 사용자가 1번 · 2번 방의 멤버인 상태
 function setup() {
-  const saved: (MessageRecord & { clientMessageId: string })[] = [];
+  const saved: MessageRecord[] = [];
   const updateLastMessage = vi.fn(async () => {});
   const repositories = {
     roomRepository: { lockActive: async (id: number) => id <= 2, updateLastMessage },
@@ -63,6 +63,7 @@ describe('MessageService 메시지 보내기', () => {
       isNew: true,
       message: {
         id: '1',
+        clientMessageId: 'client-1',
         roomId: '1',
         senderType: 'user',
         sender: { id: '7', nickname: '재영', photoUrl: null },

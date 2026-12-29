@@ -1,10 +1,12 @@
 import type { AiChatLogMessage, ChatMessage } from '@sumo-ai/shared';
+import type { PendingMessage } from '@/hooks/useRoomChat';
 import { countDaysBetween, formatCalendarDate } from '@/utils/formatRelativeTime';
 
 // 채팅방 화면에 그리는 한 줄. 서버가 준 ChatMessage 를 이 모양으로 바꿔서 그린다.
 export type ChatRoomMessage =
   | { id: string; type: 'member'; author: string; time: string; text: string }
-  | { id: string; type: 'mine'; text: string }
+  // status 가 없으면 서버에 저장된 메시지
+  | { id: string; type: 'mine'; text: string; status?: 'sending' | 'failed' }
   | { id: string; type: 'aiStatus'; text: string }
   | { id: string; type: 'ai'; time: string; text: string; actionLabel: string }
   // 가운데 회색 글자: 날짜, 시스템 메시지
@@ -76,6 +78,23 @@ export function toChatRoomMessages(
       ? [row, { id: `date-${message.id}`, type: 'notice', text: formatDateLabel(date, now) }]
       : [row];
   });
+}
+
+// 보내는 중이거나 보내지 못한 내 메시지. 서버가 저장했는데 답만 못 받았을 수도 있어서,
+// 저장된 메시지에 같은 것이 있으면 뺀다. 빼지 않으면 같은 메시지가 두 번 보인다.
+export function toPendingRows(
+  pendingMessages: PendingMessage[],
+  savedMessages: ChatMessage[],
+): ChatRoomMessage[] {
+  const savedIds = new Set(savedMessages.map((message) => message.clientMessageId));
+  return pendingMessages
+    .filter((pending) => !savedIds.has(pending.clientMessageId))
+    .map(({ clientMessageId, content, status }) => ({
+      id: clientMessageId,
+      type: 'mine',
+      text: content,
+      status,
+    }));
 }
 
 // AI 가 읽을 단체방 대화 (오래된 것부터). 내 메시지는 '나'로 하고, 날짜 · AI 진행 표시 줄은 뺀다.
