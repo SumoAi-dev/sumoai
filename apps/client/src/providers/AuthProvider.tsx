@@ -150,10 +150,7 @@ function AuthProvider({ children }: AuthProviderProps) {
     if (session) {
       const generation = sessionGeneration.current;
       try {
-        const refreshToken = await tokenStore.getLatestRefreshToken();
-        if (refreshToken !== null) {
-          await postLogout(refreshToken);
-        }
+        await tokenStore.signOut(postLogout);
       } catch (error) {
         if (toAppError(error).kind === 'network') {
           throw error;
