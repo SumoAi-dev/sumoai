@@ -58,7 +58,8 @@ export function useRoomChat(roomId: string) {
         // 첫 조회가 아직 진행 중이면 끝나기를 기다린다. 입장 전에 시작한 조회라 한 번 더 받아야 한다.
         await queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
       }
-      await queryClient.refetchQueries({ queryKey });
+      // 실패하면 에러를 던지게 해서, join 이 잠시 뒤 다시 입장하고 다시 조회한다.
+      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
     };
 
     // 연결될 때마다 다시 입장해야 한다. 서버는 끊긴 소켓이 있던 방을 기억하지 않는다.
@@ -78,7 +79,7 @@ export function useRoomChat(roomId: string) {
           return;
         }
       } catch {
-        // 답을 못 받았다. 끊긴 것이면 connect 때 다시 입장한다.
+        // 입장 답을 못 받았거나 놓친 메시지를 조회하지 못했다. 끊긴 것이면 connect 때 다시 입장한다.
       }
       if (!isLeft && socket.connected) {
         retryTimer = setTimeout(() => void join(), JOIN_RETRY_DELAY_MS);

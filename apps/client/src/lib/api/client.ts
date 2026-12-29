@@ -54,12 +54,17 @@ function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   return typeof value === 'object' && value !== null && 'error' in value;
 }
 
-// fetch 가 응답을 받지 못하면(연결 실패 · 시간 초과로 끊음) NetworkError 로 바꾼다.
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+// 응답을 끝까지 받지 못하면(연결 실패 · 시간 초과로 끊음) NetworkError 로 바꾼다.
+// 헤더만 오고 본문이 멈출 수도 있어서, 본문을 다 읽을 때까지 시간을 잰다.
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+): Promise<{ res: Response; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    return { res, text: await res.text() };
   } catch (error) {
     throw new NetworkError(`${url} 에 연결하지 못했습니다`, { cause: error });
   } finally {
@@ -84,6 +89,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 }
 
+// JSON 이 아니거나 비어 있으면 null
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 async function sendRequest<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = 'GET', body, accessToken } = options;
   const headers: Record<string, string> = {};
@@ -94,7 +108,7 @@ async function sendRequest<T>(path: string, options: RequestOptions): Promise<T>
     headers.Authorization = `Bearer ${accessToken}`;
   }
 
-  const res = await fetchWithTimeout(`${API_URL}${path}`, {
+  const { res, text } = await fetchWithTimeout(`${API_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -107,7 +121,7 @@ async function sendRequest<T>(path: string, options: RequestOptions): Promise<T>
     return undefined as T;
   }
 
-  const json: unknown = await res.json().catch(() => null);
+  const json = parseJson(text);
   if (!res.ok) {
     const error = isApiErrorResponse(json) ? json.error : null;
     throw new ApiError(
