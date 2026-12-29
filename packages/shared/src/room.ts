@@ -36,3 +36,13 @@ export type RoomDetailResponse = {
 export type RoomReadRequest = {
   messageId: string;
 };
+
+// POST : /rooms
+export type CreateRoomRequest = {
+  title: string;
+};
+
+export type CreateRoomResponse = {
+  id: string;
+  title: string;
+};
