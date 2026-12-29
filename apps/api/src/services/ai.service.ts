@@ -126,10 +126,8 @@ export class AiService {
   // deps 를 그대로 들고 있다가 쓸 때 꺼낸다. 그래야 AI 를 처음 부를 때 클라이언트가 만들어진다.
   constructor(private readonly deps: Deps) {}
 
-  // TODO: 지금 앱은 chatRoomMock 의 예시 방 id(japan-trip 등)를 보내서 DB 의 방(숫자 id)과 이어지지 않는다.
-  // 그래서 멤버 확인 없이 사용자별로 정리본을 따로 둔다.
-  // 앱이 DB 의 방 id 를 쓰게 되면 RoomMember 로 그 방의 멤버인지 확인하고(leftAt 이 있으면 나간 사람이라 막는다),
-  // 키에서 userId 를 빼 정리본을 방 단위로 같이 쓴다.
+  // 방 멤버인지는 부르기 전에 ai.controller.ts 가 확인한다.
+  // TODO: 지금은 사용자별로 정리본을 따로 둔다. 방 단위로 같이 쓰려면 키에서 userId 를 뺀다.
   summarize(userId: string, request: AiSummaryRequest): Promise<AiSummaryResponse> {
     const key = summaryKey(userId, request);
     // 앞 요청이 실패해도 다음 요청은 돌린다. 차례가 오면 그때의 정리본 · 시각을 다시 읽는다.
