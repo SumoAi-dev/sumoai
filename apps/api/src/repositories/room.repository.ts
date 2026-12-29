@@ -55,7 +55,7 @@ export class RoomRepository {
   }
 
   // 방 저장 함수 : 방 저장 당시 트랜잭션이 필요하기 때문에, 해당 방식 염두
-  async create(input: CreateRoomInput): Promise<CreatedRooms> {
+  async create(input: CreateRoomInput): Promise<CreatedRoom> {
     const row = await this.db.orm.public.Room.create(input);
 
     return {
