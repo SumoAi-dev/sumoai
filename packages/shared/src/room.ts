@@ -58,3 +58,8 @@ export type InvitePreviewResponse = {
   title: string;
   memberCount: number;
 };
+
+// POST /invites/:inviteCode/join. 이미 멤버여도 같은 모양으로 답한다.
+export type JoinRoomResponse = {
+  roomId: string;
+};

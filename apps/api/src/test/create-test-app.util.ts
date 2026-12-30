@@ -47,7 +47,7 @@ type Options = {
   roomService?: Partial<
     Pick<
       RoomService,
-      'list' | 'get' | 'create' | 'getInvite' | 'getInvitePreview' | 'markRead' | 'leave'
+      'list' | 'get' | 'create' | 'getInvite' | 'getInvitePreview' | 'join' | 'markRead' | 'leave'
     >
   >;
   listMessages?: MessageService['list'];
@@ -120,8 +120,10 @@ export function createTestApp({
     inviteController: new InviteController({
       roomService: {
         getInvitePreview: async () => ({ title: '', memberCount: 0 }),
+        join: async () => ({ roomId: '1' }),
         ...roomService,
       },
+      requireAuth,
     }),
     messageController: new MessageController({
       messageService: { list: listMessages },

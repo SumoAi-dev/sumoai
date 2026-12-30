@@ -17,6 +17,7 @@ export type InvitedRoom = {
   id: number;
   title: string;
   inviteExpiresAt: Date;
+  lastMessageId: number | null;
   memberCount: number;
 };
 
@@ -99,6 +100,7 @@ export class RoomRepository {
       id: row.id,
       title: row.title,
       inviteExpiresAt: row.inviteExpiresAt,
+      lastMessageId: row.lastMessageId,
       memberCount: row.members.length,
     };
   }

@@ -1,6 +1,7 @@
 import type {
   CreateRoomResponse,
   InvitePreviewResponse,
+  JoinRoomResponse,
   RoomDetailResponse,
   RoomInviteResponse,
   RoomListResponse,
@@ -24,7 +25,13 @@ type RoomTransactionRepositories = {
   userRepository: Pick<UserRepository, 'lockActive'>;
   roomRepository: Pick<
     RoomRepository,
-    'create' | 'lockActive' | 'transferOwner' | 'softDelete' | 'findInvite' | 'updateInvite'
+    | 'create'
+    | 'lockActive'
+    | 'transferOwner'
+    | 'softDelete'
+    | 'findInvite'
+    | 'findByInviteCode'
+    | 'updateInvite'
   >;
   roomMemberRepository: Pick<
     RoomMemberRepository,
@@ -52,6 +59,14 @@ type Deps = {
 // 방이 없는 것과 멤버가 아닌 것을 구분해 주지 않는다. 구분하면 남의 방이 있는지 알아낼 수 있다.
 export function roomNotFound() {
   return new HttpError(404, 'ROOM_NOT_FOUND', '채팅방을 찾을 수 없습니다.');
+}
+
+function inviteNotFound() {
+  return new HttpError(404, 'INVITE_NOT_FOUND', '초대 링크를 찾을 수 없습니다.');
+}
+
+function inviteExpired() {
+  return new HttpError(410, 'INVITE_EXPIRED', '만료된 초대 링크입니다.');
 }
 
 // 방을 잠근 트랜잭션 안에서만 쓴다. 방 나가기와 회원 탈퇴가 같이 쓴다.
@@ -186,12 +201,49 @@ export class RoomService {
   async getInvitePreview(inviteCode: string): Promise<InvitePreviewResponse> {
     const room = await this.roomRepository.findByInviteCode(inviteCode);
     if (!room) {
-      throw new HttpError(404, 'INVITE_NOT_FOUND', '초대 링크를 찾을 수 없습니다.');
+      throw inviteNotFound();
     }
     if (room.inviteExpiresAt <= new Date()) {
-      throw new HttpError(410, 'INVITE_EXPIRED', '만료된 초대 링크입니다.');
+      throw inviteExpired();
     }
     return { title: room.title, memberCount: room.memberCount };
+  }
+
+  // 초대 코드로 방에 들어간다. 이미 멤버면 아무것도 바꾸지 않고 방 id 만 돌려준다.
+  // 회원 탈퇴와 같은 순서(사용자 → 방)로 잠근다. 순서가 다르면 서로 기다리다 둘 중 하나가 실패할 수 있다.
+  async join(userId: string, inviteCode: string): Promise<JoinRoomResponse> {
+    const id = parseUserId(userId);
+
+    return this.transactionRepository.run(
+      async ({ userRepository, roomRepository, roomMemberRepository }) => {
+        // 탈퇴해도 이미 받은 액세스 토큰은 만료될 때까지 통과하므로 여기서 확인한다.
+        const user = await userRepository.lockActive(id);
+        if (!user) {
+          throw new HttpError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
+        }
+
+        const found = await roomRepository.findByInviteCode(inviteCode);
+        if (!found || !(await roomRepository.lockActive(found.id))) {
+          throw inviteNotFound();
+        }
+        // 잠그기를 기다리는 동안 코드나 마지막 메시지가 바뀌었을 수 있어서 다시 읽는다.
+        const room = await roomRepository.findByInviteCode(inviteCode);
+        if (!room) {
+          throw inviteNotFound();
+        }
+
+        // 이미 멤버인데 join 하면 들어온 시각과 읽은 곳이 바뀐다.
+        const isRoomMember = await roomMemberRepository.isActiveMember(room.id, id);
+        if (!isRoomMember) {
+          if (room.inviteExpiresAt <= new Date()) {
+            throw inviteExpired();
+          }
+          // 들어오기 전의 대화는 읽은 것으로 쳐서 안 읽은 개수가 0 부터 시작한다.
+          await roomMemberRepository.join(room.id, id, room.lastMessageId);
+        }
+        return { roomId: room.id.toString() };
+      },
+    );
   }
 
   // 방을 만들고 만든 사람을 방장이자 첫 멤버로 넣는다. 하나라도 실패하면 모두 되돌린다.
