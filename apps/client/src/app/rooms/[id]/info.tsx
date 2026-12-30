@@ -19,6 +19,7 @@ import ErrorBanner from '@/components/ui/ErrorBanner';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import useLeaveRoomMutation from '@/hooks/mutations/useLeaveRoomMutation';
 import useRoomQuery from '@/hooks/queries/useRoomQuery';
+import useCopyInviteLink from '@/hooks/useCopyInviteLink';
 import { toAppError } from '@/lib/appError';
 import { useAuth } from '@/providers/AuthProvider';
 import { theme } from '@/styles/theme';
@@ -163,7 +164,7 @@ function createDrawerController(roomId: string) {
 // 채팅방 정보. 채팅방 위에 오른쪽에서 밀려 들어오는 패널이다.
 // 화면 전환 애니메이션은 끄고([id]/_layout.tsx), 배경 페이드 · 패널 슬라이드를 여기서 직접 움직인다.
 // 패널을 오른쪽으로 밀어도 닫힌다.
-// 초대 링크 복사 · 알림 끄기는 아직 기능이 없고, AI 추가 의견 개수와 투표는 예시 내용이다.
+// 알림 끄기는 아직 기능이 없고, AI 추가 의견 개수와 투표는 예시 내용이다.
 export default function RoomInfoScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -174,6 +175,7 @@ export default function RoomInfoScreen() {
   // 이미 나간 방이면 전에 받아 둔 제목 · 멤버를 보여 주지 않는다
   const room = toAppError(error).code === 'ROOM_NOT_FOUND' ? undefined : data;
   const leaveMutation = useLeaveRoomMutation(roomId);
+  const { copyInviteLink, isCopying } = useCopyInviteLink();
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
   const [drawer] = useState(() => createDrawerController(roomId));
   const { progress } = drawer;
@@ -227,6 +229,8 @@ export default function RoomInfoScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="초대 링크 복사"
+            disabled={isCopying}
+            onPress={() => void copyInviteLink(roomId)}
             style={styles.circleButton}
           >
             <LinkIcon size={16} color={theme.color.text.primary} strokeWidth={2.2} />

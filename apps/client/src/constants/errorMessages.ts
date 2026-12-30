@@ -49,6 +49,13 @@ export const ERROR_MESSAGES = {
   roomNotFound: '채팅방을 찾을 수 없어요.',
   roomLeaveFailed: '방에서 나가지 못했어요. 다시 시도해 주세요.',
 
+  // 채팅방 만들기 · 초대
+  roomCreateFailed: '채팅방을 만들지 못했어요. 다시 시도해 주세요.',
+  inviteCopyFailed: '초대 링크를 복사하지 못했어요. 다시 시도해 주세요.',
+  // 만료됐거나(410 INVITE_EXPIRED) 없는 코드일 때(404 INVITE_NOT_FOUND)
+  inviteUnavailable: '만료되었거나 사용할 수 없는 초대 링크예요.',
+  inviteJoinFailed: '채팅방에 참여하지 못했어요. 다시 시도해 주세요.',
+
   // 프로필 수정
   profileSaveFailed: '저장하지 못했어요 · 입력한 내용은 그대로예요',
 

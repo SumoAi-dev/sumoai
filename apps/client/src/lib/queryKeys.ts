@@ -18,4 +18,7 @@ export const queryKeys = {
     // 내 선택 · 수정 권한이 사람마다 달라서 사용자 id 도 넣는다. 다른 사람으로 로그인하면 새로 받는다.
     detail: (userId: string, voteId: string) => ['votes', userId, voteId] as const,
   },
+  invites: {
+    detail: (inviteCode: string) => ['invites', inviteCode] as const,
+  },
 };

@@ -9,8 +9,8 @@ interface MessageComposerProps {
   suggestions: AiMessageSuggestion[];
   // 칩이 없을 때 보여 줄 안내. 없으면 기본 문구.
   chipHint?: string;
-  // 방 제목이 없을 때처럼 입력을 막아야 하면 true
-  isDisabled?: boolean;
+  // 넘기면 입력을 막고, 입력칸 자리에 이 안내를 보여 준다. 아직 방이 없는 새 채팅방에서 쓴다.
+  disabledHint?: string;
   onAiPress?: () => void;
   onSend?: (text: string) => void;
 }
@@ -20,10 +20,11 @@ interface MessageComposerProps {
 function MessageComposer({
   suggestions,
   chipHint,
-  isDisabled = false,
+  disabledHint,
   onAiPress,
   onSend,
 }: MessageComposerProps) {
+  const isDisabled = disabledHint !== undefined;
   const hasSuggestions = suggestions.length > 0;
   const [draft, setDraft] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
@@ -104,7 +105,7 @@ function MessageComposer({
         )}
         {isDisabled ? (
           <View style={[styles.inputBox, styles.inputBoxDisabled]}>
-            <Text style={styles.disabledText}>방 제목을 먼저 입력해 주세요</Text>
+            <Text style={styles.disabledText}>{disabledHint}</Text>
           </View>
         ) : (
           <View style={styles.inputBox}>
