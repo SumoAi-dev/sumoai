@@ -72,7 +72,11 @@ function AiChat({
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const isAnalyzing = summary.status === 'analyzing';
-  const isEmpty = messages.length === 0 && summary.lines.length === 0 && !isAnalyzing;
+  const isEmpty =
+    messages.length === 0 &&
+    summary.lines.length === 0 &&
+    summary.questions.length === 0 &&
+    !isAnalyzing;
   const isThinking = messages.some((message) => message.kind === 'thinking') || isAnalyzing;
   const isAllSet = messages.some((message) => message.kind === 'confirm');
   const askedIds = messages.flatMap((message) =>

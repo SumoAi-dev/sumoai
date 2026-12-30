@@ -55,6 +55,20 @@ describe('shouldReplaceSummary', () => {
     expect(shouldReplaceSummary(skipped, 'summary-a')).toBe(true);
   });
 
+  it('문장 없이 질문만 있는 저장된 요약도 반영한다', () => {
+    const question = {
+      id: 'summary-b-1',
+      itemKey: 'lodging',
+      chip: '숙소는?',
+      question: '숙소는 어디로 할까요?',
+      evidence: '',
+      options: [],
+    };
+    expect(shouldReplaceSummary({ ...skipped, lines: [], questions: [question] }, undefined)).toBe(
+      true,
+    );
+  });
+
   it('방에 다시 들어와 받은 요약이 없으면 저장된 요약을 반영한다', () => {
     expect(shouldReplaceSummary(skipped, undefined)).toBe(true);
   });

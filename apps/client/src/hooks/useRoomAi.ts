@@ -44,16 +44,13 @@ export function isAutoPausedOn(pausedDay: string, now: number): boolean {
 // 응답을 화면 정리본으로 바꿀지. 새 요약(ready)이면 늘 바꾼다.
 // 건너뛴 응답이어도 마지막으로 반영한 것과 다른 정리본이면 바꾼다. 서버가 저장한 뒤 응답만 끊긴 경우,
 // 또는 방에 다시 들어와 아직 받은 게 없는 경우다. 같은 정리본이면 직접 고친 줄을 덮지 않는다.
+// 요약 문장 없이 질문만 있는 정리본도 있어서 lines 가 비었는지는 보지 않는다.
 export function shouldReplaceSummary(
   result: AiSummaryResponse,
   appliedSummaryId: string | undefined,
 ): boolean {
   if (result.status === 'ready') return true;
-  return (
-    result.lines.length > 0 &&
-    result.summaryId !== undefined &&
-    result.summaryId !== appliedSummaryId
-  );
+  return result.summaryId !== undefined && result.summaryId !== appliedSummaryId;
 }
 
 const EMPTY_SUMMARY: Summary = { status: 'idle', lines: [], questions: [] };
