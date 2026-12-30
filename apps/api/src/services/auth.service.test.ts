@@ -119,6 +119,21 @@ describe('AuthService 로그인', () => {
     expect(second.user.id).toBe(first.user.id);
   });
 
+  it('이메일 계정이 쓰는 이메일로 구글 로그인하면 새 계정을 만들지 않고 409', async () => {
+    const { authService, userRepository } = setup();
+    await userRepository.create({
+      provider: 'email',
+      providerUserId: null,
+      nickname: '재영',
+      email: identity.email,
+      profileImageUrl: null,
+      passwordHash: 'hash',
+    });
+
+    await expectHttpError(authService.loginWithGoogle(GOOD_ID_TOKEN), 'EMAIL_USED_BY_PASSWORD');
+    expect(userRepository.users.size).toBe(1);
+  });
+
   it('구글 토큰 검증에 실패하면 로그인하지 않는다', async () => {
     const { authService } = setup();
 

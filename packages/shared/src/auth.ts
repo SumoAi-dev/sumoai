@@ -1,9 +1,10 @@
 // 로그인 · 토큰 API 의 요청 · 응답 타입. client 와 api 가 같이 쓴다.
+import type { AgreeConsentsRequest } from './user.ts';
 
 export type AuthUser = {
   // DB 의 bigint id 를 문자열로 보낸다 (예: "12")
   id: string;
-  // 구글은 항상 있지만, 나중에 다른 로그인을 붙이면 없을 수 있다
+  // 구글 · 이메일 로그인은 항상 있다. 나중에 다른 로그인을 붙이면 없을 수 있다
   email: string | null;
   nickname: string;
   photoUrl: string | null;
@@ -29,6 +30,77 @@ export type GoogleLoginResponse = AuthTokens & {
   user: AuthUser;
   // false 면 약관 동의 화면을 보여 준다
   hasAgreedTerms: boolean;
+};
+
+// 로그인 응답은 로그인 방법(구글 · 이메일 · 개발용)과 상관없이 모양이 같다
+export type LoginResponse = GoogleLoginResponse;
+
+// 이메일은 항상 이 값으로 비교하고 저장한다. 'Jae@Example.com ' 과 'jae@example.com' 은 같은 이메일이다.
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+const EMAIL_MAX_LENGTH = 254;
+const EMAIL_PATTERN = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+
+// 앱(입력할 때)과 서버(저장할 때)가 같은 규칙으로 검사한다.
+export function isValidEmail(email: string): boolean {
+  const normalized = normalizeEmail(email);
+  return normalized.length <= EMAIL_MAX_LENGTH && EMAIL_PATTERN.test(normalized);
+}
+
+export const EMAIL_INVALID_MESSAGE = '이메일 주소를 확인해 주세요.';
+
+// 비밀번호 규칙: 8자 이상, 영문과 숫자를 모두 포함. 아주 긴 값으로 서버를 느리게 하지 못하게 최대 길이도 둔다.
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_RULE_MESSAGE = `${PASSWORD_MIN_LENGTH}자 이상, 영문과 숫자를 섞어 주세요`;
+
+export function isValidPassword(password: string): boolean {
+  return (
+    password.length >= PASSWORD_MIN_LENGTH &&
+    password.length <= PASSWORD_MAX_LENGTH &&
+    /[a-zA-Z]/.test(password) &&
+    /[0-9]/.test(password)
+  );
+}
+
+// POST /auth/login → LoginResponse. 틀리면 401 LOGIN_FAILED, 여러 번 틀리면 429 TOO_MANY_REQUESTS
+export type EmailLoginRequest = {
+  email: string;
+  password: string;
+};
+
+// 메일로 보내는 인증번호의 자릿수
+export const EMAIL_CODE_LENGTH = 6;
+
+// POST /auth/signup/code: 가입할 이메일로 인증번호를 보낸다
+export type SignupCodeRequest = {
+  email: string;
+};
+
+export type SignupCodeResponse = {
+  // 인증번호를 쓸 수 있는 시간(초)
+  expiresIn: number;
+  // 이 시간(초)이 지나야 다시 보낼 수 있다
+  resendIn: number;
+};
+
+// POST /auth/signup/verify: 인증번호를 확인하고, 가입할 때 한 번만 쓰는 확인표를 받는다
+export type VerifySignupCodeRequest = {
+  email: string;
+  code: string;
+};
+
+export type VerifySignupCodeResponse = {
+  signupToken: string;
+};
+
+// POST /auth/signup → 201 LoginResponse. 이메일은 확인표에 묶여 있어서 따로 보내지 않는다.
+export type SignupRequest = AgreeConsentsRequest & {
+  signupToken: string;
+  name: string;
+  password: string;
 };
 
 // POST /auth/refresh

@@ -1,20 +1,42 @@
-import type { GoogleLoginResponse, MeResponse, RefreshTokenResponse } from '@sumo-ai/shared';
-import { Router, type RequestHandler } from 'express';
+import type {
+  GoogleLoginResponse,
+  LoginResponse,
+  MeResponse,
+  RefreshTokenResponse,
+  SignupCodeResponse,
+  VerifySignupCodeResponse,
+} from '@sumo-ai/shared';
+import { Router, type Request, type RequestHandler } from 'express';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
-import type { AuthService } from '#services';
-import { googleLoginSchema, logoutSchema, refreshTokenSchema } from './auth.dto.ts';
+import type { AuthService, EmailAuthService } from '#services';
+import {
+  emailLoginSchema,
+  googleLoginSchema,
+  logoutSchema,
+  refreshTokenSchema,
+  signupCodeSchema,
+  signupSchema,
+  verifySignupCodeSchema,
+} from './auth.dto.ts';
 
 type Deps = {
   authService: AuthService;
+  emailAuthService: EmailAuthService;
   requireAuth: RequestHandler;
 };
+
+// 시도 횟수를 세는 데 쓰는 접속 주소.
+// TODO: 로드밸런서 뒤에 배포하면 모두 같은 주소로 보인다. 배포할 때 Express 의 trust proxy 를 맞춘다.
+function clientIp(req: Request): string {
+  return req.ip ?? 'unknown';
+}
 
 // /auth 아래 경로. controller.ts 에서 /auth 에 붙는다.
 export class AuthController {
   readonly router = Router();
 
-  constructor({ authService, requireAuth }: Deps) {
+  constructor({ authService, emailAuthService, requireAuth }: Deps) {
     // 로그인 (처음이면 가입까지)
     this.router.post(
       '/google',
@@ -22,6 +44,48 @@ export class AuthController {
         const { idToken } = googleLoginSchema.parse(req.body);
         const body: GoogleLoginResponse = await authService.loginWithGoogle(idToken);
         res.json(body);
+      }),
+    );
+
+    // 이메일 + 비밀번호 로그인
+    this.router.post(
+      '/login',
+      asyncHandler(async (req, res) => {
+        const { email, password } = emailLoginSchema.parse(req.body);
+        const body: LoginResponse = await emailAuthService.login(email, password, clientIp(req));
+        res.json(body);
+      }),
+    );
+
+    // 이메일 회원가입 1: 인증번호 보내기
+    this.router.post(
+      '/signup/code',
+      asyncHandler(async (req, res) => {
+        const { email } = signupCodeSchema.parse(req.body);
+        const body: SignupCodeResponse = await emailAuthService.sendSignupCode(
+          email,
+          clientIp(req),
+        );
+        res.json(body);
+      }),
+    );
+
+    // 이메일 회원가입 2: 인증번호 확인
+    this.router.post(
+      '/signup/verify',
+      asyncHandler(async (req, res) => {
+        const { email, code } = verifySignupCodeSchema.parse(req.body);
+        const body: VerifySignupCodeResponse = await emailAuthService.verifySignupCode(email, code);
+        res.json(body);
+      }),
+    );
+
+    // 이메일 회원가입 3: 약관에 동의하고 계정 만들기
+    this.router.post(
+      '/signup',
+      asyncHandler(async (req, res) => {
+        const body: LoginResponse = await emailAuthService.signup(signupSchema.parse(req.body));
+        res.status(201).json(body);
       }),
     );
 

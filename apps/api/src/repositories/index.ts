@@ -7,6 +7,12 @@ export {
   type ReadPosition,
 } from './message.repository.ts';
 export {
+  EmailCodeRepository,
+  type EmailCodePurpose,
+  type EmailCodeRecord,
+  type IssueEmailCodeInput,
+} from './email-code.repository.ts';
+export {
   RefreshTokenRepository,
   type CreateRefreshTokenInput,
   type RefreshTokenRecord,
@@ -19,7 +25,12 @@ export {
   type TransactionRunner,
 } from './transaction.repository.ts';
 export { UserConsentRepository, type AgreedConsent } from './user-consent.repository.ts';
-export { UserRepository, type CreateUserInput, type User } from './user.repository.ts';
+export {
+  UserRepository,
+  type CreateUserInput,
+  type User,
+  type UserWithPassword,
+} from './user.repository.ts';
 export { ReportRepository, type NewReport, type ReportRecord } from './report.repository.ts';
 export {
   VoteRepository,

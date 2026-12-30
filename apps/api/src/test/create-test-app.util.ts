@@ -22,6 +22,7 @@ import {
 import {
   AiService,
   AuthService,
+  EmailAuthService,
   UserService,
   VoteService,
   type MessageService,
@@ -29,6 +30,7 @@ import {
   type RoomService,
 } from '#services';
 import {
+  MemoryEmailCodeRepository,
   MemoryRefreshTokenRepository,
   MemoryTransactionRepository,
   MemoryUserConsentRepository,
@@ -57,12 +59,16 @@ export function createTestApp({
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
   const userConsentRepository = new MemoryUserConsentRepository();
+  const emailCodeRepository = new MemoryEmailCodeRepository();
+  // 메일로 보낸 인증번호. 테스트에서 메일함 대신 꺼내 본다.
+  const sentCodes = new Map<string, string>();
   const voteRepository = new MemoryVoteRepository(userRepository);
   const { roomRepository, roomMemberRepository } = createMemoryRoomRepositories();
   const transactionRepository = new MemoryTransactionRepository({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    emailCodeRepository,
     voteRepository,
     roomRepository,
     roomMemberRepository,
@@ -75,6 +81,18 @@ export function createTestApp({
     userRepository,
     refreshTokenRepository,
     userConsentRepository,
+    transactionRepository,
+  });
+  const emailAuthService = new EmailAuthService({
+    authService,
+    mailProvider: {
+      sendSignupCode: async (email, code) => {
+        sentCodes.set(email, code);
+      },
+    },
+    tokenProvider,
+    userRepository,
+    emailCodeRepository,
     transactionRepository,
   });
   const userService = new UserService({ userRepository, transactionRepository });
@@ -90,7 +108,7 @@ export function createTestApp({
       roomService: { assertMember: async () => {} },
       requireAuth,
     }),
-    authController: new AuthController({ authService, requireAuth }),
+    authController: new AuthController({ authService, emailAuthService, requireAuth }),
     userController: new UserController({ userService, socketProvider, requireAuth }),
     // 로그인 테스트는 신고 API 를 부르지 않는다. 저장소는 DB 가 필요해서 빈 값으로 둔다.
     reportController: new ReportController({
@@ -123,7 +141,11 @@ export function createTestApp({
       provider: 'google',
       providerUserId,
       nickname,
-      email: 'jaeyoung@example.com',
+      // 한 이메일은 한 명만 쓸 수 있어서, 여러 명을 만들면 이메일도 다르게 한다
+      email:
+        providerUserId === 'google-sub-1'
+          ? 'jaeyoung@example.com'
+          : `${providerUserId}@example.com`,
       profileImageUrl: null,
     });
     const accessToken = await tokenProvider.signAccessToken(user.id.toString());
@@ -134,6 +156,9 @@ export function createTestApp({
     app: createApp({ env, controller }),
     createLoggedInUser,
     userRepository,
+    userConsentRepository,
+    emailCodeRepository,
+    sentCodes,
     voteRepository,
     voteService,
     socketProvider,

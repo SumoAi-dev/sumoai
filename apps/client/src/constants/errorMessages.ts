@@ -7,7 +7,31 @@ export const ERROR_MESSAGES = {
   server: '잠시 후 다시 시도해 주세요.',
 
   // 로그인 · 약관
-  loginFailed: '로그인하지 못했어요. 다시 시도해 주세요.',
+  loginFailed: '일시적인 문제로 로그인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  // 비밀번호를 여러 번 틀려서 서버가 잠시 막았을 때 (429 TOO_MANY_REQUESTS)
+  loginLocked: '로그인을 여러 번 시도해서 잠시 막혔어요. 10분쯤 뒤에 다시 해 주세요.',
+  loginNetwork: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
+  googleLoginFailed: 'Google 로그인을 확인하지 못했어요. Google 버튼을 다시 눌러 주세요.',
+  // 어느 쪽이 틀렸는지 알려 주지 않는다 (가입된 이메일을 알아낼 수 없게).
+  // Google 안내도 Google 가입자에게만이 아니라 실패한 모든 사람에게 똑같이 보여 준다.
+  loginWrong:
+    '이메일 또는 비밀번호가 맞지 않아요. Google로 가입했다면 Google 버튼으로 로그인해 주세요.',
+  tooManyRequests: '잠시 후 다시 시도해 주세요.',
+  accountSuspended: '이용이 정지된 계정이에요.',
+  emailTaken: '이미 가입된 이메일이에요. 로그인해 주세요.',
+  emailUsedByGoogle: 'Google로 가입된 이메일이에요. Google로 로그인해 주세요.',
+  emailUsedByPassword:
+    '이메일과 비밀번호로 가입한 계정이에요. 위에 이메일과 비밀번호를 입력해 주세요.',
+
+  // 이메일 회원가입
+  passwordMismatch: '비밀번호가 서로 달라요.',
+  codeSendFailed: '인증번호를 보내지 못했어요. 다시 시도해 주세요.',
+  codeWrong: '인증번호가 맞지 않아요.',
+  codeExpired: '인증번호가 만료됐어요. 다시 보내 주세요.',
+  codeVerifyFailed: '인증번호를 확인하지 못했어요. 다시 시도해 주세요.',
+  signupTokenExpired: '시간이 지나 처음부터 다시 해 주세요.',
+  signupFailed: '가입하지 못했어요. 다시 시도해 주세요.',
+
   googleButtonLoadFailed: '구글 로그인 버튼을 불러오지 못했어요.',
   termsSaveFailed: '동의를 저장하지 못했어요. 다시 시도해 주세요.',
   // [제안] 시안 없음: 앱이 보여 준 약관이 서버의 현재 버전과 다를 때 (409 OUTDATED_TERMS)

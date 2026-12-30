@@ -10,7 +10,8 @@ interface AgreementRowProps {
   label: string;
   isChecked: boolean;
   onToggle: () => void;
-  onViewPress: () => void;
+  // 넘기지 않으면 「보기」가 없다 (읽을 약관이 없는 만 18세 확인)
+  onViewPress?: () => void;
 }
 
 // 왼쪽은 눌러서 체크, 오른쪽 "보기"는 약관 내용 열기
@@ -29,14 +30,16 @@ function AgreementRow({ label, isChecked, onToggle, onViewPress }: AgreementRowP
           <Text style={styles.required}>[필수]</Text> {label}
         </Text>
       </Pressable>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={`${label} 보기`}
-        onPress={onViewPress}
-        hitSlop={VIEW_HIT_SLOP}
-      >
-        <Text style={styles.view}>보기</Text>
-      </Pressable>
+      {onViewPress ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`${label} 보기`}
+          onPress={onViewPress}
+          hitSlop={VIEW_HIT_SLOP}
+        >
+          <Text style={styles.view}>보기</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
