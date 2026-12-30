@@ -37,4 +37,8 @@ export const config = {
   // ALB / 앱
   certificateArn: cfg.get('certificateArn'),
   webOrigin: cfg.get('webOrigin') ?? 'http://localhost:8081',
+  // 구글 OAuth 클라이언트 ID (쉼표로 여러 개). 비밀 값이 아니다. 비어 있으면 구글 로그인만 실패한다.
+  googleClientIds: cfg.get('googleClientIds') ?? '',
+  // Claude API 키. `pulumi config set --secret anthropicApiKey` 로 넣는다.
+  anthropicApiKey: cfg.getSecret('anthropicApiKey'),
 };

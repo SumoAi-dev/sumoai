@@ -238,13 +238,17 @@ infra/
    ├─ config.ts            스택 설정 읽기 (기본값은 여기)
    ├─ network.ts           VPC (public / isolated 서브넷, NAT 없음), 보안그룹
    ├─ database.ts          RDS PostgreSQL 18 + DATABASE_URL 시크릿 (Secrets Manager)
+   ├─ secrets.ts           JWT 서명 키 · Claude API 키 (Secrets Manager)
    ├─ storage.ts           비공개 S3 버킷
    └─ service.ts           ECS Fargate 서비스, ALB, 마이그레이션 태스크
 ```
 
 - 다른 패키지와 달리 TypeScript 5.x, CommonJS 로 고정했다. Pulumi 가 프로그램을 자체 ts-node 로 불러오기 때문이다.
 - ECS 태스크는 NAT 비용을 아끼려고 public 서브넷에 public IP 로 띄우고, 보안그룹으로 ALB 에서 오는 트래픽만 받는다. RDS 는 인터넷 길이 없는 isolated 서브넷에 있다.
-- 앱에는 `DATABASE_URL`(시크릿), `NODE_ENV`, `API_PORT`, `WEB_ORIGIN`, `S3_BUCKET`, `AWS_REGION` 이 들어간다. S3 는 키 없이 ECS 태스크 역할로 접근한다.
+- 앱에는 시크릿으로 `DATABASE_URL`, `JWT_ACCESS_SECRET`, `ANTHROPIC_API_KEY` 가, 일반 값으로 `NODE_ENV`, `API_PORT`, `WEB_ORIGIN`, `GOOGLE_CLIENT_IDS`, `S3_BUCKET`, `AWS_REGION` 이 들어간다. S3 는 키 없이 ECS 태스크 역할로 접근한다.
+- `DATABASE_URL` 과 `JWT_ACCESS_SECRET` 은 Pulumi 가 스택마다 만든다. 아래 두 값은 스택마다 직접 넣는다 (`env/` 파일은 배포에 쓰지 않는다):
+  - `pulumi config set googleClientIds <클라이언트 ID>`
+  - `pulumi config set --secret anthropicApiKey` (명령에 값을 적지 않으면 입력창이 뜬다. 셸 기록에 키가 남지 않는다)
 - `DATABASE_URL` 은 `sslmode=no-verify` 다. RDS 는 SSL 접속만 받는데, 인증서 검사까지 하려면 RDS CA 번들을 이미지에 넣어야 한다.
 
 **state 저장 위치.** Pulumi state 는 Pulumi Cloud 가 아니라 팀 공용 S3 버킷(`sumo-ai-pulumi-state-<AWS 계정 ID>`)에 둔다.

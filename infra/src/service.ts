@@ -4,6 +4,7 @@ import * as pulumi from '@pulumi/pulumi';
 import { apiPort, config, prefix } from './config';
 import type { Database } from './database';
 import type { Network } from './network';
+import type { AppSecrets } from './secrets';
 import type { Storage } from './storage';
 
 // ECS Fargate 서비스 + ALB, 그리고 DB 마이그레이션용 태스크 정의.
@@ -19,6 +20,7 @@ export function createService(
   network: Network,
   database: Database,
   storage: Storage,
+  appSecrets: AppSecrets,
   repositoryUrl: pulumi.Input<string>,
 ) {
   // 이미지가 아직 없으면 태스크를 띄우지 않는다. 태그 자리만 채워 둔다.
@@ -26,6 +28,17 @@ export function createService(
   const tag = config.imageTag ?? 'bootstrap';
   const apiImage = pulumi.interpolate`${repositoryUrl}:${tag}`;
   const migrateImage = pulumi.interpolate`${repositoryUrl}:${tag}-migrate`;
+
+  // 마이그레이션은 DB 만 쓴다. 나머지 시크릿은 api 컨테이너에만 넣는다.
+  const databaseSecrets = [{ name: 'DATABASE_URL', valueFrom: database.secret.arn }];
+  const apiSecrets = [
+    ...databaseSecrets,
+    { name: 'JWT_ACCESS_SECRET', valueFrom: appSecrets.jwtAccessSecretArn },
+    ...(appSecrets.anthropicApiKeyArn
+      ? [{ name: 'ANTHROPIC_API_KEY', valueFrom: appSecrets.anthropicApiKeyArn }]
+      : []),
+  ];
+  const secretArns = apiSecrets.map((secret) => secret.valueFrom);
 
   // --- IAM ---
   const ecsAssumeRole = aws.iam.assumeRolePolicyForPrincipal({
@@ -46,7 +59,7 @@ export function createService(
         {
           Effect: 'Allow',
           Action: ['secretsmanager:GetSecretValue'],
-          Resource: [database.secret.arn],
+          Resource: secretArns,
         },
       ],
     },
@@ -113,10 +126,10 @@ export function createService(
     { name: 'NODE_ENV', value: 'production' },
     { name: 'API_PORT', value: String(apiPort) },
     { name: 'WEB_ORIGIN', value: config.webOrigin },
+    { name: 'GOOGLE_CLIENT_IDS', value: config.googleClientIds },
     { name: 'S3_BUCKET', value: storage.bucket.bucket },
     { name: 'AWS_REGION', value: aws.getRegionOutput().region },
   ];
-  const secrets = [{ name: 'DATABASE_URL', valueFrom: database.secret.arn }];
   const logConfiguration = (streamPrefix: string) => ({
     logDriver: 'awslogs',
     options: {
@@ -149,7 +162,7 @@ export function createService(
         essential: true,
         portMappings: [{ containerPort: apiPort, targetGroup: alb.defaultTargetGroup }],
         environment,
-        secrets,
+        secrets: apiSecrets,
         logConfiguration: logConfiguration('api'),
         // docker-compose 의 init: true 와 같은 역할. SIGTERM 을 node 까지 전달한다.
         linuxParameters: { initProcessEnabled: true },
@@ -171,7 +184,7 @@ export function createService(
       image: migrateImage,
       essential: true,
       environment,
-      secrets,
+      secrets: databaseSecrets,
       logConfiguration: logConfiguration('migrate'),
     },
   });

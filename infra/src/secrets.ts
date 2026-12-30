@@ -1,0 +1,37 @@
+import * as aws from '@pulumi/aws';
+import * as pulumi from '@pulumi/pulumi';
+import * as random from '@pulumi/random';
+import { config, prefix, protect } from './config';
+
+// api 가 읽을 시크릿 (DATABASE_URL 은 database.ts 에 있다). ECS 가 환경변수로 넣어 준다.
+function createSecret(name: string, value: pulumi.Input<string>) {
+  const secret = new aws.secretsmanager.Secret(`${prefix}-${name}`, {
+    name: `${prefix}/${name}`,
+    recoveryWindowInDays: protect ? 7 : 0, // dev 는 바로 지워서 같은 이름으로 다시 만들 수 있게
+  });
+  const version = new aws.secretsmanager.SecretVersion(`${prefix}-${name}`, {
+    secretId: secret.id,
+    secretString: value,
+  });
+  // 값의 arn 은 시크릿의 arn 과 같다. 이쪽을 쓰면 값이 들어간 뒤에 ECS 가 만들어진다.
+  return version.arn;
+}
+
+export function createAppSecrets() {
+  // 토큰 서명 키는 스택마다 새로 만든다. 개발용 키를 운영에 쓰지 않는다. 바뀌면 발급한 액세스 토큰을 쓸 수 없다.
+  const jwtAccessSecret = new random.RandomPassword(`${prefix}-jwt-access-secret`, {
+    length: 64,
+    special: false,
+  });
+
+  return {
+    jwtAccessSecretArn: createSecret('jwt-access-secret', jwtAccessSecret.result),
+    // 밖에서 받은 키라 직접 넣는다: pulumi config set --secret anthropicApiKey
+    // 없으면 서버는 뜨고 AI 요청만 실패한다.
+    anthropicApiKeyArn: config.anthropicApiKey
+      ? createSecret('anthropic-api-key', config.anthropicApiKey)
+      : undefined,
+  };
+}
+
+export type AppSecrets = ReturnType<typeof createAppSecrets>;
