@@ -1,4 +1,4 @@
-import type { RoomJoinRequest, RoomReadRequest } from '@sumo-ai/shared';
+import type { CreateRoomRequest, RoomJoinRequest, RoomReadRequest } from '@sumo-ai/shared';
 import { z } from 'zod';
 
 const ROOM_ID_PATTERN = /^[1-9]\d*$/;
@@ -23,3 +23,7 @@ export const roomParamsSchema = z.object({ roomId: roomIdSchema });
 export const roomReadSchema = z.object({
   messageId: messageIdSchema,
 }) satisfies z.ZodType<{ messageId: number }, RoomReadRequest>;
+
+export const roomTitleSchema = z.object({
+  title: z.string().trim().min(1).max(30),
+}) satisfies z.ZodType<CreateRoomRequest>;

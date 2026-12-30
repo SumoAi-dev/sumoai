@@ -7,6 +7,7 @@ const draft: SignupDraft = {
   password: 'password123',
   codeExpiresAt: 1000,
   resendAt: 100,
+  isCodeVoid: false,
   signupToken: null,
 };
 

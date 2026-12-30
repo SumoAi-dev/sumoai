@@ -1,10 +1,18 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import type { SignupDraft } from '@/lib/signupDraft';
 
 interface SignupContextValue {
   // 이메일로 가입하는 중이면 값이 있다. 가입을 마치거나 다른 방법으로 로그인하면 비운다.
   draft: SignupDraft | null;
-  setDraft: (draft: SignupDraft | null) => void;
+  setDraft: Dispatch<SetStateAction<SignupDraft | null>>;
   // 서버가 이메일을 거절한 이유 (이미 가입된 이메일). 회원가입 화면의 이메일 칸 아래에 보여 준다.
   emailError: string | null;
   setEmailError: (message: string | null) => void;

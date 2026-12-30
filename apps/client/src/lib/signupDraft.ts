@@ -9,6 +9,8 @@ export interface SignupDraft {
   // 인증번호가 만료되는 시각 · 다시 보낼 수 있는 시각 (이 기기 시계, 밀리초)
   codeExpiresAt: number;
   resendAt: number;
+  // 5번 틀려서 시간이 남았어도 못 쓰는 번호. 화면을 나갔다 와도 기억한다.
+  isCodeVoid: boolean;
   // 인증번호를 확인하면 받는 확인표. 있으면 약관 동의만 남았다.
   signupToken: string | null;
 }

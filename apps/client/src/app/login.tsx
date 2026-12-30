@@ -56,7 +56,8 @@ export default function LoginRoute() {
     clearWithdrawNotice,
   } = useAuth();
   const { setDraft } = useSignup();
-  const [isEmailSigningIn, setIsEmailSigningIn] = useState(false);
+  // 사람이 누른 로그인을 기다리는 중. 그동안 입력칸과 회원가입 링크를 잠근다.
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const { data: devUsersData } = useDevUsersQuery();
   const devUsers = devUsersData?.users ?? [];
   // 지금 기다리는 서버 로그인. 사람이 누른 로그인(manual)을 기다리는 중이면 다시 들어온 요청을 무시한다
@@ -73,7 +74,7 @@ export default function LoginRoute() {
     signIn: () => Promise<SignInResult>,
     isAuto = false,
   ): Promise<'done' | 'wrong'> => {
-    if (pendingSignIn.current === 'manual' || (isAuto && pendingSignIn.current !== 'none')) {
+    if (isAuto && pendingSignIn.current !== 'none') {
       return 'done';
     }
     const kind = isAuto ? 'auto' : 'manual';
@@ -102,15 +103,22 @@ export default function LoginRoute() {
     return 'done';
   };
 
-  const handleEmailSignIn = async (email: string, password: string) => {
+  // 사람이 누른 로그인. 응답이 올 때까지 화면을 잠그고, 그사이 또 누른 것은 무시한다.
+  const runManualSignIn = async (signIn: () => Promise<SignInResult>) => {
     cancelDevAutoLogin();
-    setIsEmailSigningIn(true);
+    if (pendingSignIn.current === 'manual') {
+      return 'done';
+    }
+    setIsSigningIn(true);
     try {
-      return await runSignIn(() => signInWithEmail({ email, password }));
+      return await runSignIn(signIn);
     } finally {
-      setIsEmailSigningIn(false);
+      setIsSigningIn(false);
     }
   };
+
+  const handleEmailSignIn = (email: string, password: string) =>
+    runManualSignIn(() => signInWithEmail({ email, password }));
 
   const handleSignupPress = () => {
     cancelDevAutoLogin();
@@ -121,13 +129,11 @@ export default function LoginRoute() {
   // 웹: 구글 로그인으로 받은 ID 토큰을 서버에 보낸다.
   // 구글 창을 사용자가 닫으면 이 함수가 불리지 않으므로 아무 문구도 뜨지 않는다.
   const handleGoogleIdToken = (idToken: string) => {
-    cancelDevAutoLogin();
-    void runSignIn(() => signInWithGoogle(idToken));
+    void runManualSignIn(() => signInWithGoogle(idToken));
   };
 
   const handleDevUserPress = (user: DevUser) => {
-    cancelDevAutoLogin();
-    void runSignIn(() => signInAsDevUser(user.id));
+    void runManualSignIn(() => signInAsDevUser(user.id));
   };
 
   // 폰(Expo Go): 구글 로그인을 붙이기 전까지 가짜 로그인으로 화면을 확인한다.
@@ -154,7 +160,7 @@ export default function LoginRoute() {
   return (
     <LoginScreen
       onEmailSignIn={handleEmailSignIn}
-      isEmailSigningIn={isEmailSigningIn}
+      isSigningIn={isSigningIn}
       onSignupPress={handleSignupPress}
       onGoogleSignInPress={handleGoogleSignInPress}
       onGoogleIdToken={handleGoogleIdToken}

@@ -76,6 +76,18 @@ export class RoomMemberRepository {
     }));
   }
 
+  // 초대받은 후, 멤버 저장
+  // 멤버에 없으면 있게 하고, leftAt이 채워져 있으면 upsert 하는 방식
+  // 이미 방에 있는 사람인지 아닌지도 검사하는 기능이 필요함.
+  async join(roomId: number, userId: number, lastReadMessageId: number | null): Promise<void> {
+    const now = new Date();
+    await this.db.orm.public.RoomMember.upsert({
+      create: { roomId, userId, lastReadMessageId, joinedAt: now },
+      update: { lastReadMessageId, joinedAt: now, leftAt: null },
+      conflictOn: { roomId, userId },
+    });
+  }
+
   // messageId 까지 읽었다고 저장한다. 이미 더 뒤까지 읽었으면 그대로 둔다.
   // 여러 기기에서 보낸 요청이 순서가 바뀌어 도착해도 읽은 곳이 뒤로 가지 않는다.
   // 저장했으면 true. 이미 더 뒤까지 읽었거나 방에 없으면 false.

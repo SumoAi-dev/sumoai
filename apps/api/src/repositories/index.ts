@@ -18,7 +18,12 @@ export {
   type RefreshTokenRecord,
 } from './refresh-token.repository.ts';
 export { RoomMemberRepository, type JoinedRoom } from './room-member.repository.ts';
-export { RoomRepository, type RoomWithMembers } from './room.repository.ts';
+export {
+  RoomRepository,
+  type CreatedRoom,
+  type InvitedRoom,
+  type RoomWithMembers,
+} from './room.repository.ts';
 export {
   TransactionRepository,
   type TransactionRepositories,

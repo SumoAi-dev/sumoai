@@ -77,7 +77,7 @@ function SignupCodeScreen({
             value={code}
             onChange={onCodeChange}
             hasError={errorMessage !== null || isExpired}
-            isDisabled={isExpired}
+            isDisabled={isExpired || isSubmitting}
           />
 
           <View style={styles.statusRow}>

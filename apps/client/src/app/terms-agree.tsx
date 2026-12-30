@@ -52,7 +52,11 @@ export default function TermsAgreeRoute() {
     try {
       if (draft?.signupToken) {
         const { name, password, signupToken } = draft;
-        await signUpWithEmail({ name, password, signupToken });
+        const { isCurrent } = await signUpWithEmail({ name, password, signupToken });
+        // 기다리는 사이 다른 로그인으로 바뀌었으면, 그쪽 화면을 건드리지 않는다
+        if (!isCurrent) {
+          return;
+        }
         setDraft(null);
       } else {
         await completeSignUp();

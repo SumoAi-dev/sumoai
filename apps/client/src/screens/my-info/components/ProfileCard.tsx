@@ -1,3 +1,4 @@
+import type { LoginProvider } from '@sumo-ai/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Avatar from '@/components/ui/Avatar';
 import GoogleLogo from '@/components/ui/icons/GoogleLogo';
@@ -9,11 +10,12 @@ const EDIT_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 };
 interface ProfileCardProps {
   name: string;
   email: string;
+  loginProvider: LoginProvider;
   onEditPress: () => void;
 }
 
-// 사진 자리 + 이름 + 이메일 + "Google 계정" 배지 + 수정
-function ProfileCard({ name, email, onEditPress }: ProfileCardProps) {
+// 사진 자리 + 이름 + 이메일 + 가입한 방법 배지 + 수정
+function ProfileCard({ name, email, loginProvider, onEditPress }: ProfileCardProps) {
   return (
     <View style={styles.card}>
       <Avatar name={name} size="lg" />
@@ -25,8 +27,10 @@ function ProfileCard({ name, email, onEditPress }: ProfileCardProps) {
           {email}
         </Text>
         <View style={styles.providerBadge}>
-          <GoogleLogo />
-          <Text style={styles.providerLabel}>Google 계정</Text>
+          {loginProvider === 'google' ? <GoogleLogo /> : null}
+          <Text style={styles.providerLabel}>
+            {loginProvider === 'google' ? 'Google 계정' : '이메일 계정'}
+          </Text>
         </View>
       </View>
       <Pressable

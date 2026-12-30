@@ -78,13 +78,18 @@ describe('createSocketServer', () => {
     );
     isActive.mockResolvedValue(true);
     const roomService = new RoomService({
-      roomRepository: { findWithMembers: notUsed },
+      roomRepository: { findWithMembers: notUsed, findByInviteCode: notUsed },
       roomMemberRepository: { isActiveMember, findJoinedRooms: notUsed, markRead: notUsed },
       messageRepository: { findByIds: notUsed, countUnread: notUsed },
       transactionRepository: {
         run: (work) =>
           work({
+            userRepository: { lockActive: notUsed },
             roomRepository: {
+              create: notUsed,
+              findInvite: notUsed,
+              findByInviteCode: notUsed,
+              updateInvite: notUsed,
               lockActive: async () => true,
               transferOwner: notUsed,
               softDelete: notUsed,
@@ -92,6 +97,7 @@ describe('createSocketServer', () => {
             roomMemberRepository: {
               isActiveMember,
               leave: notUsed,
+              join: notUsed,
               findOldestActiveUserId: notUsed,
             },
           }),

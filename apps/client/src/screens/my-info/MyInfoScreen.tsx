@@ -87,6 +87,7 @@ function MyInfoScreen({
         <ProfileCard
           name={profile.nickname}
           email={profile.email}
+          loginProvider={profile.loginProvider}
           onEditPress={onEditProfilePress}
         />
 

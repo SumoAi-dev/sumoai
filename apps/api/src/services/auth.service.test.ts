@@ -73,6 +73,7 @@ describe('AuthService 로그인', () => {
       nickname: '재영',
       photoUrl: null,
       role: 'user',
+      loginProvider: 'google',
     });
     expect(result.hasAgreedTerms).toBe(false);
     expect(result.accessTokenExpiresIn).toBe(env.accessTokenTtlSeconds);
@@ -131,7 +132,10 @@ describe('AuthService 로그인', () => {
       passwordHash: 'hash',
     });
 
-    await expectHttpError(authService.loginWithGoogle(GOOD_ID_TOKEN), 'EMAIL_USED_BY_PASSWORD');
+    await expect(authService.loginWithGoogle(GOOD_ID_TOKEN)).rejects.toMatchObject({
+      status: 409,
+      code: 'EMAIL_USED_BY_PASSWORD',
+    });
     expect(userRepository.users.size).toBe(1);
   });
 

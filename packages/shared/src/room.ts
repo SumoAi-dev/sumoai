@@ -36,3 +36,30 @@ export type RoomDetailResponse = {
 export type RoomReadRequest = {
   messageId: string;
 };
+
+// POST : /rooms
+export type CreateRoomRequest = {
+  title: string;
+};
+
+export type CreateRoomResponse = {
+  id: string;
+  title: string;
+};
+
+// POST : /rooms/:roomId/invite
+export type RoomInviteResponse = {
+  inviteCode: string;
+  inviteExpiresAt: string;
+};
+
+// GET /invites/:inviteCode. 로그인하지 않은 사람도 보므로 멤버가 누구인지는 넣지 않는다.
+export type InvitePreviewResponse = {
+  title: string;
+  memberCount: number;
+};
+
+// POST /invites/:inviteCode/join. 이미 멤버여도 같은 모양으로 답한다.
+export type JoinRoomResponse = {
+  roomId: string;
+};

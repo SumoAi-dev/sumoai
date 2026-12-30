@@ -5,6 +5,7 @@ import type { Env } from '#common/config/env.ts';
 import type { AuthController } from './auth.controller.ts';
 import type { DevAuthController } from './dev-auth.controller.ts';
 import type { HealthController } from './health.controller.ts';
+import type { InviteController } from './invite.controller.ts';
 import type { MessageController } from './message.controller.ts';
 import type { RoomController } from './room.controller.ts';
 import type { ReportController } from './report.controller.ts';
@@ -18,6 +19,7 @@ type Deps = {
   authController: AuthController;
   userController: UserController;
   roomController: RoomController;
+  inviteController: InviteController;
   messageController: MessageController;
   reportController: ReportController;
   devAuthController: DevAuthController;
@@ -36,6 +38,7 @@ export class Controller {
     authController,
     userController,
     roomController,
+    inviteController,
     messageController,
     reportController,
     devAuthController,
@@ -54,6 +57,7 @@ export class Controller {
     this.router.use(voteController.router);
     this.router.use('/rooms', roomController.router);
     this.router.use('/rooms', messageController.router);
+    this.router.use('/invites', inviteController.router);
     this.router.use('/reports', reportController.router);
     this.router.use('/admin/reports', reportController.adminRouter);
     this.router.use('/admin', adminController.router);
