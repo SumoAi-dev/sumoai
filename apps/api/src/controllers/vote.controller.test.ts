@@ -194,6 +194,21 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
     expect(context.voteRepository.votes.get(Number(first.voteId))?.title).toBe(VOTE_BODY.topic);
   });
 
+  it('다시 보내는 사이 마감 시각이 지났어도 처음 만든 투표를 돌려준다', async () => {
+    const context = await setup();
+    const clientMessageId = randomUUID();
+    const first = await createVote(context, { clientMessageId });
+    const vote = context.voteRepository.votes.get(Number(first.voteId));
+    if (vote) {
+      vote.deadlineAt = new Date(Date.now() - HOUR_MS);
+    }
+
+    const again = await createVote(context, { clientMessageId, deadline: hoursFromNow(-1) });
+
+    expect(again.voteId).toBe(first.voteId);
+    expect(context.voteRepository.votes.size).toBe(1);
+  });
+
   it('번호가 다르면 내용이 같아도 따로 만들고, 다른 사람이 쓴 같은 번호와도 섞이지 않는다', async () => {
     const context = await setup();
     const clientMessageId = randomUUID();

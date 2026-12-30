@@ -17,14 +17,14 @@ import {
   type VoteDraft,
 } from '@/screens/vote/voteForm';
 import { rememberDevVoteId, toServerRoomId } from '@/utils/devVoteRoute';
-import {
-  findFailedVoteMessageId,
-  forgetFailedVoteRequest,
-  rememberFailedVoteRequest,
-  toVoteRequestKey,
-} from '@/utils/failedVoteRequest';
 import { getRouteParam } from '@/utils/getRouteParam';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
+import {
+  findVoteMessageId,
+  forgetVoteRequest,
+  rememberVoteRequest,
+  toVoteRequestKey,
+} from '@/utils/unconfirmedVoteRequest';
 
 // /vote/create?roomId=1 → 투표 만들기
 // itemKey: AI 질문 카드의 「투표로 묻기」로 들어왔을 때 그 질문의 키 (AiQuestion.itemKey)
@@ -48,18 +48,23 @@ export default function VoteCreateRoute() {
       deadline: draft.deadline.toISOString(),
       itemKey: getRouteParam(params.itemKey) ?? null,
     };
-    // 화면을 나갔다 와서 같은 내용으로 다시 만들면, 답을 못 받은 그 요청의 번호를 이어서 쓴다
+    // 화면을 나갔다 와서 같은 내용으로 다시 만들면, 성공했다는 답을 못 받은 그 요청의 번호를 이어서 쓴다
     const requestKey = toVoteRequestKey(user?.id ?? '', roomId, content);
-    const clientMessageId =
-      messageIdRef.current ?? findFailedVoteMessageId(requestKey) ?? randomUUID();
+    const clientMessageId = messageIdRef.current ?? findVoteMessageId(requestKey) ?? randomUUID();
     messageIdRef.current = clientMessageId;
+    // 답을 기다리는 중에 화면을 나갈 수도 있어서 보내기 전에 기억한다
+    rememberVoteRequest(requestKey, clientMessageId);
     const body: CreateVoteRequest = { ...content, clientMessageId };
     try {
       const vote = await createVote.mutateAsync(body);
-      forgetFailedVoteRequest();
+      forgetVoteRequest(clientMessageId);
       rememberDevVoteId(vote.id);
       if (!isSameAsRequest(vote, body)) {
-        showToast(ERROR_MESSAGES.voteAlreadyCreated);
+        showToast(
+          vote.canEdit
+            ? ERROR_MESSAGES.voteAlreadyCreated
+            : ERROR_MESSAGES.voteAlreadyCreatedClosed,
+        );
       }
       router.replace({
         pathname: '/vote/[voteId]',
@@ -67,9 +72,10 @@ export default function VoteCreateRoute() {
       });
     } catch (error) {
       const appError = toAppError(error);
-      // 서버가 저장했는지 알 수 없는 실패만 기억한다
-      if (appError.kind === 'network' || appError.kind === 'server') {
-        rememberFailedVoteRequest(requestKey, clientMessageId);
+      // 이 번호로 만든 투표를 그사이 지웠다. 번호를 버려야 다시 눌렀을 때 새로 만들 수 있다.
+      if (appError.code === 'VOTE_DELETED') {
+        forgetVoteRequest(clientMessageId);
+        messageIdRef.current = null;
       }
       const formErrors = getServerFormErrors(appError);
       if (formErrors) {

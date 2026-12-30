@@ -145,9 +145,6 @@ export class VoteService {
     const viewerId = parseUserId(userId);
     const roomNumber = parseResourceId(roomId);
     const deadlineAt = new Date(input.deadline);
-    if (deadlineAt.getTime() <= Date.now()) {
-      throw deadlineInPast();
-    }
     const isAiGenerated = input.isAiGenerated ?? false;
 
     const voteId = await this.transactionRepository.run(async (repositories) => {
@@ -175,6 +172,10 @@ export class VoteService {
           );
         }
         return existing.voteId;
+      }
+      // 새로 만들 때만 검사한다. 이미 만든 투표는 그사이 마감 시각이 지났어도 돌려줘야 한다.
+      if (deadlineAt.getTime() <= Date.now()) {
+        throw deadlineInPast();
       }
 
       const message = await voteRepository.createCardMessage({

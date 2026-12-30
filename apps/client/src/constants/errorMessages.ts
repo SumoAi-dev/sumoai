@@ -59,6 +59,8 @@ export const ERROR_MESSAGES = {
   voteCreateFailed: '투표를 만들지 못했어요. 다시 시도해 주세요.',
   // 앞에서 답을 못 받았지만 저장된 투표가 있어서, 고친 내용 대신 그 투표를 보여 줄 때
   voteAlreadyCreated: '앞서 만든 투표가 있어요. 바꾸려면 수정을 눌러 주세요.',
+  // 위와 같지만 이미 마감돼서 수정할 수 없을 때
+  voteAlreadyCreatedClosed: '앞서 만든 투표가 있어요.',
   voteBallotFailed: '투표가 반영되지 않았어요',
   voteClosed: '마감된 투표예요. 더 이상 고르거나 바꿀 수 없어요.',
   voteDeleted: '삭제된 투표예요.',
