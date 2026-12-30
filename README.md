@@ -217,7 +217,7 @@ api 는 `supertest` 로 express 앱을 서버 없이 바로 요청하고, client
 `infra/` 에 AWS 구성이 TypeScript 로 있다. Pulumi 프로젝트가 두 개다.
 
 - `infra/` (`sumo-ai`): 껐다 켜는 환경. 스택은 `dev`, `prod` 두 개이고 같은 코드에 설정(`Pulumi.<stack>.yaml`)만 다르다.
-- `infra/shared/` (`sumo-ai-shared`): 한 번 만들고 지우지 않는 공용 리소스. 스택은 `shared` 하나이고 지금은 ECR(이미지 저장소)만 있다.
+- `infra/shared/` (`sumo-ai-shared`): 한 번 만들고 지우지 않는 공용 리소스. 스택은 `shared` 하나이고 ECR(이미지 저장소)과 HTTPS 인증서가 있다.
   dev/prod 는 `StackReference` 로 이 스택의 `ecrRepositoryUrl` 을 읽는다. 그래서 dev 스택을 destroy 해도 올려 둔 이미지는 남는다.
 
 평소 개발은 위의 "시작하기"처럼 로컬 도커로 하고, AWS `dev` 스택은 배포를 확인할 때만 켠다 (ALB·RDS 는 켜 둔 시간만큼 비용이 나온다).
@@ -231,7 +231,7 @@ infra/
 ├─ shared/                 공용 스택 (지우지 않음)
 │  ├─ Pulumi.yaml
 │  ├─ Pulumi.shared.yaml
-│  └─ index.ts             ECR (protect: destroy 로도 지워지지 않음)
+│  └─ index.ts             ECR, HTTPS 인증서 (protect: destroy 로도 지워지지 않음)
 ├─ scripts/
 │  └─ bootstrap-state.sh   state 용 S3 버킷과 KMS 키 만들기 (계정마다 처음 한 번)
 └─ src/
@@ -268,7 +268,15 @@ bash infra/scripts/bootstrap-state.sh
 ```bash
 cd infra/shared
 pulumi stack select shared --create --secrets-provider "awskms://alias/sumo-ai-pulumi?region=ap-northeast-2"
-pulumi up                  # ECR 생성. 이후로는 지우지 않는다
+pulumi up                  # ECR 생성, 인증서 요청. 이후로는 지우지 않는다
+pulumi stack output certificateValidationRecord --json   # 가비아 DNS 에 넣을 검증 레코드
+```
+
+검증 레코드를 가비아에 넣고 인증서가 발급되면(AWS 콘솔 > Certificate Manager 에서 '발급됨') 환경 스택에 연결한다. 발급 전에 연결하면 로드밸런서 배포가 실패한다:
+
+```bash
+cd infra
+pulumi config set certificateArn $(pulumi stack output certificateArn --cwd shared --stack shared)
 ```
 
 그다음 환경 스택을 올린다. 공용 스택은 `organization/sumo-ai-shared/shared` 로 찾는다 (S3 backend 에서는 조직 이름이 항상 `organization`).
