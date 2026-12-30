@@ -35,6 +35,7 @@ type VoteTransactionRepositories = {
     | 'lockForRead'
     | 'deleteResponsesOfWithdrawnUsers'
     | 'createCardMessage'
+    | 'findCardByClientMessageId'
     | 'updateCardMessageContent'
     | 'touchRoomLastMessage'
     | 'lockById'
@@ -144,9 +145,6 @@ export class VoteService {
     const viewerId = parseUserId(userId);
     const roomNumber = parseResourceId(roomId);
     const deadlineAt = new Date(input.deadline);
-    if (deadlineAt.getTime() <= Date.now()) {
-      throw deadlineInPast();
-    }
     const isAiGenerated = input.isAiGenerated ?? false;
 
     const voteId = await this.transactionRepository.run(async (repositories) => {
@@ -160,10 +158,31 @@ export class VoteService {
         throw notRoomMember();
       }
 
+      // 앱이 답을 못 받아 다시 보낸 경우. 사용자 줄을 잠근 뒤 찾으므로 동시에 두 번 와도 하나만 만든다.
+      const existing = await voteRepository.findCardByClientMessageId(
+        viewerId,
+        input.clientMessageId,
+      );
+      if (existing) {
+        if (existing.roomId !== room.id || existing.voteId === null) {
+          throw new HttpError(
+            400,
+            'VALIDATION_FAILED',
+            '다른 메시지에 이미 쓴 clientMessageId 입니다.',
+          );
+        }
+        return existing.voteId;
+      }
+      // 새로 만들 때만 검사한다. 이미 만든 투표는 그사이 마감 시각이 지났어도 돌려줘야 한다.
+      if (deadlineAt.getTime() <= Date.now()) {
+        throw deadlineInPast();
+      }
+
       const message = await voteRepository.createCardMessage({
         roomId: room.id,
         senderId: viewerId,
         topic: input.topic,
+        clientMessageId: input.clientMessageId,
       });
       const vote = await voteRepository.create({
         roomId: room.id,

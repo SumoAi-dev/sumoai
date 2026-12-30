@@ -24,6 +24,8 @@ export type VoteOptionInput = {
 
 // 28. 투표 만들기 POST /rooms/:roomId/votes
 export type CreateVoteRequest = {
+  // 만들기 화면을 열 때 앱이 정한 번호(UUID). 답을 못 받아 다시 보내도 투표가 하나만 생기게 한다.
+  clientMessageId: string;
   topic: string;
   options: VoteOptionInput[];
   isMultipleChoice: boolean;

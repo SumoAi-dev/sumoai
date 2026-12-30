@@ -53,6 +53,7 @@ const deadlineSchema = z.iso.datetime({
 });
 
 export const createVoteSchema = z.object({
+  clientMessageId: z.uuid(),
   topic: topicSchema,
   options: optionListSchema(optionSchema),
   isMultipleChoice: z.boolean(),

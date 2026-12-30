@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { VoteDetailResponse } from '@sumo-ai/shared';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -54,7 +55,7 @@ async function createVote(context: Setup, body: object = {}) {
   const res = await request(context.app)
     .post(`/rooms/${context.room.id}/votes`)
     .set('Authorization', bearer(context.jaeyoung.accessToken))
-    .send({ ...VOTE_BODY, deadline: hoursFromNow(24), ...body });
+    .send({ ...VOTE_BODY, clientMessageId: randomUUID(), deadline: hoursFromNow(24), ...body });
   expect(res.status).toBe(201);
   const vote: VoteDetailResponse = res.body;
   return { voteId: vote.id, optionIds: toOptionIds(vote.options) };
@@ -82,7 +83,7 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
     const res = await request(context.app)
       .post(`/rooms/${context.room.id}/votes`)
       .set('Authorization', bearer(context.jaeyoung.accessToken))
-      .send({ ...VOTE_BODY, deadline });
+      .send({ ...VOTE_BODY, clientMessageId: randomUUID(), deadline });
 
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
@@ -124,6 +125,7 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
       .set('Authorization', bearer(context.jaeyoung.accessToken))
       .send({
         ...VOTE_BODY,
+        clientMessageId: randomUUID(),
         deadline: hoursFromNow(24),
         isAiGenerated: true,
         reason: '교토 일정이 아직 정해지지 않았어요',
@@ -159,7 +161,7 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
 
   it('로그인하지 않았으면 401, 방 멤버가 아니면 403, 없는 방이면 404', async () => {
     const context = await setup();
-    const body = { ...VOTE_BODY, deadline: hoursFromNow(24) };
+    const body = { ...VOTE_BODY, clientMessageId: randomUUID(), deadline: hoursFromNow(24) };
 
     const noToken = await request(context.app).post(`/rooms/${context.room.id}/votes`).send(body);
     const notMember = await request(context.app)
@@ -178,13 +180,83 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
     expect(noRoom.body.error.code).toBe('NOT_FOUND');
   });
 
+  it('같은 번호로 다시 보내면 새로 만들지 않고 처음 만든 투표를 돌려준다', async () => {
+    const context = await setup();
+    const clientMessageId = randomUUID();
+
+    const first = await createVote(context, { clientMessageId });
+    const again = await createVote(context, { clientMessageId, topic: '고친 주제' });
+
+    expect(again.voteId).toBe(first.voteId);
+    expect(context.voteRepository.votes.size).toBe(1);
+    expect(context.voteRepository.messages.size).toBe(1);
+    expect(context.voteRepository.options.size).toBe(2);
+    expect(context.voteRepository.votes.get(Number(first.voteId))?.title).toBe(VOTE_BODY.topic);
+  });
+
+  it('다시 보내는 사이 마감 시각이 지났어도 처음 만든 투표를 돌려준다', async () => {
+    const context = await setup();
+    const clientMessageId = randomUUID();
+    const first = await createVote(context, { clientMessageId });
+    const vote = context.voteRepository.votes.get(Number(first.voteId));
+    if (vote) {
+      vote.deadlineAt = new Date(Date.now() - HOUR_MS);
+    }
+
+    const again = await createVote(context, { clientMessageId, deadline: hoursFromNow(-1) });
+
+    expect(again.voteId).toBe(first.voteId);
+    expect(context.voteRepository.votes.size).toBe(1);
+  });
+
+  it('번호가 다르면 내용이 같아도 따로 만들고, 다른 사람이 쓴 같은 번호와도 섞이지 않는다', async () => {
+    const context = await setup();
+    const clientMessageId = randomUUID();
+
+    await createVote(context, { clientMessageId });
+    await createVote(context);
+    const other = await request(context.app)
+      .post(`/rooms/${context.room.id}/votes`)
+      .set('Authorization', bearer(context.minji.accessToken))
+      .send({ ...VOTE_BODY, clientMessageId, deadline: hoursFromNow(24) });
+
+    expect(other.status).toBe(201);
+    expect(context.voteRepository.votes.size).toBe(3);
+  });
+
+  it('번호가 없거나, 다른 방이나 글 메시지에 쓴 번호면 400 이고 투표를 만들지 않는다', async () => {
+    const context = await setup();
+    const otherRoom = context.voteRepository.addRoom('부산 여행 방', [context.jaeyoung.user.id]);
+    const [usedInOtherRoom, usedInText] = [randomUUID(), randomUUID()];
+    const send = (roomId: number, clientMessageId?: string) =>
+      request(context.app)
+        .post(`/rooms/${roomId}/votes`)
+        .set('Authorization', bearer(context.jaeyoung.accessToken))
+        .send({ ...VOTE_BODY, clientMessageId, deadline: hoursFromNow(24) });
+    await send(otherRoom.id, usedInOtherRoom);
+    // 투표가 없는 메시지 = 글 메시지
+    await context.voteRepository.createCardMessage({
+      roomId: context.room.id,
+      senderId: context.jaeyoung.user.id,
+      topic: '안녕',
+      clientMessageId: usedInText,
+    });
+
+    for (const clientMessageId of [undefined, usedInOtherRoom, usedInText]) {
+      const res = await send(context.room.id, clientMessageId);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    }
+    expect(context.voteRepository.votes.size).toBe(1);
+  });
+
   it('지난 마감 시각이면 400 DEADLINE_IN_PAST', async () => {
     const context = await setup();
 
     const res = await request(context.app)
       .post(`/rooms/${context.room.id}/votes`)
       .set('Authorization', bearer(context.jaeyoung.accessToken))
-      .send({ ...VOTE_BODY, deadline: hoursFromNow(-1) });
+      .send({ ...VOTE_BODY, clientMessageId: randomUUID(), deadline: hoursFromNow(-1) });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('DEADLINE_IN_PAST');
@@ -196,7 +268,7 @@ describe('POST /rooms/:roomId/votes 투표 만들기', () => {
       request(context.app)
         .post(`/rooms/${context.room.id}/votes`)
         .set('Authorization', bearer(context.jaeyoung.accessToken))
-        .send({ ...VOTE_BODY, options, deadline: hoursFromNow(24) });
+        .send({ ...VOTE_BODY, clientMessageId: randomUUID(), options, deadline: hoursFromNow(24) });
 
     const tooFew = await send([{ title: '2일차' }]);
     const duplicated = await send([{ title: '2일차' }, { title: '2일차' }]);
@@ -493,7 +565,7 @@ describe('회원 탈퇴와 투표', () => {
       await request(context.app)
         .post(`/rooms/${context.room.id}/votes`)
         .set('Authorization', bearer(token))
-        .send({ ...VOTE_BODY, deadline: hoursFromNow(24) }),
+        .send({ ...VOTE_BODY, clientMessageId: randomUUID(), deadline: hoursFromNow(24) }),
     ];
 
     for (const response of responses) {

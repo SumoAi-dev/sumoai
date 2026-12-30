@@ -157,6 +157,7 @@ export class VoteRepository {
     roomId: number;
     senderId: number;
     topic: string;
+    clientMessageId: string;
   }): Promise<{ id: number; createdAt: Date }> {
     const row = await this.db.orm.public.Message.create({
       roomId: input.roomId,
@@ -164,8 +165,20 @@ export class VoteRepository {
       senderId: input.senderId,
       type: 'vote',
       content: input.topic,
+      clientMessageId: input.clientMessageId,
     });
     return { id: row.id, createdAt: row.createdAt };
+  }
+
+  // 이 사용자가 같은 clientMessageId 로 이미 저장한 메시지와 그 투표. 투표 카드가 아니면 voteId 가 null 이다.
+  async findCardByClientMessageId(
+    senderId: number,
+    clientMessageId: string,
+  ): Promise<{ roomId: number; voteId: number | null } | null> {
+    const row = await this.db.orm.public.Message.where({ senderId, clientMessageId })
+      .include('vote')
+      .first();
+    return row ? { roomId: row.roomId, voteId: row.vote?.id ?? null } : null;
   }
 
   // 투표 마감 결과. 사람이 아닌 시스템이 보낸 메시지라 senderId 는 비운다 (ERD: messages.sender_id).
