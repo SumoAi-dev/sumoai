@@ -11,3 +11,7 @@ export function createDb({ env }: { env: Env }) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+// 쿼리를 보낼 수 있는 쪽. db 그 자체이거나, db.transaction 안의 tx 다.
+// repository 는 이 타입을 받아서, 트랜잭션 안에서도 밖에서도 같은 코드로 쓴다.
+export type DbQuery = Pick<Db, 'orm'>;

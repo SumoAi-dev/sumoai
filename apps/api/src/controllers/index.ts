@@ -1,2 +1,14 @@
+export { AdminController } from './admin.controller.ts';
+export { AiController } from './ai.controller.ts';
+export { AuthController } from './auth.controller.ts';
 export { Controller } from './controller.ts';
+export { DevAuthController } from './dev-auth.controller.ts';
 export { HealthController } from './health.controller.ts';
+export { InviteController } from './invite.controller.ts';
+export { MessageController } from './message.controller.ts';
+export { MessageSocketController } from './message-socket.controller.ts';
+export { RoomController } from './room.controller.ts';
+export { RoomSocketController } from './room-socket.controller.ts';
+export { ReportController } from './report.controller.ts';
+export { UserController } from './user.controller.ts';
+export { VoteController } from './vote.controller.ts';

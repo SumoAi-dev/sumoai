@@ -92,20 +92,27 @@ pnpm dev
   - 실제 폰: `ipconfig` 의 IPv4 주소를 넣는다 (예: `http://192.168.0.12:4000`). 폰과 PC 는 같은 와이파이에 있어야 한다.
   - 처음 실행할 때 Windows 방화벽 창이 뜨면 **개인 네트워크** 허용을 누른다. 안 누르면 폰에서 접속이 안 된다.
 
+## 코드 컨벤션
+
+이름 짓기, 파일 · 폴더 이름, 커밋 메시지 · 브랜치 규칙은 [docs/CONVENTION.md](docs/CONVENTION.md) 에 있다.
+
 ## 자주 쓰는 명령 (루트에서)
 
-| 명령             | 하는 일                                                              |
-| ---------------- | -------------------------------------------------------------------- |
-| `pnpm dev`       | client(Expo) + api 개발 서버                                         |
-| `pnpm build`     | api 빌드 (tsdown → `apps/api/dist`). 앱 빌드는 배포 때 EAS 로 한다   |
-| `pnpm typecheck` | 전체 타입 검사                                                       |
-| `pnpm test`      | 전체 테스트 (vitest)                                                 |
-| `pnpm lint`      | oxlint (타입 정보까지 쓰는 검사)                                     |
-| `pnpm lint:fix`  | oxlint 가 고칠 수 있는 것은 자동으로 고치기                          |
-| `pnpm format`    | prettier                                                             |
-| `pnpm db:emit`   | `contract.prisma` 를 바꾼 뒤 타입(contract.json / .d.ts) 다시 만들기 |
-| `pnpm db:init`   | 빈 DB 에 테이블 만들기                                               |
-| `pnpm db:update` | 바뀐 contract 를 DB 에 반영                                          |
+| 명령                | 하는 일                                                               |
+| ------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`          | client(Expo) + api 개발 서버                                          |
+| `pnpm build`        | api 빌드 (tsdown → `apps/api/dist`). 앱 빌드는 배포 때 EAS 로 한다    |
+| `pnpm bundle:check` | 앱(Android) JS 번들이 만들어지는지 검사. 앱 파일(apk)은 만들지 않는다 |
+| `pnpm typecheck`    | 전체 타입 검사                                                        |
+| `pnpm test`         | 전체 테스트 (vitest)                                                  |
+| `pnpm lint`         | oxlint (타입 정보까지 쓰는 검사)                                      |
+| `pnpm lint:fix`     | oxlint 가 고칠 수 있는 것은 자동으로 고치기                           |
+| `pnpm format`       | prettier                                                              |
+| `pnpm db:emit`      | `contract.prisma` 를 바꾼 뒤 타입(contract.json / .d.ts) 다시 만들기  |
+| `pnpm db:init`      | 빈 DB 에 테이블 만들기                                                |
+| `pnpm db:update`    | 바뀐 contract 를 DB 에 반영                                           |
+| `pnpm db:seed`      | 로컬 DB 를 전부 비우고 개발용 예시 데이터 다시 넣기                   |
+| `pnpm seed:admin`   | env 의 ADMIN_* 값으로 관리자 계정 만들기 (DB 를 비우지 않음)          |
 
 ## 알아 둘 것
 

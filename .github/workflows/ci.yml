@@ -1,0 +1,45 @@
+# PR 을 올리거나 develop 에 합쳐질 때 검사를 자동으로 돌린다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+# 같은 PR 에 새로 push 하면 먼저 돌던 검사는 취소한다.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      # 앞 검사가 실패해도 나머지를 계속 돌려 한 번에 다 본다. 설치가 실패했을 때는 돌리지 않는다.
+      - run: pnpm format:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # 앱이 묶이는지만 본다. 앱 파일(apk)을 만드는 것은 아니다.
+      - run: pnpm bundle:check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}

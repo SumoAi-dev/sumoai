@@ -4,3 +4,9 @@ reviews:
   profile: "chill"
   auto_review:
     enabled: true
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/CONVENTION.md"
