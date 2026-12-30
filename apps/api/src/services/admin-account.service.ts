@@ -92,7 +92,8 @@ export class AdminAccountService {
         await userRepository.makeAdmin(user.id, passwordHash);
         // 약관 화면을 거치지 않으므로 지금 동의한 것으로 남긴다
         await userConsentRepository.createAgreed(user.id, REQUIRED_CONSENTS);
-        // 옛 비밀번호로 로그인해 둔 기기는 끊는다. 이미 받은 액세스 토큰은 비밀번호 지문이 달라져 바로 막힌다.
+        // 옛 비밀번호로 로그인해 둔 기기는 끊는다. 이미 받은 액세스 토큰은 비밀번호 지문이 달라져
+        // API 요청과 새 소켓 연결에서 바로 막힌다. 이미 연결된 소켓은 토큰이 만료될 때 끊긴다.
         await refreshTokenRepository.revokeAllForUser(user.id);
       },
     );
