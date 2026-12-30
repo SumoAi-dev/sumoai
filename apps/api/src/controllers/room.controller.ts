@@ -1,13 +1,13 @@
-import type { RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
+import type { CreateRoomResponse, RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
 import { Router, type RequestHandler } from 'express';
 import { asyncHandler } from '#common/utils/async-handler.util.ts';
 import { getAuthUserId } from '#middlewares';
 import type { SocketProvider } from '#providers';
 import type { RoomService } from '#services';
-import { roomParamsSchema, roomReadSchema } from './room.dto.ts';
+import { roomParamsSchema, roomReadSchema, roomTitleSchema } from './room.dto.ts';
 
 type Deps = {
-  roomService: Pick<RoomService, 'list' | 'get' | 'markRead' | 'leave'>;
+  roomService: Pick<RoomService, 'list' | 'get' | 'create' | 'markRead' | 'leave'>;
   socketProvider: Pick<SocketProvider, 'removeUserFromRoom'>;
   requireAuth: RequestHandler;
 };
@@ -47,6 +47,17 @@ export class RoomController {
         const { messageId } = roomReadSchema.parse(req.body);
         await roomService.markRead(getAuthUserId(res), roomId, messageId);
         res.status(204).end();
+      }),
+    );
+
+    // 방 생성
+    this.router.post(
+      '/',
+      requireAuth,
+      asyncHandler(async (req, res) => {
+        const { title } = roomTitleSchema.parse(req.body);
+        const body: CreateRoomResponse = await roomService.create(getAuthUserId(res), title);
+        res.status(201).json(body);
       }),
     );
 

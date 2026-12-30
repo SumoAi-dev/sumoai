@@ -1,20 +1,25 @@
-import type { RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
+import type { CreateRoomResponse, RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { toChatMessage } from '#common/utils/chat-message.util.ts';
+import { makeInviteCode } from '#common/utils/invite-code.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
 import type {
   MessageRepository,
   RoomMemberRepository,
   RoomRepository,
   TransactionRunner,
+  UserRepository,
 } from '#repositories';
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type RoomTransactionRepositories = {
-  roomRepository: Pick<RoomRepository, 'lockActive' | 'transferOwner' | 'softDelete'>;
+  userRepository: Pick<UserRepository, 'lockActive'>;
+  roomRepository: Pick<RoomRepository, 'create' | 'lockActive' | 'transferOwner' | 'softDelete'>;
   roomMemberRepository: Pick<
     RoomMemberRepository,
-    'isActiveMember' | 'leave' | 'findOldestActiveUserId'
+    'isActiveMember' | 'leave' | 'join' | 'findOldestActiveUserId'
   >;
 };
 
@@ -131,6 +136,35 @@ export class RoomService {
         nickname: member.nickname,
         photoUrl: member.profileImageUrl,
       })),
+    };
+  }
+
+  // 방을 만들고 만든 사람을 방장이자 첫 멤버로 넣는다. 하나라도 실패하면 모두 되돌린다.
+  async create(userId: string, title: string): Promise<CreateRoomResponse> {
+    const parsedUserId = parseUserId(userId);
+    const inviteCode = makeInviteCode();
+    const inviteExpiresAt = new Date(Date.now() + INVITE_TTL_MS);
+
+    const room = await this.transactionRepository.run(
+      async ({ userRepository, roomRepository, roomMemberRepository }) => {
+        const user = await userRepository.lockActive(parsedUserId);
+        if (!user) {
+          throw new HttpError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
+        }
+
+        const created = await roomRepository.create({
+          title,
+          ownerId: parsedUserId,
+          inviteCode,
+          inviteExpiresAt,
+        });
+        await roomMemberRepository.join(created.id, parsedUserId, null);
+        return created;
+      },
+    );
+    return {
+      id: room.id.toString(),
+      title: room.title,
     };
   }
 
