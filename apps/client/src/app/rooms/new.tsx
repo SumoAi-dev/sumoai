@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AiRoomPanel from '@/components/ai/AiRoomPanel';
 import ChatHeader from '@/components/chat-room/ChatHeader';
 import MessageComposer from '@/components/chat-room/MessageComposer';
 import { AddPersonIcon, AiIcon, LinkIcon } from '@/components/icons/Icons';
@@ -22,21 +21,15 @@ import useCreateRoomMutation from '@/hooks/mutations/useCreateRoomMutation';
 import useCopyInviteLink from '@/hooks/useCopyInviteLink';
 
 const handleBackPress = () => goBackOrReplace('/rooms');
-const EMPTY_CHAT_LOG: [] = [];
 
-// 새 채팅방. 방 제목이 비어 있으면 초대하기 · 메시지 입력을 막는다.
-// 초대하기를 누르면 방을 만들어 그 방으로 가고, 초대 링크를 복사한다.
+// 새 채팅방. 제목을 쓰고 초대하기를 누르면 방을 만들어 그 방으로 가고, 초대 링크를 복사한다.
+// 방은 초대하기로만 만든다. 그 전에는 메시지를 보낼 방이 없어서 입력칸을 막아 둔다.
 export default function NewRoomScreen() {
   const router = useRouter();
   const [title, setTitle] = useState('');
-  const [isAiOpen, setIsAiOpen] = useState(false);
   const hasTitle = title.trim().length > 0;
-  const handleAiPress = () => setIsAiOpen(true);
-  const handleAiClose = () => setIsAiOpen(false);
   const createRoom = useCreateRoomMutation();
   const { copyInviteLink } = useCopyInviteLink();
-  // 아직 방 ID 가 없어서 기존 샘플 방으로는 보내지 않는다.
-  const handleAskVote = () => router.push('/vote/create');
 
   // 초대하기 버튼 눌렀을때
   const handleInvitePress = () => {
@@ -106,22 +99,11 @@ export default function NewRoomScreen() {
           </View>
         </View>
 
-        <MessageComposer suggestions={[]} isDisabled={!hasTitle} onAiPress={handleAiPress} />
-      </KeyboardAvoidingView>
-
-      <View
-        style={isAiOpen ? styles.aiLayer : styles.aiLayerHidden}
-        pointerEvents={isAiOpen ? 'auto' : 'none'}
-      >
-        <AiRoomPanel
-          roomId="new"
-          roomName={title.trim()}
-          memberCount={1}
-          chatLog={EMPTY_CHAT_LOG}
-          onClose={handleAiClose}
-          onAskVote={handleAskVote}
+        <MessageComposer
+          suggestions={[]}
+          disabledHint="초대하기를 누르면 대화를 시작할 수 있어요"
         />
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -130,12 +112,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: theme.color.bg.surface,
-  },
-  aiLayer: {
-    ...StyleSheet.absoluteFill,
-  },
-  aiLayerHidden: {
-    display: 'none',
   },
   // 입력칸에 lineHeight 를 주면 글자가 밑줄보다 위로 쏠리므로(특히 iOS) 글꼴 · 크기만 쓴다.
   titleInput: {
