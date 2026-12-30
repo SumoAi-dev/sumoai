@@ -26,6 +26,23 @@ const makeUser = (id: number): User => ({
   suspendedAt: null,
 });
 
+// DB 의 줄 잠금 흉내. 같은 key 를 먼저 잠근 쪽이 풀 때까지 기다린 뒤, 잠금을 푸는 함수를 돌려준다.
+function createLock() {
+  const lastByKey = new Map<string, Promise<void>>();
+  return async (key: string): Promise<() => void> => {
+    const previous = lastByKey.get(key);
+    let release: (() => void) | undefined;
+    lastByKey.set(
+      key,
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    await previous;
+    return () => release?.();
+  };
+}
+
 // 1번 방에 userIds 순서대로 들어와 있고, 맨 앞이 방장인 상태
 function setup(userIds: number[]) {
   const room = { ownerId: userIds[0], isDeleted: false, members: [...userIds] };
@@ -74,19 +91,38 @@ function setup(userIds: number[]) {
   const userRepository = {
     lockActive: async (id: number) => (withdrawnUserIds.has(id) ? null : makeUser(id)),
   };
-  // 방 잠금처럼, 앞선 트랜잭션이 끝난 뒤 다음 것을 실행한다.
-  let last: Promise<unknown> = Promise.resolve();
+  const lock = createLock();
   const roomService = new RoomService({
     roomRepository: { findWithMembers: async () => null, findByInviteCode: async () => null },
     roomMemberRepository,
     messageRepository: { findByIds: async () => [], countUnread: async () => new Map() },
     transactionRepository: {
-      run: (work) => {
-        const result = last.then(() =>
-          work({ userRepository, roomRepository, roomMemberRepository }),
-        );
-        last = result.catch(() => {});
-        return result;
+      // 트랜잭션은 동시에 실행되고, lockActive 를 부른 곳에서만 기다린다. 잠금은 트랜잭션이 끝나면 풀린다.
+      // 그래서 서비스가 잠금을 빠뜨리면 동시 요청 테스트가 실패한다.
+      run: async (work) => {
+        const releases: (() => void)[] = [];
+        try {
+          return await work({
+            userRepository: {
+              lockActive: async (id) => {
+                releases.push(await lock(`user:${id}`));
+                return userRepository.lockActive(id);
+              },
+            },
+            roomRepository: {
+              ...roomRepository,
+              lockActive: async (id) => {
+                releases.push(await lock(`room:${id}`));
+                return roomRepository.lockActive(id);
+              },
+            },
+            roomMemberRepository,
+          });
+        } finally {
+          for (const release of releases) {
+            release();
+          }
+        }
       },
     },
   });
@@ -578,6 +614,20 @@ describe('RoomService 초대로 참여', () => {
 
     expect(results).toEqual([{ roomId: '1' }, { roomId: '1' }]);
     expect(join).toHaveBeenCalledOnce();
+  });
+
+  it('방을 잠근 다른 작업이 끝난 뒤에 들어간다', async () => {
+    const { roomService, room } = setup([7]);
+    const membersOnEnter: number[][] = [];
+
+    const entering = roomService.enter('7', ROOM_ID, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      membersOnEnter.push([...room.members]);
+    });
+    await Promise.all([entering, roomService.join('8', VALID_INVITE.inviteCode)]);
+
+    expect(membersOnEnter).toEqual([[7]]);
+    expect(room.members).toEqual([7, 8]);
   });
 
   it('만료 시각이 되면 들어갈 수 없다', async () => {
