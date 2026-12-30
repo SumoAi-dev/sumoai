@@ -18,7 +18,12 @@ const config: ExpoConfig = {
   // 개발 중 브라우저로 빠르게 확인하는 용도. 최종 확인은 폰·에뮬레이터에서 한다.
   // output 'single': 페이지마다 HTML 을 미리 만들지 않고, 브라우저에서 바로 그리는 앱 하나로 만든다.
   web: { bundler: 'metro', output: 'single' },
-  plugins: ['expo-router', 'expo-font'],
+  plugins: [
+    'expo-router',
+    'expo-font',
+    // 저장한 로그인이 Android 백업에 들어가지 않게 한다. 얼굴 인식은 쓰지 않아서 권한 문구를 넣지 않는다.
+    ['expo-secure-store', { faceIDPermission: false }],
+  ],
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

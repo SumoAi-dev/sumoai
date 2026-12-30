@@ -8,6 +8,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import AppProviders from '@/providers/AppProviders';
 import { useAuth } from '@/providers/AuthProvider';
+import SessionRestoreScreen from '@/screens/session-restore/SessionRestoreScreen';
 
 // 로그인 여부에 따라 보여 줄 수 있는 화면 묶음을 바꾼다.
 // - 로그인 전: 로그인 · 회원가입 · 약관 동의 화면만 열린다. 로그인 후 화면으로 가려 하면 로그인 화면으로 보낸다.
@@ -16,8 +17,13 @@ import { useAuth } from '@/providers/AuthProvider';
 // - 로그인 후 화면은 일반 사용자용과 관리자용으로 나뉜다. 서로의 화면으로 가려 하면 첫 화면으로 보낸다.
 // - 묶지 않은 화면(terms 등)은 로그인 전후 모두 열린다.
 function RootStack() {
-  const { isLoggedIn, isAdmin } = useAuth();
+  const { restoreStatus, retryRestore, isLoggedIn, isAdmin } = useAuth();
   const homeOrLogin = isLoggedIn ? 'index' : 'login';
+
+  // 저장된 로그인을 확인하기 전에 그리면 로그인 화면이 잠깐 보였다가 바뀐다
+  if (restoreStatus !== 'done') {
+    return <SessionRestoreScreen hasFailed={restoreStatus === 'failed'} onRetry={retryRestore} />;
+  }
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

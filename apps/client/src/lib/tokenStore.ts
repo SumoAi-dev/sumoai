@@ -3,6 +3,13 @@ import { ApiError, NetworkError } from '@/lib/api/client';
 
 export type SessionTokens = Pick<AuthTokens, 'accessToken' | 'refreshToken'>;
 
+// 앱을 꺼도 남는 저장소. 폰은 SecureStore, 웹은 저장하지 않는다 (lib/refreshTokenStorage).
+export type RefreshTokenStorage = {
+  load: () => Promise<string | null>;
+  save: (refreshToken: string) => Promise<void>;
+  clear: () => Promise<void>;
+};
+
 type Session = {
   tokens: SessionTokens;
   // 이 로그인에서 받은 액세스 토큰들. 다른 사람의 옛 토큰으로 온 갱신 요청을 가려낸다.
@@ -25,10 +32,19 @@ type Listener = {
 export class TokenStore {
   private session: Session | null = null;
   private listener: Listener | null = null;
+  // 진행 중인 되살리기. 여럿이 동시에 불러도 저장된 토큰은 한 번만 쓴다.
+  private restoring: Promise<string | null> | null = null;
+  // 저장소 작업은 부른 순서대로 하나씩 한다. 로그인 직후 로그아웃해도 토큰이 남지 않게 한다.
+  private lastWrite: Promise<void> = Promise.resolve();
   private readonly requestTokens: (refreshToken: string) => Promise<SessionTokens>;
+  private readonly storage: RefreshTokenStorage;
 
-  constructor(requestTokens: (refreshToken: string) => Promise<SessionTokens>) {
+  constructor(
+    requestTokens: (refreshToken: string) => Promise<SessionTokens>,
+    storage: RefreshTokenStorage,
+  ) {
     this.requestTokens = requestTokens;
+    this.storage = storage;
   }
 
   setListener(listener: Listener | null) {
@@ -42,10 +58,21 @@ export class TokenStore {
       refreshing: null,
       signingOut: null,
     };
+    this.write(refreshToken);
   }
 
   clear() {
     this.session = null;
+    this.write(null);
+  }
+
+  // 앱을 켤 때: 저장해 둔 리프레시 토큰으로 새 토큰을 받아 로그인을 되살린다. 돌려주는 값은 액세스 토큰.
+  // 저장된 것이 없거나 서버가 거절하면 null. 서버에 닿지 못하면 에러를 던지고, 저장된 토큰은 남겨 둔다.
+  restore(): Promise<string | null> {
+    this.restoring ??= this.requestRestore().finally(() => {
+      this.restoring = null;
+    });
+    return this.restoring;
   }
 
   getAccessToken(): string | null {
@@ -89,6 +116,46 @@ export class TokenStore {
     return session.signingOut;
   }
 
+  // 저장소가 고장 나도 로그인은 계속 쓸 수 있게 에러를 던지지 않는다. 앱을 다시 켜면 로그인해야 할 뿐이다.
+  private write(refreshToken: string | null) {
+    this.lastWrite = this.lastWrite
+      .then(() => (refreshToken === null ? this.storage.clear() : this.storage.save(refreshToken)))
+      .catch((error: unknown) => {
+        console.warn('[auth] 로그인 정보를 저장소에 쓰지 못함', error);
+      });
+  }
+
+  private async requestRestore(): Promise<string | null> {
+    // 토큰은 이미 받았는데 그 뒤 단계가 실패해 다시 부른 경우
+    if (this.session) {
+      return this.session.tokens.accessToken;
+    }
+    let refreshToken: string | null = null;
+    try {
+      refreshToken = await this.storage.load();
+    } catch (error) {
+      console.warn('[auth] 저장된 로그인 정보를 읽지 못함', error);
+    }
+    if (refreshToken === null || this.session) {
+      return null;
+    }
+    const session: Session = {
+      tokens: { accessToken: '', refreshToken },
+      issuedAccessTokens: new Set(),
+      refreshing: null,
+      signingOut: null,
+    };
+    this.session = session;
+    try {
+      return await this.requestNewTokens(session);
+    } catch (error) {
+      if (this.session === session) {
+        this.session = null;
+      }
+      throw error;
+    }
+  }
+
   private async requestSignOut(
     session: Session,
     revokeToken: (refreshToken: string) => Promise<void>,
@@ -107,7 +174,7 @@ export class TokenStore {
     } finally {
       // 기다리던 갱신이 깨어나기 전에 여기서 바로 비운다. 늦으면 폐기한 토큰으로 갱신하게 된다.
       if (!shouldKeepSession && this.session === session) {
-        this.session = null;
+        this.clear();
       }
     }
   }
@@ -121,7 +188,7 @@ export class TokenStore {
         throw error;
       }
       if (this.session === session) {
-        this.session = null;
+        this.clear();
         this.listener?.onExpired();
       }
       return null;
@@ -132,6 +199,8 @@ export class TokenStore {
     }
     session.tokens = { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
     session.issuedAccessTokens.add(tokens.accessToken);
+    // 옛 리프레시 토큰은 이제 쓸 수 없다. 앱이 꺼지기 전에 새것으로 바꿔 둔다.
+    this.write(tokens.refreshToken);
     this.listener?.onRefreshed(session.tokens);
     return tokens.accessToken;
   }

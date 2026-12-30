@@ -2,7 +2,9 @@ import type { AuthUser, EmailLoginRequest, SignupRequest } from '@sumo-ai/shared
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GoogleLoginResponse } from '@sumo-ai/shared';
 import {
+  ApiError,
   deleteMe,
+  getMe,
   postConsents,
   postDevLogin,
   postEmailLogin,
@@ -15,8 +17,8 @@ import { clearRoomSessions } from '@/lib/roomSession';
 import { tokenStore } from '@/lib/session';
 
 // 서버 로그인으로 받은 토큰과 사용자. 리프레시 토큰은 tokenStore 만 갖고 있다.
-// 메모리에만 두므로 새로고침하거나 앱을 다시 켜면 사라진다.
-// TODO: 폰에서는 SecureStore 에 저장하기 (개발 빌드 작업 때)
+// 폰은 리프레시 토큰을 SecureStore 에도 저장해서, 앱을 다시 켜면 로그인을 되살린다.
+// 웹은 저장하지 않으므로 새로고침하면 사라진다.
 interface Session {
   accessToken: string;
   user: AuthUser;
@@ -29,7 +31,13 @@ export interface SignInResult {
   hasAgreedTerms: boolean;
 }
 
+// 앱을 켤 때 저장된 로그인을 확인하는 단계. failed 는 서버에 닿지 못한 것이고, 다시 시도할 수 있다.
+export type RestoreStatus = 'loading' | 'done' | 'failed';
+
 interface AuthContextValue {
+  // done 이 되기 전에는 로그인했는지 아직 모른다
+  restoreStatus: RestoreStatus;
+  retryRestore: () => void;
   // 약관 동의까지 끝나야 true. 이 값에 따라 _layout 이 로그인 전 · 후 화면 묶음을 바꾼다.
   isLoggedIn: boolean;
   // 로그인은 했지만 약관 동의는 아직일 수도 있다 (가짜 로그인 포함)
@@ -59,6 +67,32 @@ interface AuthContextValue {
   updateUser: (user: AuthUser) => void;
 }
 
+// 저장된 로그인으로 새 토큰과 내 정보를 받는다. 저장된 것이 없거나 더 쓸 수 없으면 null.
+// 서버에 닿지 못하거나 서버 오류(5xx)면 저장된 것을 남겨 두고 에러를 던진다.
+async function loadSavedSession(): Promise<Session | null> {
+  try {
+    const accessToken = await tokenStore.restore();
+    if (accessToken === null) {
+      return null;
+    }
+    const { user, hasAgreedTerms } = await getMe(accessToken);
+    if (!hasAgreedTerms) {
+      // 약관에 동의하기 전에 앱을 껐거나 약관이 바뀌었다. 다시 로그인하면 약관 동의 화면으로 간다.
+      tokenStore.clear();
+      return null;
+    }
+    // 내 정보를 받는 사이 토큰이 바뀌었을 수 있어서 가장 새것을 쓴다
+    return { accessToken: tokenStore.getAccessToken() ?? accessToken, user };
+  } catch (error) {
+    // 정지 · 탈퇴한 계정처럼 서버가 거절했으면 저장된 로그인을 버린다
+    if (error instanceof ApiError && error.status < 500) {
+      tokenStore.clear();
+      return null;
+    }
+    throw error;
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 interface AuthProviderProps {
@@ -70,6 +104,7 @@ function AuthProvider({ children }: AuthProviderProps) {
   const [isMockSession, setIsMockSession] = useState(false);
   const [hasAgreedTerms, setHasAgreedTerms] = useState(false);
   const [hasWithdrawn, setHasWithdrawn] = useState(false);
+  const [restoreStatus, setRestoreStatus] = useState<RestoreStatus>('loading');
   // 로그인 · 로그아웃할 때마다 1씩 올리는 번호. 서버 응답을 기다리는 동안 다른 사람으로 바뀌었으면
   // (번호가 달라졌으면) 늦게 온 응답을 버려서, 지금 세션을 엉뚱하게 바꾸지 않는다.
   const sessionGeneration = useRef(0);
@@ -107,6 +142,31 @@ function AuthProvider({ children }: AuthProviderProps) {
     });
     return () => tokenStore.setListener(null);
   }, []);
+
+  // 앱을 켤 때 저장된 로그인을 되살린다. 실패한 뒤 「다시 시도」로 loading 이 되면 한 번 더 한다.
+  useEffect(() => {
+    if (restoreStatus !== 'loading') {
+      return;
+    }
+    const restore = async () => {
+      try {
+        const savedSession = await loadSavedSession();
+        if (savedSession) {
+          setSession(savedSession);
+          setHasAgreedTerms(true);
+        }
+        setRestoreStatus('done');
+      } catch (error) {
+        console.warn('[auth] 저장된 로그인을 확인하지 못함', error);
+        setRestoreStatus('failed');
+      }
+    };
+    void restore();
+  }, [restoreStatus]);
+
+  const retryRestore = () => {
+    setRestoreStatus('loading');
+  };
 
   // 서버 로그인 응답을 받는 공통 순서. 구글 · 이메일 · 개발용 로그인과 이메일 가입이 같이 쓴다.
   // 기다리는 사이 다른 로그인 · 로그아웃이 시작됐으면 성공이든 실패든 isCurrent: false 로 조용히 끝낸다.
@@ -213,6 +273,8 @@ function AuthProvider({ children }: AuthProviderProps) {
   return (
     <AuthContext
       value={{
+        restoreStatus,
+        retryRestore,
         isLoggedIn,
         hasSession,
         isAdmin,
