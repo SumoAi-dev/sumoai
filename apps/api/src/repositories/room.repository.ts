@@ -7,6 +7,19 @@ export type RoomWithMembers = {
   members: { id: number; nickname: string | null; profileImageUrl: string | null }[];
 };
 
+export type Invite = {
+  inviteCode: string;
+  inviteExpiresAt: Date;
+};
+
+// 초대 코드로 찾은 방
+export type InvitedRoom = {
+  id: number;
+  title: string;
+  inviteExpiresAt: Date;
+  memberCount: number;
+};
+
 export type CreateRoomInput = {
   title: string;
   ownerId: number;
@@ -54,6 +67,42 @@ export class RoomRepository {
     };
   }
 
+  // 방의 초대 코드와 만료 시각. 방이 없거나 지웠으면 null
+  async findInvite(id: number): Promise<Invite | null> {
+    const row = await this.db.orm.public.Room.where({ id })
+      .where((room) => room.deletedAt.isNull())
+      .first();
+    if (!row) {
+      return null;
+    }
+    return {
+      inviteCode: row.inviteCode,
+      inviteExpiresAt: row.inviteExpiresAt,
+    };
+  }
+
+  // 초대 코드로 찾은 방과 지금 있는 멤버 수. 나간 멤버와 탈퇴한 사용자는 세지 않는다.
+  // 만료된 코드여도 찾는다. 없는 코드이거나 방을 지웠으면 null
+  async findByInviteCode(inviteCode: string): Promise<InvitedRoom | null> {
+    const row = await this.db.orm.public.Room.where({ inviteCode })
+      .where((room) => room.deletedAt.isNull())
+      .include('members', (members) =>
+        members
+          .where((member) => member.leftAt.isNull())
+          .where((member) => member.user.some((user) => user.deletedAt.isNull())),
+      )
+      .first();
+    if (!row) {
+      return null;
+    }
+    return {
+      id: row.id,
+      title: row.title,
+      inviteExpiresAt: row.inviteExpiresAt,
+      memberCount: row.members.length,
+    };
+  }
+
   // 방 저장 함수 : 방 저장 당시 트랜잭션이 필요하기 때문에, 해당 방식 염두
   async create(input: CreateRoomInput): Promise<CreatedRoom> {
     const row = await this.db.orm.public.Room.create(input);
@@ -80,6 +129,14 @@ export class RoomRepository {
     await this.db.orm.public.Room.where({ id }).update({
       lastMessageId: message.id,
       lastMessageAt: message.createdAt,
+    });
+  }
+
+  // 초대 코드를 새것으로 바꾼다. 예전 코드로는 더 들어올 수 없다.
+  async updateInvite(id: number, inviteCode: string, inviteExpiresAt: Date): Promise<void> {
+    await this.db.orm.public.Room.where({ id }).update({
+      inviteCode,
+      inviteExpiresAt,
     });
   }
 

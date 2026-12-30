@@ -15,6 +15,7 @@ import {
   Controller,
   DevAuthController,
   HealthController,
+  InviteController,
   MessageController,
   MessageSocketController,
   RoomController,
@@ -99,6 +100,7 @@ export interface Cradle {
   devAuthController: DevAuthController;
   voteController: VoteController;
   roomController: RoomController;
+  inviteController: InviteController;
   messageController: MessageController;
   roomSocketController: RoomSocketController;
   messageSocketController: MessageSocketController;
@@ -236,6 +238,10 @@ export const createContainer = () => {
     }),
 
     roomController: asClass(RoomController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    inviteController: asClass(InviteController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

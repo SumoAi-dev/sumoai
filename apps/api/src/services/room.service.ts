@@ -1,4 +1,10 @@
-import type { CreateRoomResponse, RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
+import type {
+  CreateRoomResponse,
+  InvitePreviewResponse,
+  RoomDetailResponse,
+  RoomInviteResponse,
+  RoomListResponse,
+} from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { toChatMessage } from '#common/utils/chat-message.util.ts';
 import { makeInviteCode } from '#common/utils/invite-code.util.ts';
@@ -16,7 +22,10 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type RoomTransactionRepositories = {
   userRepository: Pick<UserRepository, 'lockActive'>;
-  roomRepository: Pick<RoomRepository, 'create' | 'lockActive' | 'transferOwner' | 'softDelete'>;
+  roomRepository: Pick<
+    RoomRepository,
+    'create' | 'lockActive' | 'transferOwner' | 'softDelete' | 'findInvite' | 'updateInvite'
+  >;
   roomMemberRepository: Pick<
     RoomMemberRepository,
     'isActiveMember' | 'leave' | 'join' | 'findOldestActiveUserId'
@@ -31,7 +40,7 @@ export type LeaveRoomRepositories = {
 
 // 테스트에서 가짜 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  roomRepository: Pick<RoomRepository, 'findWithMembers'>;
+  roomRepository: Pick<RoomRepository, 'findWithMembers' | 'findByInviteCode'>;
   roomMemberRepository: Pick<
     RoomMemberRepository,
     'isActiveMember' | 'findJoinedRooms' | 'markRead'
@@ -137,6 +146,52 @@ export class RoomService {
         photoUrl: member.profileImageUrl,
       })),
     };
+  }
+
+  // 초대 코드를 돌려준다. 만료됐으면 새 코드로 바꾼다. 멤버만 받을 수 있다.
+  // 방을 잠가서, 여러 명이 동시에 눌러도 같은 코드를 받는다.
+  async getInvite(userId: string, roomId: number): Promise<RoomInviteResponse> {
+    const id = parseUserId(userId);
+
+    return this.transactionRepository.run(async ({ roomRepository, roomMemberRepository }) => {
+      const isLocked = await roomRepository.lockActive(roomId);
+      const isRoomMember = await roomMemberRepository.isActiveMember(roomId, id);
+      if (!isLocked || !isRoomMember) {
+        throw roomNotFound();
+      }
+
+      const invite = await roomRepository.findInvite(roomId);
+      if (!invite) {
+        throw roomNotFound();
+      }
+
+      if (invite.inviteExpiresAt > new Date()) {
+        return {
+          inviteCode: invite.inviteCode,
+          inviteExpiresAt: invite.inviteExpiresAt.toISOString(),
+        };
+      }
+      const newInviteCode = makeInviteCode();
+      const newInviteExpiresAt = new Date(Date.now() + INVITE_TTL_MS);
+      await roomRepository.updateInvite(roomId, newInviteCode, newInviteExpiresAt);
+
+      return {
+        inviteCode: newInviteCode,
+        inviteExpiresAt: newInviteExpiresAt.toISOString(),
+      };
+    });
+  }
+
+  // 초대받은 방의 제목과 인원. 로그인하지 않은 사람도 볼 수 있다.
+  async getInvitePreview(inviteCode: string): Promise<InvitePreviewResponse> {
+    const room = await this.roomRepository.findByInviteCode(inviteCode);
+    if (!room) {
+      throw new HttpError(404, 'INVITE_NOT_FOUND', '초대 링크를 찾을 수 없습니다.');
+    }
+    if (room.inviteExpiresAt <= new Date()) {
+      throw new HttpError(410, 'INVITE_EXPIRED', '만료된 초대 링크입니다.');
+    }
+    return { title: room.title, memberCount: room.memberCount };
   }
 
   // 방을 만들고 만든 사람을 방장이자 첫 멤버로 넣는다. 하나라도 실패하면 모두 되돌린다.

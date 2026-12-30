@@ -1,4 +1,4 @@
-import type { RoomDetailResponse, RoomSummary } from '@sumo-ai/shared';
+import type { RoomDetailResponse, RoomInviteResponse, RoomSummary } from '@sumo-ai/shared';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpError } from '#common/errors/http-error.util.ts';
@@ -18,6 +18,10 @@ const ROOM_DETAIL: RoomDetailResponse = {
   createdAt: '2026-12-24T03:00:00.000Z',
   members: [{ id: '7', nickname: '재영', photoUrl: null }],
 };
+const ROOM_INVITE: RoomInviteResponse = {
+  inviteCode: 'liEo_Fv8bA',
+  inviteExpiresAt: '2026-12-31T03:00:00.000Z',
+};
 
 async function setup() {
   const listRooms = vi.fn<RoomService['list']>().mockResolvedValue({ rooms: [ROOM_SUMMARY] });
@@ -25,6 +29,7 @@ async function setup() {
   const createRoom = vi
     .fn<RoomService['create']>()
     .mockImplementation(async (_userId, title) => ({ id: '1', title }));
+  const getInvite = vi.fn<RoomService['getInvite']>().mockResolvedValue(ROOM_INVITE);
   const markRead = vi.fn<RoomService['markRead']>().mockResolvedValue();
   const leaveRoom = vi.fn<RoomService['leave']>().mockResolvedValue();
   const { app, createLoggedInUser, socketProvider } = createTestApp({
@@ -32,6 +37,7 @@ async function setup() {
       list: listRooms,
       get: getRoom,
       create: createRoom,
+      getInvite,
       markRead,
       leave: leaveRoom,
     },
@@ -46,6 +52,8 @@ async function setup() {
     request(app).get(path).set('Authorization', `Bearer ${accessToken}`);
   const create = (body: object) =>
     request(app).post('/rooms').set('Authorization', `Bearer ${accessToken}`).send(body);
+  const invite = (roomId: string) =>
+    request(app).post(`/rooms/${roomId}/invite`).set('Authorization', `Bearer ${accessToken}`);
   const read = (roomId: string, body: object) =>
     request(app)
       .put(`/rooms/${roomId}/read`)
@@ -56,6 +64,8 @@ async function setup() {
     get,
     create,
     createRoom,
+    invite,
+    getInvite,
     read,
     markRead,
     listRooms,
@@ -178,6 +188,38 @@ describe('POST /rooms', () => {
 
     expect(res.status).toBe(401);
     expect(createRoom).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /rooms/:roomId/invite', () => {
+  it('초대 코드와 만료 시각을 돌려준다', async () => {
+    const { invite, getInvite, userId } = await setup();
+
+    const res = await invite('1');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(ROOM_INVITE);
+    expect(getInvite).toHaveBeenCalledWith(userId, 1);
+  });
+
+  it('방이 없거나 멤버가 아니면 404', async () => {
+    const { invite, getInvite } = await setup();
+    getInvite.mockRejectedValue(new HttpError(404, 'ROOM_NOT_FOUND', '없음'));
+
+    const res = await invite('1');
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('ROOM_NOT_FOUND');
+  });
+
+  it('로그인하지 않으면 401, 방 id 가 올바르지 않으면 400', async () => {
+    const { app, invite, getInvite } = await setup();
+
+    const unauthorized = await request(app).post('/rooms/1/invite');
+    const invalid = await invite('abc');
+
+    expect([unauthorized.status, invalid.status]).toEqual([401, 400]);
+    expect(getInvite).not.toHaveBeenCalled();
   });
 });
 
