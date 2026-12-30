@@ -8,6 +8,7 @@ import ProfileProvider from '@/providers/ProfileProvider';
 import SignupProvider from '@/providers/SignupProvider';
 import SocketProvider from '@/providers/SocketProvider';
 import ToastProvider from '@/providers/ToastProvider';
+import PendingInviteProvider from './PendingInviteProvider';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -28,7 +29,9 @@ function AppProviders({ children }: AppProvidersProps) {
         <SocketProvider>
           <ProfileProvider>
             <SignupProvider>
-              <ToastProvider>{children}</ToastProvider>
+              <ToastProvider>
+                <PendingInviteProvider>{children}</PendingInviteProvider>
+              </ToastProvider>
             </SignupProvider>
           </ProfileProvider>
         </SocketProvider>
