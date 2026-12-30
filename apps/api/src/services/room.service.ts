@@ -253,7 +253,12 @@ export class RoomService {
     const inviteExpiresAt = new Date(Date.now() + INVITE_TTL_MS);
 
     const room = await this.transactionRepository.run(
-      async ({ roomRepository, roomMemberRepository }) => {
+      async ({ userRepository, roomRepository, roomMemberRepository }) => {
+        const user = await userRepository.lockActive(parsedUserId);
+        if (!user) {
+          throw new HttpError(404, 'USER_NOT_FOUND', '사용자를 찾을 수 없습니다.');
+        }
+
         const created = await roomRepository.create({
           title,
           ownerId: parsedUserId,

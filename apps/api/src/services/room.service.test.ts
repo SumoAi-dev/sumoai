@@ -5,6 +5,7 @@ import type {
   RoomMemberRepository,
   RoomRepository,
   User,
+  UserRepository,
 } from '#repositories';
 import { RoomService } from './room.service.ts';
 
@@ -108,6 +109,9 @@ function setupCreate() {
     .fn<RoomRepository['create']>()
     .mockImplementation(async ({ title }) => ({ id: 5, title }));
   const join = vi.fn<RoomMemberRepository['join']>().mockResolvedValue();
+  const lockActiveUser = vi
+    .fn<UserRepository['lockActive']>()
+    .mockImplementation(async (id) => makeUser(id));
   const roomService = new RoomService({
     roomRepository: { findWithMembers: notUsed, findByInviteCode: notUsed },
     roomMemberRepository: { isActiveMember: notUsed, findJoinedRooms: notUsed, markRead: notUsed },
@@ -115,7 +119,7 @@ function setupCreate() {
     transactionRepository: {
       run: (work) =>
         work({
-          userRepository: { lockActive: notUsed },
+          userRepository: { lockActive: lockActiveUser },
           roomRepository: {
             create: createRoom,
             findInvite: notUsed,
@@ -134,7 +138,7 @@ function setupCreate() {
         }),
     },
   });
-  return { roomService, createRoom, join };
+  return { roomService, createRoom, join, lockActiveUser };
 }
 
 describe('RoomService 방 만들기', () => {
@@ -184,6 +188,18 @@ describe('RoomService 방 만들기', () => {
     join.mockRejectedValue(new Error('저장 실패'));
 
     await expect(roomService.create('7', '일본 여행 방')).rejects.toThrow('저장 실패');
+  });
+
+  it('탈퇴한 사용자는 토큰이 남아 있어도 방을 만들 수 없다', async () => {
+    const { roomService, createRoom, join, lockActiveUser } = setupCreate();
+    lockActiveUser.mockResolvedValue(null);
+
+    await expect(roomService.create('7', '일본 여행 방')).rejects.toMatchObject({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+    });
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(join).not.toHaveBeenCalled();
   });
 });
 
