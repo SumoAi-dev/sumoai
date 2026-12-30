@@ -67,7 +67,9 @@ const SYSTEM_PROMPT = `너는 친구들 단체 채팅방에 들어와 있는 'AI
 const SummarySchema = z.object({
   lines: z
     .array(z.string())
-    .describe('지금까지 정해진 것을 세 줄로. 한 줄은 25자 안쪽. 안 정한 것은 "미정"이라고 쓴다'),
+    .describe(
+      '대화 내용을 요약한 문장 3개. 한 문장은 25자 안쪽의 해요체. "일정:", "정해진 것:", "미정:" 같은 제목과 ** 같은 꾸밈 기호는 쓰지 않는다. 아직 안 정한 것은 여기에 쓰지 않고 questions 에만 넣는다. 예: "1월 셋째 주에 오사카로 3박 4일 가요"',
+    ),
   questions: z
     .array(
       z.object({
@@ -218,7 +220,10 @@ export class AiService {
 
     const summaryId = randomUUID();
     const summary: AiSummaryResponse = {
-      lines: parsed.lines.slice(0, SUMMARY_LINE_COUNT),
+      // 요약 카드는 굵게 표시를 못 해서 ** 가 글자 그대로 보인다. AI 가 붙여 보내도 뺀다.
+      lines: parsed.lines
+        .slice(0, SUMMARY_LINE_COUNT)
+        .map((line) => line.replaceAll('**', '').trim()),
       // 칩은 화면용이라 겹쳐도 질문을 버리지 않는다. 항목은 itemKey 로 가른다.
       questions: withUniqueItemKeys(parsed.questions.slice(0, MAX_SUMMARY_QUESTIONS)).map(
         (question, index) => ({
@@ -350,7 +355,7 @@ function buildSummaryPrompt(
   // 이전 정리가 있으면 늘 같이 넣는다. 창이 밀려 앞부분 대화가 빠져도 거기서 정한 내용이 이전 정리에 남아 있다.
   const items = `${formatKnownItems(previous?.knownItems ?? [])}${formatDecisions(decisions)}`;
   if (!previous || previous.lines.length === 0) {
-    return `${formatChat(roomTitle, messages)}${items}\n\n위 대화를 세 줄로 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
+    return `${formatChat(roomTitle, messages)}${items}\n\n위 대화를 세 문장으로 요약하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
   }
 
   const questions =
@@ -370,7 +375,7 @@ ${isIncremental ? '새로 추가된 대화' : '최근 대화 (앞부분은 위 �
 ${messages.map((message) => `${message.author}: ${message.text}`).join('\n')}
 </chat>
 
-이전 정리와 대화를 반영해 세 줄로 다시 정리하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
+이전 정리와 대화를 반영해 세 문장으로 다시 요약하고, 아직 안 정한 것을 질문으로 뽑아 줘. 질문은 최대 ${MAX_SUMMARY_QUESTIONS}개.`;
 }
 
 function formatChat(roomTitle: string, messages: AiChatLogMessage[]) {
