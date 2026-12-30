@@ -122,6 +122,19 @@ describe('AiService.summarize', () => {
     expect(summary.questions[0]?.options).toHaveLength(3);
   });
 
+  it('AI 가 ** 를 붙여 보내도 요약에는 남기지 않는다', async () => {
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: { lines: [' **오사카**로 가요 ', '** 3박 4일이에요 **'], questions: [] },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat);
+
+    expect(summary.lines).toEqual(['오사카로 가요', '3박 4일이에요']);
+  });
+
   it('다시 요약하면 질문 번호를 새로 붙인다', async () => {
     const option = { label: 'A', description: '' };
     const question = {

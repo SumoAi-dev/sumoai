@@ -205,7 +205,8 @@ function AiRoomPanel({
 
   useEffect(() => {
     if (roomAi.summary.status !== 'idle') return;
-    if (roomAi.summary.lines.length === 0) return;
+    // 아직 정리본이 없는 처음 상태. 문장 없이 질문만 있는 정리본은 알린다.
+    if (roomAi.summary.lines.length === 0 && roomAi.summary.questions.length === 0) return;
     announceSummary(roomAi.summary.questions);
   }, [announceSummary, roomAi.summary]);
 
