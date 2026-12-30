@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { verifyPassword } from '#common/utils/password.util.ts';
 import {
   MemoryRefreshTokenRepository,
@@ -14,12 +15,13 @@ const PASSWORD = 'password123';
 function setup() {
   const userRepository = new MemoryUserRepository();
   const refreshTokenRepository = new MemoryRefreshTokenRepository();
+  const userConsentRepository = new MemoryUserConsentRepository();
   const service = new AdminAccountService({
     userRepository,
     transactionRepository: new MemoryTransactionRepository({
       userRepository,
       refreshTokenRepository,
-      userConsentRepository: new MemoryUserConsentRepository(),
+      userConsentRepository,
     }),
   });
   const confirmExisting = vi.fn<AdminAccountInput['confirmExisting']>(async () => true);
@@ -40,10 +42,34 @@ function setup() {
       profileImageUrl: null,
       passwordHash: 'old',
     });
-  return { userRepository, refreshTokenRepository, confirmExisting, prepare, createUser };
+  return {
+    userRepository,
+    refreshTokenRepository,
+    userConsentRepository,
+    confirmExisting,
+    prepare,
+    createUser,
+  };
 }
 
 describe('AdminAccountService', () => {
+  it('이미 동의한 약관은 다시 저장하지 않고, 빠진 약관만 동의로 남긴다', async () => {
+    const { userConsentRepository, prepare, createUser } = setup();
+    const user = await createUser();
+    const [first, ...rest] = REQUIRED_CONSENTS;
+    // 옛 버전에 동의한 것은 지금 버전에 동의한 것으로 치지 않는다
+    const outdated = rest.map((consent) => ({ ...consent, version: '2000-01-01' }));
+    userConsentRepository.consentsByUserId.set(user.id, [first!, ...outdated]);
+    const createAgreed = vi.spyOn(userConsentRepository, 'createAgreed');
+
+    await prepare();
+    expect(createAgreed).toHaveBeenLastCalledWith(user.id, rest);
+
+    // 비밀번호만 다시 정할 때는 저장할 약관이 없다
+    await prepare();
+    expect(createAgreed).toHaveBeenLastCalledWith(user.id, []);
+  });
+
   it('없는 이메일이면 묻지 않고 만들고, 비밀번호는 해시로만 저장한다', async () => {
     const { userRepository, confirmExisting, prepare } = setup();
 
