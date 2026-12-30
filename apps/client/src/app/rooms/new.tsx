@@ -14,8 +14,11 @@ import AiRoomPanel from '@/components/ai/AiRoomPanel';
 import ChatHeader from '@/components/chat-room/ChatHeader';
 import MessageComposer from '@/components/chat-room/MessageComposer';
 import { AddPersonIcon, AiIcon, LinkIcon } from '@/components/icons/Icons';
+import ErrorBanner from '@/components/ui/ErrorBanner';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
+import useCreateRoomMutation from '@/hooks/mutations/useCreateRoomMutation';
 
 const handleBackPress = () => goBackOrReplace('/rooms');
 const EMPTY_CHAT_LOG: [] = [];
@@ -29,9 +32,18 @@ export default function NewRoomScreen() {
   const hasTitle = title.trim().length > 0;
   const handleAiPress = () => setIsAiOpen(true);
   const handleAiClose = () => setIsAiOpen(false);
+  const createRoom = useCreateRoomMutation();
   // 아직 방 ID 가 없어서 기존 샘플 방으로는 보내지 않는다.
   const handleAskVote = () => router.push('/vote/create');
 
+  // 초대하기 버튼 눌렀을때
+  const handleInvitePress = () => {
+    createRoom.mutate(title.trim(), {
+      onSuccess: (room) => {
+        router.replace(`/rooms/${encodeURIComponent(room.id)}`);
+      },
+    });
+  };
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
       <KeyboardAvoidingView
@@ -43,12 +55,22 @@ export default function NewRoomScreen() {
             accessibilityLabel="채팅방 제목"
             value={title}
             onChangeText={setTitle}
+            maxLength={30}
             placeholder="제목을 입력해주세요"
             placeholderTextColor={theme.color.text.placeholder}
             style={styles.titleInput}
           />
           <Text style={styles.subtitle}>멤버 1 · AI</Text>
         </ChatHeader>
+
+        {createRoom.isError && (
+          <View style={styles.error}>
+            <ErrorBanner
+              message={ERROR_MESSAGES.roomCreateFailed}
+              onRetry={hasTitle ? handleInvitePress : undefined}
+            />
+          </View>
+        )}
 
         <View style={styles.body}>
           <View style={styles.icon}>
@@ -60,7 +82,8 @@ export default function NewRoomScreen() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            disabled={!hasTitle}
+            disabled={!hasTitle || createRoom.isPending}
+            onPress={handleInvitePress}
             style={[styles.inviteButton, !hasTitle && styles.inviteButtonDisabled]}
           >
             <LinkIcon color={hasTitle ? theme.color.text.onDark : theme.color.text.placeholder} />
@@ -127,6 +150,10 @@ const styles = StyleSheet.create({
     ...theme.typography.small12,
     marginTop: 2,
     color: theme.color.text.tertiary,
+  },
+  error: {
+    paddingHorizontal: theme.space.lg,
+    paddingTop: theme.space.md,
   },
   body: {
     flex: 1,
