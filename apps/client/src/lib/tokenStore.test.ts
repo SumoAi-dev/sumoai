@@ -107,6 +107,40 @@ describe('TokenStore 저장소', () => {
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });
+
+  it('저장이나 삭제가 한 번 실패하면 다시 해서 폐기된 토큰을 남기지 않는다', async () => {
+    const { store, requestTokens, saved, storage } = setupRestart('refresh-1');
+    requestTokens.mockResolvedValue(SECOND);
+    vi.spyOn(storage, 'save').mockRejectedValueOnce(new Error('고장'));
+    vi.spyOn(storage, 'clear').mockRejectedValueOnce(new Error('고장'));
+
+    await store.restore();
+    await flushWrites();
+    expect(saved.token).toBe('refresh-2');
+
+    store.clear();
+    await flushWrites();
+    expect(saved.token).toBeNull();
+  });
+
+  it('새 토큰을 끝내 저장하지 못하면 폐기된 옛 토큰을 지우고, 다음 저장은 그대로 한다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store, requestTokens, saved, storage } = setupRestart('refresh-1');
+    requestTokens.mockResolvedValue(SECOND);
+    vi.spyOn(storage, 'save')
+      .mockRejectedValueOnce(new Error('고장'))
+      .mockRejectedValueOnce(new Error('고장'));
+
+    await expect(store.restore()).resolves.toBe('access-2');
+    await flushWrites();
+    expect(saved.token).toBeNull();
+    expect(store.getAccessToken()).toBe('access-2');
+
+    store.start(OTHER_USER);
+    await flushWrites();
+    expect(saved.token).toBe('other-refresh-1');
+    warn.mockRestore();
+  });
 });
 
 describe('TokenStore.restore 앱을 다시 켰을 때', () => {

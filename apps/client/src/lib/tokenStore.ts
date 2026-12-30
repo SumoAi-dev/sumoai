@@ -116,12 +116,22 @@ export class TokenStore {
     return session.signingOut;
   }
 
-  // 저장소가 고장 나도 로그인은 계속 쓸 수 있게 에러를 던지지 않는다. 앱을 다시 켜면 로그인해야 할 뿐이다.
+  // 저장소가 고장 나도 로그인은 계속 쓸 수 있게 에러를 던지지 않는다.
+  // 실패하면 한 번 더 한다. 그래도 저장하지 못하면 옛 토큰을 지워서, 앱을 다시 켤 때 이 기기만 로그인하게 한다.
+  // 폐기된 토큰이 남으면 다시 켤 때 서버가 도난으로 보고 모든 기기를 로그아웃시킨다.
   private write(refreshToken: string | null) {
+    const apply = () =>
+      refreshToken === null ? this.storage.clear() : this.storage.save(refreshToken);
     this.lastWrite = this.lastWrite
-      .then(() => (refreshToken === null ? this.storage.clear() : this.storage.save(refreshToken)))
-      .catch((error: unknown) => {
+      .then(() => apply().catch(apply))
+      .catch(async (error: unknown) => {
         console.warn('[auth] 로그인 정보를 저장소에 쓰지 못함', error);
+        if (refreshToken !== null) {
+          await this.storage.clear();
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn('[auth] 옛 로그인 정보를 지우지 못함', error);
       });
   }
 

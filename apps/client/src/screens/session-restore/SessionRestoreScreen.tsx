@@ -15,7 +15,9 @@ function SessionRestoreScreen({ hasFailed, onRetry }: SessionRestoreScreenProps)
     <View style={styles.screen}>
       {hasFailed ? (
         <>
-          <Text style={styles.message}>{ERROR_MESSAGES.sessionRestoreFailed}</Text>
+          <Text style={styles.message} accessibilityLiveRegion="polite">
+            {ERROR_MESSAGES.sessionRestoreFailed}
+          </Text>
           <Button label="다시 시도" variant="outline" onPress={onRetry} />
         </>
       ) : (
