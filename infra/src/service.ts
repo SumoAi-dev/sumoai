@@ -30,15 +30,20 @@ export function createService(
   const migrateImage = pulumi.interpolate`${repositoryUrl}:${tag}-migrate`;
 
   // 마이그레이션은 DB 만 쓴다. 나머지 시크릿은 api 컨테이너에만 넣는다.
-  const databaseSecrets = [{ name: 'DATABASE_URL', valueFrom: database.secret.arn }];
+  const databaseSecrets = [{ name: 'DATABASE_URL', valueFrom: database.urlSecret.valueFrom }];
   const apiSecrets = [
     ...databaseSecrets,
-    { name: 'JWT_ACCESS_SECRET', valueFrom: appSecrets.jwtAccessSecretArn },
-    ...(appSecrets.anthropicApiKeyArn
-      ? [{ name: 'ANTHROPIC_API_KEY', valueFrom: appSecrets.anthropicApiKeyArn }]
+    { name: 'JWT_ACCESS_SECRET', valueFrom: appSecrets.jwtAccessSecret.valueFrom },
+    ...(appSecrets.anthropicApiKey
+      ? [{ name: 'ANTHROPIC_API_KEY', valueFrom: appSecrets.anthropicApiKey.valueFrom }]
       : []),
   ];
-  const secretArns = apiSecrets.map((secret) => secret.valueFrom);
+  // 권한은 버전을 뺀 시크릿 arn 으로 준다.
+  const secretArns = [
+    database.urlSecret.arn,
+    appSecrets.jwtAccessSecret.arn,
+    ...(appSecrets.anthropicApiKey ? [appSecrets.anthropicApiKey.arn] : []),
+  ];
 
   // --- IAM ---
   const ecsAssumeRole = aws.iam.assumeRolePolicyForPrincipal({
@@ -47,11 +52,11 @@ export function createService(
 
   // 실행 역할: ECS 가 이미지를 받고, 로그를 쓰고, 시크릿을 꺼내 환경변수로 넣을 때 쓴다.
   const executionRole = new aws.iam.Role(`${prefix}-api-exec`, { assumeRolePolicy: ecsAssumeRole });
-  new aws.iam.RolePolicyAttachment(`${prefix}-api-exec`, {
+  const executionPolicy = new aws.iam.RolePolicyAttachment(`${prefix}-api-exec`, {
     role: executionRole.name,
     policyArn: aws.iam.ManagedPolicy.AmazonECSTaskExecutionRolePolicy,
   });
-  new aws.iam.RolePolicy(`${prefix}-api-exec-secrets`, {
+  const secretsPolicy = new aws.iam.RolePolicy(`${prefix}-api-exec-secrets`, {
     role: executionRole.id,
     policy: {
       Version: '2012-10-17',
@@ -139,36 +144,40 @@ export function createService(
     },
   });
 
-  const service = new awsx.ecs.FargateService(`${prefix}-api`, {
-    cluster: cluster.arn,
-    desiredCount: hasImage ? config.apiDesiredCount : 0,
-    // 새 태스크가 헬스체크를 통과하지 못하면 이전 버전으로 되돌린다.
-    deploymentCircuitBreaker: { enable: true, rollback: true },
-    healthCheckGracePeriodSeconds: 30,
-    networkConfiguration: {
-      subnets: network.publicSubnetIds,
-      securityGroups: [network.appSg.id],
-      assignPublicIp: true, // NAT 없이 ECR·Secrets Manager·S3 로 나가기 위해 필요
-    },
-    taskDefinitionArgs: {
-      cpu: String(config.apiCpu),
-      memory: String(config.apiMemory),
-      executionRole: { roleArn: executionRole.arn },
-      taskRole: { roleArn: taskRole.arn },
-      logGroup: { existing: logGroup },
-      container: {
-        name: 'api',
-        image: apiImage,
-        essential: true,
-        portMappings: [{ containerPort: apiPort, targetGroup: alb.defaultTargetGroup }],
-        environment,
-        secrets: apiSecrets,
-        logConfiguration: logConfiguration('api'),
-        // docker-compose 의 init: true 와 같은 역할. SIGTERM 을 node 까지 전달한다.
-        linuxParameters: { initProcessEnabled: true },
+  const service = new awsx.ecs.FargateService(
+    `${prefix}-api`,
+    {
+      cluster: cluster.arn,
+      desiredCount: hasImage ? config.apiDesiredCount : 0,
+      // 새 태스크가 헬스체크를 통과하지 못하면 이전 버전으로 되돌린다.
+      deploymentCircuitBreaker: { enable: true, rollback: true },
+      healthCheckGracePeriodSeconds: 30,
+      networkConfiguration: {
+        subnets: network.publicSubnetIds,
+        securityGroups: [network.appSg.id],
+        assignPublicIp: true, // NAT 없이 ECR·Secrets Manager·S3 로 나가기 위해 필요
+      },
+      taskDefinitionArgs: {
+        cpu: String(config.apiCpu),
+        memory: String(config.apiMemory),
+        executionRole: { roleArn: executionRole.arn },
+        taskRole: { roleArn: taskRole.arn },
+        logGroup: { existing: logGroup },
+        container: {
+          name: 'api',
+          image: apiImage,
+          essential: true,
+          portMappings: [{ containerPort: apiPort, targetGroup: alb.defaultTargetGroup }],
+          environment,
+          secrets: apiSecrets,
+          logConfiguration: logConfiguration('api'),
+          // docker-compose 의 init: true 와 같은 역할. SIGTERM 을 node 까지 전달한다.
+          linuxParameters: { initProcessEnabled: true },
+        },
       },
     },
-  });
+    { dependsOn: [executionPolicy, secretsPolicy] },
+  ); // 권한이 붙기 전에 태스크가 뜨면 시크릿을 못 읽는다
 
   // 마이그레이션은 서비스가 아니라 한 번 돌고 끝나는 태스크로 실행한다 (배포 파이프라인에서 서비스 업데이트 전에).
   //   aws ecs run-task --cluster <clusterName> --task-definition <migrateTaskDefinition> --launch-type FARGATE \

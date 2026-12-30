@@ -29,7 +29,7 @@ if (config.apiDomain) {
 }
 
 export const apiUrl = config.apiDomain
-  ? pulumi.output(`https://${config.apiDomain}`)
+  ? pulumi.output(`${config.certificateArn ? 'https' : 'http'}://${config.apiDomain}`)
   : pulumi.interpolate`http://${service.loadBalancer.dnsName}`;
 export const ecrRepositoryUrl = repositoryUrl;
 export const ecsClusterName = service.clusterName;
@@ -39,4 +39,4 @@ export const ecsSubnetIds = network.publicSubnetIds;
 export const ecsSecurityGroupId = network.appSg.id;
 export const filesBucketName = storage.bucket.bucket;
 export const dbEndpoint = database.instance.address;
-export const databaseUrlSecretArn = database.secret.arn;
+export const databaseUrlSecretArn = database.urlSecret.arn;

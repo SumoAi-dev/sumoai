@@ -3,6 +3,7 @@ import * as pulumi from '@pulumi/pulumi';
 import * as random from '@pulumi/random';
 import { config, prefix, protect } from './config';
 import type { Network } from './network';
+import { createSecret } from './secrets';
 
 const dbName = 'sumo_ai';
 const dbUser = 'sumo_ai';
@@ -51,17 +52,9 @@ export function createDatabase(network: Network) {
   // 인증서까지 검사하려면 RDS CA 번들을 이미지에 넣고 sslmode=verify-full 로 바꾼다.
   const databaseUrl = pulumi.interpolate`postgresql://${dbUser}:${password.result}@${instance.address}:${instance.port}/${dbName}?sslmode=no-verify`;
 
-  const secret = new aws.secretsmanager.Secret(`${prefix}-database-url`, {
-    name: `${prefix}/database-url`,
-    recoveryWindowInDays: protect ? 7 : 0, // dev 는 바로 지워서 같은 이름으로 다시 만들 수 있게
-  });
+  const urlSecret = createSecret('database-url', databaseUrl);
 
-  new aws.secretsmanager.SecretVersion(`${prefix}-database-url`, {
-    secretId: secret.id,
-    secretString: databaseUrl,
-  });
-
-  return { instance, secret };
+  return { instance, urlSecret };
 }
 
 export type Database = ReturnType<typeof createDatabase>;

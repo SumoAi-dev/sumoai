@@ -274,21 +274,16 @@ pulumi stack output nameServers --json   # 가비아에 등록할 네임서버 4
 ```
 
 도메인은 가비아에서 샀고 DNS 는 Route 53 이 맡는다. 처음 한 번만 가비아에서 도메인의 네임서버를 위 4개로 바꾼다. 인증서 검증 레코드는 Pulumi 가 넣는다.
-인증서가 발급되면(AWS 콘솔 > Certificate Manager 에서 '발급됨') 환경 스택에 연결한다. 발급 전에 연결하면 로드밸런서 배포가 실패한다:
-
-```bash
-cd infra
-pulumi config set certificateArn $(pulumi stack output certificateArn --cwd shared --stack shared)
-```
 
 api 주소는 스택 설정의 `apiDomain` 이다 (dev: `dev-api.sumo.ai.kr`, prod: `api.sumo.ai.kr`). `pulumi up` 이 로드밸런서에 연결하므로, dev 를 껐다 켜도 직접 고칠 것이 없다.
 
-그다음 환경 스택을 올린다. 공용 스택은 `organization/sumo-ai-shared/shared` 로 찾는다 (S3 backend 에서는 조직 이름이 항상 `organization`).
-다르게 만들었다면 `pulumi config set sharedStack <조직>/<프로젝트>/<스택>` 으로 바꾼다:
+인증서가 발급되면(AWS 콘솔 > Certificate Manager 에서 '발급됨') 환경 스택을 올린다. 발급 전에 `certificateArn` 을 넣으면 로드밸런서 배포가 실패한다. 공용 스택은 `organization/sumo-ai-shared/shared` 로 찾는다 (S3 backend 에서는 조직 이름이 항상 `organization`).
+다르게 만들었다면 `pulumi config set sharedStack <조직>/<프로젝트>/<스택>` 으로 바꾼다. 아래 명령은 저장소 맨 위 폴더에서 시작한다:
 
 ```bash
 cd infra
 pulumi stack select dev --create --secrets-provider "awskms://alias/sumo-ai-pulumi?region=ap-northeast-2"
+pulumi config set certificateArn $(pulumi stack output certificateArn --cwd shared --stack shared)
 pulumi preview
 pulumi up                  # imageTag 가 없으면 ECS 서비스는 태스크 0개로 만들어진다
 pulumi destroy             # 확인이 끝나면 지운다. ECR 과 이미지는 shared 스택에 있어서 남는다
