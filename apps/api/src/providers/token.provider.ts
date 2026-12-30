@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import type { Env } from '#common/config/env.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
@@ -86,6 +86,28 @@ export class TokenProvider {
   }
 
   hashRefreshToken(token: string): string {
+    return this.hashToken(token);
+  }
+
+  // 한 번만 쓰는 확인표 (예: 이메일 확인을 마쳤다는 표). 원본은 앱에만 주고 서버에는 해시만 저장한다.
+  issueOneTimeToken(): { token: string; tokenHash: string } {
+    const token = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
+    return { token, tokenHash: this.hashToken(token) };
+  }
+
+  hashOneTimeToken(token: string): string {
+    return this.hashToken(token);
+  }
+
+  // 인증번호는 100만 가지뿐이라, 그냥 해시하면 DB 가 새어 나갔을 때 모두 대입해서 알아낼 수 있다.
+  // 그래서 서버만 아는 비밀 키를 섞는다(HMAC). 이메일 · 용도도 섞어서 다른 곳에 옮겨 쓸 수 없게 한다.
+  hashEmailCode(input: { email: string; purpose: string; code: string }): string {
+    return createHmac('sha256', this.secret)
+      .update(JSON.stringify(['email-code', input.purpose, input.email, input.code]))
+      .digest('hex');
+  }
+
+  private hashToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }
 }

@@ -1,6 +1,6 @@
 // 시드에 쓰는 글 모음. 화면 목데이터(apps/client/src/mocks)와 같은 내용이 섞여 있다.
 
-export const CONSENT_TYPES = ['terms', 'privacy', 'ai_processing', 'push'];
+export const CONSENT_TYPES = ['age', 'terms', 'privacy', 'ai_processing', 'push'];
 
 // 닉네임 개수만큼 사용자를 더 만든다
 export const EXTRA_NICKNAMES = [

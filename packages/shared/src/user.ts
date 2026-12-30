@@ -1,12 +1,13 @@
 // 내 정보(사용자) API 의 요청 · 응답 타입. client 와 api 가 같이 쓴다.
 import type { AuthUser } from './auth.ts';
 
-// 필수 약관 종류. 앱의 약관 동의 화면(이용약관 · 개인정보 수집 · 이용 · AI 대화 분석)과 같다.
-export type ConsentType = 'terms' | 'privacy' | 'ai_processing';
+// 필수 동의 종류. 앱의 약관 동의 화면(만 18세 이상 · 이용약관 · 개인정보 수집 · 이용 · AI 대화 분석)과 같다.
+export type ConsentType = 'age' | 'terms' | 'privacy' | 'ai_processing';
 
 // 가입할 때 꼭 동의해야 하는 약관과 현재 버전. 서버(동의 여부 계산)와 앱(동의 저장 요청)이 같이 쓴다.
 // 약관 내용이 바뀌면 version 을 올린다. 그러면 모두 다시 동의해야 hasAgreedTerms 가 true 가 된다.
 export const REQUIRED_CONSENTS: readonly { type: ConsentType; version: string }[] = [
+  { type: 'age', version: '2026-12-01' },
   { type: 'terms', version: '2026-12-01' },
   { type: 'privacy', version: '2026-12-01' },
   { type: 'ai_processing', version: '2026-12-01' },

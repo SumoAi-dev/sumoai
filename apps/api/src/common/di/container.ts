@@ -29,10 +29,12 @@ import {
   createAnthropic,
   createDb,
   GoogleAuthProvider,
+  MailProvider,
   SocketProvider,
   TokenProvider,
 } from '#providers';
 import {
+  EmailCodeRepository,
   MessageRepository,
   RefreshTokenRepository,
   RoomMemberRepository,
@@ -46,6 +48,7 @@ import {
 import {
   AiService,
   AuthService,
+  EmailAuthService,
   MessageService,
   ReportService,
   RoomService,
@@ -64,6 +67,7 @@ export interface Cradle {
   db: Db;
   anthropic: AnthropicClient;
   googleAuthProvider: GoogleAuthProvider;
+  mailProvider: MailProvider;
   tokenProvider: TokenProvider;
   socketProvider: SocketProvider;
 
@@ -72,6 +76,7 @@ export interface Cradle {
   reportRepository: ReportRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  emailCodeRepository: EmailCodeRepository;
   roomRepository: RoomRepository;
   voteRepository: VoteRepository;
   roomMemberRepository: RoomMemberRepository;
@@ -81,6 +86,7 @@ export interface Cradle {
   // services
   aiService: AiService;
   authService: AuthService;
+  emailAuthService: EmailAuthService;
   userService: UserService;
   voteService: VoteService;
   roomService: RoomService;
@@ -129,6 +135,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    mailProvider: asClass(MailProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     tokenProvider: asClass(TokenProvider, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -150,6 +160,10 @@ export const createContainer = () => {
     }),
 
     userConsentRepository: asClass(UserConsentRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    emailCodeRepository: asClass(EmailCodeRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -178,6 +192,10 @@ export const createContainer = () => {
     }),
 
     authService: asClass(AuthService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    emailAuthService: asClass(EmailAuthService, {
       lifetime: Lifetime.SINGLETON,
     }),
 

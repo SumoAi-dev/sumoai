@@ -16,10 +16,16 @@ export type User = {
   suspendedAt: Date | null;
 };
 
+// 비밀번호를 확인할 때만 쓴다. 실수로 응답에 섞이지 않게 User 와 따로 둔다.
+export type UserWithPassword = User & {
+  // 구글로 가입한 사람은 비밀번호가 없다
+  passwordHash: string | null;
+};
+
 export type CreateUserInput = Pick<
   User,
   'provider' | 'providerUserId' | 'nickname' | 'email' | 'profileImageUrl'
->;
+> & { passwordHash?: string };
 
 type Deps = { db: DbQuery };
 
@@ -86,6 +92,14 @@ export class UserRepository {
     return row ? toUser(row) : null;
   }
 
+  // 이메일은 normalizeEmail 로 바꾼 값을 넘긴다. 탈퇴하면 이메일을 비우므로 탈퇴한 사용자는 나오지 않는다.
+  async findByEmail(email: string): Promise<UserWithPassword | null> {
+    const row = await this.db.orm.public.User.where({ email })
+      .where((user) => user.deletedAt.isNull())
+      .first();
+    return row ? { ...toUser(row), passwordHash: row.passwordHash } : null;
+  }
+
   async create(input: CreateUserInput): Promise<User> {
     const row = await this.db.orm.public.User.create(input);
     return toUser(row);
@@ -100,13 +114,14 @@ export class UserRepository {
   }
 
   // 탈퇴: 줄은 남기고(메시지 · 투표가 이 사용자를 가리키므로) 개인정보만 비운다. (ERD: users.deleted_at)
-  // providerUserId 를 비우면 같은 구글 계정으로 다시 가입할 수 있다.
+  // providerUserId 를 비우면 같은 구글 계정으로, email 을 비우면 같은 이메일로 다시 가입할 수 있다.
   // (provider, providerUserId) 는 중복 불가지만, 비운 값(NULL)끼리는 겹쳐도 된다.
   async anonymize(id: number, now = new Date()): Promise<void> {
     await this.db.orm.public.User.where({ id }).update({
       providerUserId: null,
       nickname: null,
       email: null,
+      passwordHash: null,
       profileImageUrl: null,
       deletedAt: now,
     });

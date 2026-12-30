@@ -1,7 +1,15 @@
-import type { AuthUser } from '@sumo-ai/shared';
+import type { AuthUser, EmailLoginRequest, SignupRequest } from '@sumo-ai/shared';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GoogleLoginResponse } from '@sumo-ai/shared';
-import { deleteMe, postConsents, postDevLogin, postGoogleLogin, postLogout } from '@/lib/api';
+import {
+  deleteMe,
+  postConsents,
+  postDevLogin,
+  postEmailLogin,
+  postGoogleLogin,
+  postLogout,
+  postSignup,
+} from '@/lib/api';
 import { toAppError } from '@/lib/appError';
 import { clearRoomSessions } from '@/lib/roomSession';
 import { tokenStore } from '@/lib/session';
@@ -24,6 +32,8 @@ export interface SignInResult {
 interface AuthContextValue {
   // 약관 동의까지 끝나야 true. 이 값에 따라 _layout 이 로그인 전 · 후 화면 묶음을 바꾼다.
   isLoggedIn: boolean;
+  // 로그인은 했지만 약관 동의는 아직일 수도 있다 (가짜 로그인 포함)
+  hasSession: boolean;
   hasAgreedTerms: boolean;
   // 회원 탈퇴 직후 로그인 화면에 안내를 띄운다.
   hasWithdrawn: boolean;
@@ -32,6 +42,9 @@ interface AuthContextValue {
   accessToken: string | null;
   // 구글 ID 토큰으로 서버 로그인. 이미 약관에 동의한 사람이면 바로 isLoggedIn 이 true 가 된다.
   signInWithGoogle: (idToken: string) => Promise<SignInResult>;
+  signInWithEmail: (input: EmailLoginRequest) => Promise<SignInResult>;
+  // 이메일 확인과 약관 동의를 마친 뒤 가입한다. 성공하면 바로 isLoggedIn 이 true 가 된다.
+  signUpWithEmail: (input: Omit<SignupRequest, 'consents'>) => Promise<SignInResult>;
   // 개발용 로그인: 구글 없이 고른 사용자(시드의 재영 · 민지 …)로 서버 로그인. 개발 중에만 쓴다.
   signInAsDevUser: (userId: string) => Promise<SignInResult>;
   // 서버 없이 들어가는 가짜 로그인. 폰(Expo Go)에서 구글 로그인을 붙이기 전까지 화면 확인용
@@ -59,7 +72,8 @@ function AuthProvider({ children }: AuthProviderProps) {
   // (번호가 달라졌으면) 늦게 온 응답을 버려서, 지금 세션을 엉뚱하게 바꾸지 않는다.
   const sessionGeneration = useRef(0);
 
-  const isLoggedIn = (session !== null || isMockSession) && hasAgreedTerms;
+  const hasSession = session !== null || isMockSession;
+  const isLoggedIn = hasSession && hasAgreedTerms;
 
   const startNewSession = () => {
     sessionGeneration.current += 1;
@@ -91,7 +105,7 @@ function AuthProvider({ children }: AuthProviderProps) {
     return () => tokenStore.setListener(null);
   }, []);
 
-  // 서버 로그인 응답을 받는 공통 순서. 구글 로그인과 개발용 로그인이 같이 쓴다.
+  // 서버 로그인 응답을 받는 공통 순서. 구글 · 이메일 · 개발용 로그인과 이메일 가입이 같이 쓴다.
   // 기다리는 사이 다른 로그인 · 로그아웃이 시작됐으면 성공이든 실패든 isCurrent: false 로 조용히 끝낸다.
   const signInWith = async (login: () => Promise<GoogleLoginResponse>): Promise<SignInResult> => {
     const generation = startNewSession();
@@ -119,6 +133,11 @@ function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const signInWithGoogle = (idToken: string) => signInWith(() => postGoogleLogin(idToken));
+
+  const signInWithEmail = (input: EmailLoginRequest) => signInWith(() => postEmailLogin(input));
+
+  const signUpWithEmail = (input: Omit<SignupRequest, 'consents'>) =>
+    signInWith(() => postSignup(input));
 
   const signInAsDevUser = (userId: string) => signInWith(() => postDevLogin(userId));
 
@@ -192,11 +211,14 @@ function AuthProvider({ children }: AuthProviderProps) {
     <AuthContext
       value={{
         isLoggedIn,
+        hasSession,
         hasAgreedTerms,
         hasWithdrawn,
         user: session?.user ?? null,
         accessToken: session?.accessToken ?? null,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
         signInAsDevUser,
         signInWithMock,
         completeSignUp,

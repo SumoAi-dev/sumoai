@@ -1,4 +1,5 @@
 import type { Db } from '#providers';
+import { EmailCodeRepository } from './email-code.repository.ts';
 import { MessageRepository } from './message.repository.ts';
 import { RefreshTokenRepository } from './refresh-token.repository.ts';
 import { RoomMemberRepository } from './room-member.repository.ts';
@@ -12,6 +13,7 @@ export type TransactionRepositories = {
   userRepository: UserRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  emailCodeRepository: EmailCodeRepository;
   voteRepository: VoteRepository;
   roomRepository: RoomRepository;
   roomMemberRepository: RoomMemberRepository;
@@ -41,6 +43,7 @@ export class TransactionRepository {
         userRepository: new UserRepository({ db: tx }),
         refreshTokenRepository: new RefreshTokenRepository({ db: tx }),
         userConsentRepository: new UserConsentRepository({ db: tx }),
+        emailCodeRepository: new EmailCodeRepository({ db: tx }),
         voteRepository: new VoteRepository({ db: tx }),
         roomRepository: new RoomRepository({ db: tx }),
         roomMemberRepository: new RoomMemberRepository({ db: tx }),

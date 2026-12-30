@@ -13,6 +13,14 @@ export type ApiErrorCode =
   | 'REQUIRED_TERMS_MISSING' // 400 필수 약관이 빠짐
   | 'GOOGLE_TOKEN_INVALID' // 401 구글 ID 토큰 확인 실패
   | 'AUTH_REQUIRED' // 401 액세스 토큰 없음 · 만료 · 위조
+  | 'LOGIN_FAILED' // 401 이메일이 없거나 비밀번호가 틀림 (둘을 구분하지 않는다)
+  | 'SIGNUP_TOKEN_INVALID' // 401 이메일 확인표가 없음 · 만료 · 이미 씀 → 인증번호부터 다시
+  | 'EMAIL_CODE_INVALID' // 400 인증번호가 틀림. details 에 남은 횟수
+  | 'EMAIL_CODE_EXPIRED' // 410 인증번호가 만료됐거나 5번 틀려서 못 씀
+  | 'EMAIL_TAKEN' // 409 이미 가입된 이메일
+  | 'EMAIL_USED_BY_GOOGLE' // 409 구글로 가입된 이메일로 이메일 가입을 함
+  | 'EMAIL_USED_BY_PASSWORD' // 409 이메일로 가입된 주소로 구글 로그인을 함
+  | 'TOO_MANY_REQUESTS' // 429 짧은 시간에 너무 많이 시도함
   | 'REFRESH_TOKEN_INVALID' // 401 리프레시 토큰 없음 · 만료 · 폐기 → 다시 로그인
   | 'USER_NOT_FOUND' // 404 사용자 없음 (탈퇴 포함)
   | 'ROOM_NOT_FOUND' // 404 채팅방이 없거나 멤버가 아님
@@ -35,6 +43,7 @@ export type ApiErrorCode =
   | 'VOTE_DELETED' // 410 삭제된 투표
   | 'INVITE_EXPIRED' // 410 만료된 초대 코드
   | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
+  | 'MAIL_NOT_CONFIGURED' // 500 서버에 메일 발송 설정이 없음
   | 'AI_FAILED' // 502 AI 응답을 받지 못함
   | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류
 
