@@ -27,13 +27,20 @@ export class AttemptLimiter {
 
   // 시도하기 전에 부른다. 결과를 기다리지 않고 먼저 세므로, 한꺼번에 여러 번 보내도 횟수를 넘길 수 없다.
   consume(key: string): void {
+    if (!this.tryConsume(key)) {
+      throw new HttpError(429, 'TOO_MANY_REQUESTS', '잠시 후 다시 시도해 주세요.');
+    }
+  }
+
+  // consume 과 같지만 막혔을 때 에러 대신 false 를 돌려준다. 막혔다는 사실을 응답에 드러내지 않을 때 쓴다.
+  tryConsume(key: string): boolean {
     const now = Date.now();
     const saved = this.entries.get(key);
     const entry =
       saved && saved.expiresAt > now ? saved : { count: 0, expiresAt: now + this.options.windowMs };
 
     if (entry.count >= this.options.maxAttempts) {
-      throw new HttpError(429, 'TOO_MANY_REQUESTS', '잠시 후 다시 시도해 주세요.');
+      return false;
     }
     entry.count += 1;
     if (entry.count === this.options.maxAttempts) {
@@ -44,6 +51,7 @@ export class AttemptLimiter {
       this.removeExpired(now);
     }
     this.entries.set(key, entry);
+    return true;
   }
 
   reset(key: string): void {

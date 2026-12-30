@@ -21,6 +21,10 @@ export class MemoryUserRepository {
     return this.users.get(id) ?? null;
   }
 
+  async findByIdWithPassword(id: number): Promise<UserWithPassword | null> {
+    return this.users.get(id) ?? null;
+  }
+
   async findByIds(ids: readonly number[]): Promise<User[]> {
     return ids.flatMap((id) => this.users.get(id) ?? []);
   }

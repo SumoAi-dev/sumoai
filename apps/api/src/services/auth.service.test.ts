@@ -77,7 +77,9 @@ describe('AuthService 로그인', () => {
     });
     expect(result.hasAgreedTerms).toBe(false);
     expect(result.accessTokenExpiresIn).toBe(env.accessTokenTtlSeconds);
-    await expect(tokenProvider.verifyAccessToken(result.accessToken)).resolves.toBe('1');
+    await expect(tokenProvider.readAccessToken(result.accessToken)).resolves.toMatchObject({
+      userId: '1',
+    });
   });
 
   it('가입할 때 기본 닉네임을 닉네임 규칙(2~10자, 한글 · 영문 · 숫자)에 맞게 다듬는다', async () => {

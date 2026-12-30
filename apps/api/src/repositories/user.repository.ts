@@ -58,6 +58,12 @@ export class UserRepository {
     return row ? toUser(row) : null;
   }
 
+  // 비밀번호가 바뀌었는지 볼 때만 쓴다. 토큰을 만들 때는 lockActive 로 줄을 잠근 뒤에 읽어야 그사이 바뀌지 않는다.
+  async findByIdWithPassword(id: number): Promise<UserWithPassword | null> {
+    const row = await this.db.orm.public.User.where({ id }).first();
+    return row ? { ...toUser(row), passwordHash: row.passwordHash } : null;
+  }
+
   async findByIds(ids: readonly number[]): Promise<User[]> {
     if (ids.length === 0) {
       return [];

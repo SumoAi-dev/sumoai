@@ -61,7 +61,7 @@ function codeExpired() {
 }
 
 // 관리자 로그인 기록. 비밀번호와 토큰은 남기지 않는다.
-function logAdminLogin(result: '성공' | '실패', email: string, ip: string) {
+function logAdminLogin(result: '성공' | '실패' | '잠김', email: string, ip: string) {
   console.info(`[admin-login] ${new Date().toISOString()} ${result} ${maskEmail(email)} ${ip}`);
 }
 
@@ -82,7 +82,8 @@ export class EmailAuthService {
 
   // 한 곳에서 같은 이메일로 5번 틀리면 10분 동안 막는다.
   private readonly loginByIp = new AttemptLimiter({ maxAttempts: 5, windowMs: 10 * MINUTE_MS });
-  // 관리자 계정은 더 오래 막는다. 응답은 똑같아서 관리자 이메일인지 드러내지 않는다.
+  // 관리자 계정은 30분 동안 막는다. 일반 잠금(10분)이 풀린 뒤에도 429 를 주면 관리자 이메일인지 알 수 있으므로,
+  // 그때부터는 비밀번호가 틀렸을 때와 똑같이 답한다. (맞는 비밀번호를 넣어도 30분이 지나야 로그인된다)
   private readonly adminLoginByIp = new AttemptLimiter({
     maxAttempts: 5,
     windowMs: 30 * MINUTE_MS,
@@ -122,25 +123,29 @@ export class EmailAuthService {
   async login(rawEmail: string, password: string, ip: string): Promise<LoginResponse> {
     const email = normalizeEmail(rawEmail);
     const ipKey = JSON.stringify([email, ip]);
-    this.loginAttemptsByIp.consume(ip);
-    const user = await this.userRepository.findByEmail(email);
-    const isAdmin = user?.role === 'admin';
-    const loginByIp = isAdmin ? this.adminLoginByIp : this.loginByIp;
     // 비밀번호를 확인하기 전에 먼저 세야, 한꺼번에 여러 번 보내도 횟수를 넘길 수 없다
-    loginByIp.consume(ipKey);
+    this.loginAttemptsByIp.consume(ip);
+    this.loginByIp.consume(ipKey);
     this.loginByEmail.consume(email);
 
-    const isCorrect = await verifyPassword(password, user?.passwordHash ?? (await this.dummyHash));
-    if (!user?.passwordHash || !isCorrect) {
+    const user = await this.userRepository.findByEmail(email);
+    const passwordHash = user?.passwordHash ?? null;
+    const isAdmin = user?.role === 'admin';
+    const isAdminLocked = isAdmin && !this.adminLoginByIp.tryConsume(ipKey);
+
+    // 잠겨 있어도 비밀번호를 계산해서 걸리는 시간을 맞춘다
+    const isCorrect = await verifyPassword(password, passwordHash ?? (await this.dummyHash));
+    if (!user || passwordHash === null || !isCorrect || isAdminLocked) {
       if (isAdmin) {
-        logAdminLogin('실패', email, ip);
+        logAdminLogin(isAdminLocked ? '잠김' : '실패', email, ip);
       }
       throw new HttpError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않아요.');
     }
 
-    loginByIp.reset(ipKey);
+    this.loginByIp.reset(ipKey);
+    this.adminLoginByIp.reset(ipKey);
     this.loginByEmail.reset(email);
-    const response = await this.authService.issueLogin(user);
+    const response = await this.authService.issueLogin(user, passwordHash);
     if (isAdmin) {
       logAdminLogin('성공', email, ip);
     }

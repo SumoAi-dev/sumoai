@@ -9,7 +9,7 @@ const BEARER_HEADER_PATTERN = /^bearer\s+(\S+)$/i;
 
 type Deps = {
   tokenProvider: TokenProvider;
-  userRepository: Pick<UserRepository, 'findById'>;
+  userRepository: Pick<UserRepository, 'findByIdWithPassword'>;
 };
 
 // 로그인이 필요한 경로 앞에 붙인다. 예: router.get('/me', requireAuth, handler)
@@ -21,8 +21,15 @@ export function createRequireAuth({ tokenProvider, userRepository }: Deps): Requ
       throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
     }
 
-    const userId = await tokenProvider.verifyAccessToken(token);
-    const user = await userRepository.findById(parseUserId(userId));
+    const { userId, passwordFingerprint } = await tokenProvider.readAccessToken(token);
+    const user = await userRepository.findByIdWithPassword(parseUserId(userId));
+    // 비밀번호를 바꾸기 전에 받은 토큰이면 막는다. 탈퇴하면 비밀번호를 지우므로, 탈퇴한 사람은 여기서 보지 않는다.
+    if (
+      user?.deletedAt === null &&
+      !tokenProvider.isCurrentPassword(passwordFingerprint, user.passwordHash)
+    ) {
+      throw new HttpError(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
+    }
     // 탈퇴는 기존처럼 각 API 가 404 로 답한다. 정지는 남은 액세스 토큰도 바로 막는다.
     if (user?.suspendedAt) {
       throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');

@@ -85,10 +85,14 @@ export class AdminAccountService {
         if (!user) {
           throw new Error('그사이 탈퇴한 계정입니다. 다시 실행해 주세요.');
         }
+        // 위에서 확인한 뒤 답을 기다리는 사이 정지됐을 수 있다
+        if (user.suspendedAt) {
+          throw new Error('그사이 정지된 계정입니다. 관리자로 만들 수 없습니다.');
+        }
         await userRepository.makeAdmin(user.id, passwordHash);
         // 약관 화면을 거치지 않으므로 지금 동의한 것으로 남긴다
         await userConsentRepository.createAgreed(user.id, REQUIRED_CONSENTS);
-        // 옛 비밀번호로 로그인해 둔 기기는 끊는다
+        // 옛 비밀번호로 로그인해 둔 기기는 끊는다. 이미 받은 액세스 토큰은 비밀번호 지문이 달라져 바로 막힌다.
         await refreshTokenRepository.revokeAllForUser(user.id);
       },
     );

@@ -96,6 +96,21 @@ describe('AdminAccountService', () => {
     await expect(suspended.prepare()).rejects.toThrow('정지');
   });
 
+  it('답을 기다리는 사이 정지되면 바꾸지 않는다', async () => {
+    const { userRepository, prepare, createUser } = setup();
+    const user = await createUser();
+    const confirmExisting = async () => {
+      user.suspendedAt = new Date();
+      return true;
+    };
+
+    await expect(prepare({ confirmExisting })).rejects.toThrow('정지');
+    expect(await userRepository.findByEmail(EMAIL)).toMatchObject({
+      role: 'user',
+      passwordHash: 'old',
+    });
+  });
+
   it('이메일 · 비밀번호 · 이름이 규칙에 맞지 않으면 만들지 않는다', async () => {
     const { userRepository, prepare } = setup();
 
