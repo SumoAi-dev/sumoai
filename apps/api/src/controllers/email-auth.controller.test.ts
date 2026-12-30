@@ -74,6 +74,7 @@ describe('이메일 회원가입', () => {
       email: EMAIL,
       nickname: '재영',
       photoUrl: null,
+      role: 'user',
       loginProvider: 'email',
     });
     expect(res.body.hasAgreedTerms).toBe(true);
@@ -350,6 +351,26 @@ describe('이메일 로그인', () => {
 
     expect(results.filter(({ status }) => status === 401)).toHaveLength(5);
     expect(results.filter(({ status }) => status === 429)).toHaveLength(3);
+  });
+
+  it('토큰을 새로 받아도 계속 쓸 수 있고, 비밀번호가 바뀌면 그 토큰도 막힌다', async () => {
+    const testApp = await setupMember();
+    const { body } = await login(testApp);
+    const refreshed = await request(testApp.app)
+      .post('/auth/refresh')
+      .send({ refreshToken: body.refreshToken })
+      .expect(200);
+    const getMe = () =>
+      request(testApp.app)
+        .get('/auth/me')
+        .set('Authorization', `Bearer ${refreshed.body.accessToken}`);
+    await getMe().expect(200);
+
+    const user = testApp.userRepository.users.get(1);
+    if (user) {
+      user.passwordHash = 'changed';
+    }
+    await getMe().expect(401);
   });
 
   it('성공하면 틀린 횟수를 처음부터 다시 센다', async () => {

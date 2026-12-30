@@ -10,6 +10,7 @@ export function toAuthUser(user: User): AuthUser {
     email: user.email,
     nickname: user.nickname ?? '',
     photoUrl: user.profileImageUrl,
+    role: user.role,
     loginProvider: user.provider === EMAIL_PROVIDER ? 'email' : 'google',
   };
 }

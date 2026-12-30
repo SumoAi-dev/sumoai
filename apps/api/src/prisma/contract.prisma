@@ -104,7 +104,7 @@ model User {
   email               String?                  @unique
   // 비밀번호를 되돌릴 수 없게 바꾼 값(argon2id). 구글로 가입한 사람은 비어 있다.
   passwordHash        String?                  @map("password_hash")
-  // 관리자 로그인 작업에서 쓴다. 가입으로 만든 계정은 항상 user 다.
+  // 가입으로 만든 계정은 항상 user 다. 관리자는 pnpm seed:admin 으로만 만든다.
   role                UserRole                 @default(user)
   createdAt           temporal.CreatedAt       @map("created_at")
   updatedAt           temporal.UpdatedAt       @map("updated_at")

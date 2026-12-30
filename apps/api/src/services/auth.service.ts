@@ -20,6 +20,7 @@ import type {
   User,
   UserConsentRepository,
   UserRepository,
+  UserWithPassword,
 } from '#repositories';
 
 const GOOGLE_PROVIDER = 'google';
@@ -35,7 +36,7 @@ function isDevUser(user: User): boolean {
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type AuthTransactionRepositories = {
-  userRepository: Pick<UserRepository, 'lockActive'>;
+  userRepository: Pick<UserRepository, 'lockActive' | 'findByIdWithPassword'>;
   refreshTokenRepository: Pick<
     RefreshTokenRepository,
     'create' | 'findByTokenHash' | 'revoke' | 'revokeAllForUser'
@@ -164,7 +165,8 @@ export class AuthService {
           return { kind: 'rejected' };
         }
 
-        const user = await userRepository.lockActive(record.userId);
+        const lockedUser = await userRepository.lockActive(record.userId);
+        const user = lockedUser && (await userRepository.findByIdWithPassword(lockedUser.id));
         if (!user || user.suspendedAt !== null) {
           return { kind: 'rejected' };
         }
@@ -189,7 +191,7 @@ export class AuthService {
         }
 
         await refreshTokenRepository.revoke(tokenHash);
-        const tokens = await this.createTokens(refreshTokenRepository, user.id);
+        const tokens = await this.createTokens(refreshTokenRepository, user);
         return { kind: 'issued', tokens };
       },
     );
@@ -263,18 +265,32 @@ export class AuthService {
 
   // 사용자 줄을 잠그고, 그 사이 탈퇴하지 않았을 때만 토큰을 저장한다.
   // 비밀번호 · 구글 확인을 마친 뒤에만 부른다 (EmailAuthService 도 쓴다).
-  async issueLogin(user: User): Promise<GoogleLoginResponse> {
+  // 비밀번호로 로그인했으면 확인에 쓴 해시를 넘긴다. 확인한 뒤 비밀번호가 바뀌었으면 옛 비밀번호이므로 거절한다.
+  async issueLogin(
+    user: User,
+    verifiedPasswordHash: string | null = null,
+  ): Promise<GoogleLoginResponse> {
     const tokens = await this.transactionRepository.run(
       async ({ userRepository, refreshTokenRepository }) => {
         const activeUser = await userRepository.lockActive(user.id);
         if (activeUser?.suspendedAt !== null && activeUser?.suspendedAt !== undefined) {
           return 'suspended';
         }
-        return activeUser ? this.createTokens(refreshTokenRepository, activeUser.id) : null;
+        const current = activeUser && (await userRepository.findByIdWithPassword(activeUser.id));
+        if (!current) {
+          return null;
+        }
+        if (verifiedPasswordHash !== null && current.passwordHash !== verifiedPasswordHash) {
+          return 'passwordChanged';
+        }
+        return this.createTokens(refreshTokenRepository, current);
       },
     );
     if (tokens === 'suspended') {
       throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
+    if (tokens === 'passwordChanged') {
+      throw new HttpError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않아요.');
     }
     if (!tokens) {
       throw userNotFound();
@@ -296,9 +312,9 @@ export class AuthService {
   // 트랜잭션 안에서 사용자 줄을 잠근 뒤에 부른다.
   private async createTokens(
     refreshTokenRepository: AuthTransactionRepositories['refreshTokenRepository'],
-    userId: number,
+    { id: userId, passwordHash }: Pick<UserWithPassword, 'id' | 'passwordHash'>,
   ): Promise<AuthTokens> {
-    const accessToken = await this.tokenProvider.signAccessToken(userId.toString());
+    const accessToken = await this.tokenProvider.signAccessToken(userId.toString(), passwordHash);
     const refreshToken = this.tokenProvider.issueRefreshToken();
 
     await refreshTokenRepository.create({

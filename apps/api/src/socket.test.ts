@@ -8,6 +8,7 @@ import { env } from '#common/config/env.ts';
 import { MessageSocketController, RoomSocketController } from '#controllers';
 import { createSocketAuth } from '#middlewares';
 import { SocketProvider, TokenProvider } from '#providers';
+import type { UserRepository, UserWithPassword } from '#repositories';
 import { RoomService, type MessageService } from '#services';
 
 const USER_ID = '7';
@@ -28,6 +29,19 @@ const SEND_REQUEST = {
   content: '안녕',
   clientMessageId: '3f0b8a52-6c1e-4a57-9d0e-2b7c5f1a9e34',
 };
+
+const makeUser = (id: number, passwordHash: string | null): UserWithPassword => ({
+  id,
+  provider: 'email',
+  providerUserId: null,
+  nickname: '재영',
+  email: null,
+  profileImageUrl: null,
+  deletedAt: null,
+  suspendedAt: null,
+  role: 'user',
+  passwordHash,
+});
 
 const notUsed = () => Promise.reject(new Error('쓰지 않음'));
 
@@ -64,6 +78,7 @@ describe('createSocketServer', () => {
   const tokenProvider = new TokenProvider({ env });
   const isActiveMember = vi.fn<(roomId: number, userId: number) => Promise<boolean>>();
   const isActive = vi.fn<(userId: string) => Promise<boolean>>();
+  const findByIdWithPassword = vi.fn<UserRepository['findByIdWithPassword']>();
   const send = vi.fn<MessageService['send']>();
   const socketProvider = new SocketProvider();
   let io: ReturnType<typeof createSocketServer>;
@@ -77,6 +92,7 @@ describe('createSocketServer', () => {
       async (roomId, userId) => roomId === Number(ROOM_ID) && userId === Number(USER_ID),
     );
     isActive.mockResolvedValue(true);
+    findByIdWithPassword.mockImplementation(async (id) => makeUser(id, null));
     const roomService = new RoomService({
       roomRepository: { findWithMembers: notUsed, findByInviteCode: notUsed },
       roomMemberRepository: { isActiveMember, findJoinedRooms: notUsed, markRead: notUsed },
@@ -104,7 +120,10 @@ describe('createSocketServer', () => {
       },
     });
     io = createSocketServer(server, {
-      socketAuth: createSocketAuth({ tokenProvider }),
+      socketAuth: createSocketAuth({
+        tokenProvider,
+        userRepository: { findByIdWithPassword },
+      }),
       socketProvider,
       userService: { isActive },
       roomSocketController: new RoomSocketController({ roomService }),
@@ -126,6 +145,7 @@ describe('createSocketServer', () => {
     clients = [];
     isActiveMember.mockReset();
     isActive.mockReset();
+    findByIdWithPassword.mockReset();
     send.mockReset();
     await io.close();
   });
@@ -180,6 +200,15 @@ describe('createSocketServer', () => {
     const socket = await connectWith({ token });
 
     expect(io.sockets.sockets.get(socket.id ?? '')?.data.userId).toBe(USER_ID);
+  });
+
+  it('비밀번호를 바꾸기 전에 받은 토큰이면 거부한다', async () => {
+    findByIdWithPassword.mockImplementation(async (id) => makeUser(id, 'new-hash'));
+
+    const oldToken = await tokenProvider.signAccessToken(USER_ID, 'old-hash');
+    await expect(connectWith({ token: oldToken })).rejects.toThrow('AUTH_REQUIRED');
+    const newToken = await tokenProvider.signAccessToken(USER_ID, 'new-hash');
+    await connectWith({ token: newToken });
   });
 
   it('앱이 보낸 userId 는 쓰지 않고 토큰의 사용자 id 를 쓴다', async () => {

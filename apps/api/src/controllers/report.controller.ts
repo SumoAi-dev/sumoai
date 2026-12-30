@@ -12,16 +12,17 @@ import { createReportSchema, reportIdSchema } from './report.dto.ts';
 type Deps = {
   reportService: ReportService;
   requireAuth: RequestHandler;
+  requireAdmin: RequestHandler;
 };
 
-// /reports 와 /admin/reports. 둘 다 로그인이 필요하고, 관리자 경로는 서비스가 이메일을 한 번 더 본다.
+// /reports 와 /admin/reports. 둘 다 로그인이 필요하고, 관리자 경로는 관리자(role)만 쓸 수 있다.
 export class ReportController {
   readonly router = Router();
   readonly adminRouter = Router();
 
-  constructor({ reportService, requireAuth }: Deps) {
+  constructor({ reportService, requireAuth, requireAdmin }: Deps) {
     this.router.use(requireAuth);
-    this.adminRouter.use(requireAuth);
+    this.adminRouter.use(requireAuth, requireAdmin);
 
     this.router.post(
       '/',
@@ -38,7 +39,7 @@ export class ReportController {
       '/',
       asyncHandler(async (_req, res) => {
         const body: AdminReportListResponse = {
-          reports: await reportService.list(getAuthUserId(res)),
+          reports: await reportService.list(),
         };
         res.json(body);
       }),
@@ -49,7 +50,7 @@ export class ReportController {
       asyncHandler(async (req, res) => {
         const { id } = reportIdSchema.parse(req.params);
         const body: AdminReportDetailResponse = {
-          report: await reportService.get(getAuthUserId(res), id),
+          report: await reportService.get(id),
         };
         res.json(body);
       }),
@@ -60,7 +61,7 @@ export class ReportController {
       asyncHandler(async (req, res) => {
         const { id } = reportIdSchema.parse(req.params);
         const body: AdminReportDetailResponse = {
-          report: await reportService.review(getAuthUserId(res), id),
+          report: await reportService.review(id),
         };
         res.json(body);
       }),

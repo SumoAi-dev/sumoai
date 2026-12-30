@@ -75,7 +75,7 @@ export default function AdminReportsScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" onPress={() => goBackOrReplace('/my-info')}>
+        <Pressable accessibilityRole="button" onPress={() => goBackOrReplace('/admin')}>
           <Text style={styles.back}>뒤로</Text>
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">

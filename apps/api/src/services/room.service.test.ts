@@ -24,6 +24,7 @@ const makeUser = (id: number): User => ({
   profileImageUrl: null,
   deletedAt: null,
   suspendedAt: null,
+  role: 'user',
 });
 
 // DB 의 줄 잠금 흉내. 같은 key 를 먼저 잠근 쪽이 풀 때까지 기다린 뒤, 잠금을 푸는 함수를 돌려준다.

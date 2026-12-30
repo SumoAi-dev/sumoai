@@ -1,6 +1,8 @@
 // 로그인 · 토큰 API 의 요청 · 응답 타입. client 와 api 가 같이 쓴다.
 import type { AgreeConsentsRequest } from './user.ts';
 
+export type UserRole = 'user' | 'admin';
+
 // 가입한 방법. 한 계정은 가입한 방법으로만 로그인한다.
 export type LoginProvider = 'google' | 'email';
 
@@ -11,6 +13,8 @@ export type AuthUser = {
   email: string | null;
   nickname: string;
   photoUrl: string | null;
+  // 앱은 이 값으로 화면만 나눈다. 진짜로 막는 것은 서버의 requireAdmin 이다
+  role: UserRole;
   loginProvider: LoginProvider;
 };
 
