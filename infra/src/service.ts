@@ -193,6 +193,6 @@ export function createService(
     clusterName: cluster.name,
     serviceName: service.service.name,
     migrateTaskDefinitionArn: migrateTask.taskDefinition.arn,
-    albDnsName: alb.loadBalancer.dnsName,
+    loadBalancer: alb.loadBalancer,
   };
 }

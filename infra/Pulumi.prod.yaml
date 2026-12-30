@@ -6,6 +6,7 @@ config:
       Project: sumo-ai
       Stack: prod
       ManagedBy: pulumi
+  sumo-ai:apiDomain: api.sumo.ai.kr
   sumo-ai:dbInstanceClass: db.t4g.small
   sumo-ai:dbMultiAz: 'true'
   sumo-ai:dbBackupRetentionDays: '7'

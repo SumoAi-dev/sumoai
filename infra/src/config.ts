@@ -35,6 +35,8 @@ export const config = {
   logRetentionDays: cfg.getNumber('logRetentionDays') ?? 14,
 
   // ALB / 앱
+  // 로드밸런서에 자동으로 연결할 주소. 비우면 DNS 를 건드리지 않는다.
+  apiDomain: cfg.get('apiDomain'),
   certificateArn: cfg.get('certificateArn'),
   webOrigin: cfg.get('webOrigin') ?? 'http://localhost:8081',
   // 구글 OAuth 클라이언트 ID (쉼표로 여러 개). 비밀 값이 아니다. 비어 있으면 구글 로그인만 실패한다.

@@ -9,6 +9,7 @@ config:
       ManagedBy: pulumi
       # CI 가 이미지를 푸시한 뒤 태그를 넣는다. 비워 두면 ECS 서비스는 태스크 0개로 만들어진다.
       # sumo-ai:imageTag:
+  sumo-ai:apiDomain: dev-api.sumo.ai.kr
   sumo-ai:imageTag: 4249d85
   sumo-ai:certificateArn: arn:aws:acm:ap-northeast-2:574864610162:certificate/f2db17f6-9502-41d0-a978-72381db30a44
   sumo-ai:googleClientIds: '546333584592-608n2vptg5qma7bud0mpdc6j3rk5dpss.apps.googleusercontent.com   # 구글 웹 클라이언트 ID'
