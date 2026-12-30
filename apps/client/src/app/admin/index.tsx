@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import { toAppError } from '@/lib/appError';
@@ -6,6 +7,7 @@ import { useToast } from '@/providers/ToastProvider';
 import AdminScreen from '@/screens/admin/AdminScreen';
 
 export default function AdminRoute() {
+  const router = useRouter();
   const { signOut } = useAuth();
   const { showToast } = useToast();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -26,5 +28,11 @@ export default function AdminRoute() {
     }
   };
 
-  return <AdminScreen onLogoutPress={() => void handleLogoutPress()} isLoggingOut={isLoggingOut} />;
+  return (
+    <AdminScreen
+      onReportsPress={() => router.push('/report-admin')}
+      onLogoutPress={() => void handleLogoutPress()}
+      isLoggingOut={isLoggingOut}
+    />
+  );
 }

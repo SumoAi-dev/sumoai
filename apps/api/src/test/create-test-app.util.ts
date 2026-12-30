@@ -117,6 +117,7 @@ export function createTestApp({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment
       reportService: {} as ReportService,
       requireAuth,
+      requireAdmin,
     }),
     roomController: new RoomController({
       roomService: {

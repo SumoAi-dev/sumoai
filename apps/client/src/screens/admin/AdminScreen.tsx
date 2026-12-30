@@ -4,19 +4,20 @@ import Button from '@/components/ui/Button';
 import { theme } from '@/styles/theme';
 
 interface AdminScreenProps {
+  onReportsPress: () => void;
   onLogoutPress: () => void;
   isLoggingOut: boolean;
 }
 
-// 관리자 첫 화면. 지금은 빈 자리이고, 관리자 기능 담당이 채운다.
-function AdminScreen({ onLogoutPress, isLoggingOut }: AdminScreenProps) {
+// 관리자 첫 화면. 관리자 기능이 늘어나면 여기에 버튼을 더한다.
+function AdminScreen({ onReportsPress, onLogoutPress, isLoggingOut }: AdminScreenProps) {
   return (
     <SafeAreaView style={styles.screen}>
       <Text style={styles.title} accessibilityRole="header">
         관리자
       </Text>
       <View style={styles.body}>
-        <Text style={styles.note}>관리자 화면은 준비 중이에요.</Text>
+        <Button label="신고 관리" variant="dark" onPress={onReportsPress} />
       </View>
       <View style={styles.footer}>
         <Button label="로그아웃" variant="dark" onPress={onLogoutPress} isDisabled={isLoggingOut} />
@@ -33,8 +34,7 @@ const styles = StyleSheet.create({
     paddingTop: theme.space.lg,
     paddingHorizontal: theme.space.xl,
   },
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  note: { ...theme.typography.body15, color: theme.color.text.tertiary },
+  body: { flex: 1, padding: theme.space.xl },
   footer: { paddingHorizontal: theme.space.xl, paddingBottom: theme.space.xl },
 });
 

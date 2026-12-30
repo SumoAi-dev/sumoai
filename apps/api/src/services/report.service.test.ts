@@ -113,7 +113,6 @@ async function setup() {
   const disconnectUser = vi.fn<(userId: string) => void>();
   const withdraw = vi.fn(async (userId: string) => userRepository.anonymize(Number(userId)));
   const reportService = new ReportService({
-    env: { adminEmails: ['user1@example.com'] },
     reportRepository,
     messageRepository: {
       findByIds: async (ids) => MESSAGES.filter(({ id }) => ids.includes(id)),
@@ -160,7 +159,7 @@ describe('ReportService 신고 접수', () => {
     const { reportService, disconnectUser } = await setup();
     const { id } = await reportService.create('3', INPUT);
 
-    const detail = await reportService.get('1', id);
+    const detail = await reportService.get(id);
     expect(detail.reportedUser?.id).toBe('2');
     expect(detail.snapshot).toMatchObject({
       target: { id: 13, author: '민지', content: '광고' },
@@ -202,7 +201,7 @@ describe('ReportService 신고 접수', () => {
     });
 
     for (const { id } of [inChat, inPanel]) {
-      const detail = await reportService.get('1', id);
+      const detail = await reportService.get(id);
       expect(detail).toMatchObject({ targetType: 'ai_message', reportedUser: null });
       await expect(reportService.suspend('1', id)).rejects.toMatchObject({ status: 400 });
     }
@@ -262,19 +261,12 @@ describe('ReportService 처분', () => {
     const findByIds = vi.spyOn(userRepository, 'findByIds');
     const findRoomTitles = vi.spyOn(reportRepository, 'findRoomTitles');
 
-    const reports = await reportService.list('1');
+    const reports = await reportService.list();
     expect(reports).toMatchObject([
       { reporterNickname: '민지', reportedNickname: '민지', roomTitle: '방 1' },
       { reporterNickname: '민지', reportedNickname: 'AI', roomTitle: '방 1' },
     ]);
     expect(findByIds.mock.calls).toEqual([[[3, 2]]]);
     expect(findRoomTitles.mock.calls).toEqual([[[1]]]);
-  });
-
-  it('관리자가 아니면 403', async () => {
-    const { reportService, addReportOnUser2 } = await setup();
-    const { id } = await addReportOnUser2();
-
-    await expect(reportService.suspend('3', String(id))).rejects.toMatchObject({ status: 403 });
   });
 });
