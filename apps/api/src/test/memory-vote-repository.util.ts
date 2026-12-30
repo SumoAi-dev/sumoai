@@ -32,6 +32,7 @@ type MemoryMessage = {
   senderId: number | null;
   type: string;
   content: string;
+  clientMessageId: string | null;
   payload: VoteClosedPayload | VoteDeletedPayload | null;
   createdAt: Date;
 };
@@ -104,18 +105,35 @@ export class MemoryVoteRepository {
 
   // --- 투표 카드 메시지 ---
 
-  async createCardMessage(input: { roomId: number; senderId: number; topic: string }) {
+  async createCardMessage(input: {
+    roomId: number;
+    senderId: number;
+    topic: string;
+    clientMessageId: string;
+  }) {
     const message: MemoryMessage = {
       id: this.takeId(),
       roomId: input.roomId,
       senderId: input.senderId,
       type: 'vote',
       content: input.topic,
+      clientMessageId: input.clientMessageId,
       payload: null,
       createdAt: new Date(),
     };
     this.messages.set(message.id, message);
     return { id: message.id, createdAt: message.createdAt };
+  }
+
+  async findCardByClientMessageId(senderId: number, clientMessageId: string) {
+    const message = [...this.messages.values()].find(
+      (item) => item.senderId === senderId && item.clientMessageId === clientMessageId,
+    );
+    if (!message) {
+      return null;
+    }
+    const vote = [...this.votes.values()].find((item) => item.messageId === message.id);
+    return { roomId: message.roomId, voteId: vote?.id ?? null };
   }
 
   async createClosedMessage(input: { roomId: number; topic: string; payload: VoteClosedPayload }) {
@@ -125,6 +143,7 @@ export class MemoryVoteRepository {
       senderId: null,
       type: 'vote_closed',
       content: input.topic,
+      clientMessageId: null,
       payload: input.payload,
       createdAt: new Date(),
     };

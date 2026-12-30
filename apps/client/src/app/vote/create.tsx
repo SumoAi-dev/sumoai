@@ -1,4 +1,7 @@
+import type { CreateVoteRequest } from '@sumo-ai/shared';
+import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import useNow from '@/hooks/common/useNow';
 import { useCreateVoteMutation } from '@/hooks/mutations/useVoteMutations';
@@ -6,7 +9,12 @@ import { toAppError } from '@/lib/appError';
 import { useToast } from '@/providers/ToastProvider';
 import VoteCreateScreen from '@/screens/vote/VoteCreateScreen';
 import { getServerFormErrors } from '@/screens/vote/voteErrors';
-import { NO_FORM_ERRORS, toOptionInputs, type VoteDraft } from '@/screens/vote/voteForm';
+import {
+  isSameAsRequest,
+  NO_FORM_ERRORS,
+  toOptionInputs,
+  type VoteDraft,
+} from '@/screens/vote/voteForm';
 import { rememberDevVoteId, toServerRoomId } from '@/utils/devVoteRoute';
 import { getRouteParam } from '@/utils/getRouteParam';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
@@ -20,17 +28,24 @@ export default function VoteCreateRoute() {
   const params = useLocalSearchParams<{ roomId?: string; itemKey?: string }>();
   const chatRoomId = getRouteParam(params.roomId);
   const createVote = useCreateVoteMutation(toServerRoomId(chatRoomId));
+  // 이 화면에서는 몇 번을 눌러도 같은 번호를 보낸다. 답을 못 받아 다시 눌러도 서버가 투표를 하나만 만든다.
+  const [clientMessageId] = useState(() => randomUUID());
 
   const handleSubmit = async (draft: VoteDraft) => {
+    const body: CreateVoteRequest = {
+      clientMessageId,
+      topic: draft.topic.trim(),
+      options: toOptionInputs(draft.options),
+      isMultipleChoice: draft.isMultipleChoice,
+      deadline: draft.deadline.toISOString(),
+      itemKey: getRouteParam(params.itemKey) ?? null,
+    };
     try {
-      const vote = await createVote.mutateAsync({
-        topic: draft.topic.trim(),
-        options: toOptionInputs(draft.options),
-        isMultipleChoice: draft.isMultipleChoice,
-        deadline: draft.deadline.toISOString(),
-        itemKey: getRouteParam(params.itemKey) ?? null,
-      });
+      const vote = await createVote.mutateAsync(body);
       rememberDevVoteId(vote.id);
+      if (!isSameAsRequest(vote, body)) {
+        showToast(ERROR_MESSAGES.voteAlreadyCreated);
+      }
       router.replace({
         pathname: '/vote/[voteId]',
         params: chatRoomId ? { voteId: vote.id, roomId: chatRoomId } : { voteId: vote.id },

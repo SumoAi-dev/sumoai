@@ -35,6 +35,7 @@ type VoteTransactionRepositories = {
     | 'lockForRead'
     | 'deleteResponsesOfWithdrawnUsers'
     | 'createCardMessage'
+    | 'findCardByClientMessageId'
     | 'updateCardMessageContent'
     | 'touchRoomLastMessage'
     | 'lockById'
@@ -160,10 +161,27 @@ export class VoteService {
         throw notRoomMember();
       }
 
+      // 앱이 답을 못 받아 다시 보낸 경우. 사용자 줄을 잠근 뒤 찾으므로 동시에 두 번 와도 하나만 만든다.
+      const existing = await voteRepository.findCardByClientMessageId(
+        viewerId,
+        input.clientMessageId,
+      );
+      if (existing) {
+        if (existing.roomId !== room.id || existing.voteId === null) {
+          throw new HttpError(
+            400,
+            'VALIDATION_FAILED',
+            '다른 메시지에 이미 쓴 clientMessageId 입니다.',
+          );
+        }
+        return existing.voteId;
+      }
+
       const message = await voteRepository.createCardMessage({
         roomId: room.id,
         senderId: viewerId,
         topic: input.topic,
+        clientMessageId: input.clientMessageId,
       });
       const vote = await voteRepository.create({
         roomId: room.id,

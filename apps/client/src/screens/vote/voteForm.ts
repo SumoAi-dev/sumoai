@@ -1,5 +1,6 @@
 import {
   VOTE_RULES,
+  type CreateVoteRequest,
   type UpdateVoteRequest,
   type VoteDetailResponse,
   type VoteOptionInput,
@@ -64,6 +65,17 @@ export function toOptionInputs(
     title: option.text.trim(),
     description: option.description,
   }));
+}
+
+// 서버가 돌려준 투표가 방금 보낸 내용 그대로인지. 앞서 저장된 투표를 돌려받았으면 다를 수 있다.
+export function isSameAsRequest(vote: VoteDetailResponse, body: CreateVoteRequest): boolean {
+  return (
+    vote.topic === body.topic &&
+    vote.isMultipleChoice === body.isMultipleChoice &&
+    new Date(vote.deadline).getTime() === new Date(body.deadline).getTime() &&
+    vote.options.length === body.options.length &&
+    vote.options.every((option, index) => option.title === body.options[index]?.title)
+  );
 }
 
 export function validateDraft(draft: Pick<VoteDraft, 'topic' | 'options'>): VoteFormErrors {

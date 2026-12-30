@@ -6,6 +6,7 @@ import {
   createEmptyOption,
   getEditMode,
   getTooManyOptionsError,
+  isSameAsRequest,
   mergeLatestVote,
   toDraft as toSavedDraft,
   toFormOptions,
@@ -50,6 +51,30 @@ function createVote(changes: Partial<VoteDetailResponse> = {}): VoteDetailRespon
 function toDraft(vote: VoteDetailResponse, changes: Partial<VoteDraft> = {}): VoteDraft {
   return { ...toSavedDraft(vote), ...changes };
 }
+
+describe('isSameAsRequest', () => {
+  const body = {
+    clientMessageId: '7d3b1f0e-5c1a-4d53-9a53-0d1f6c1f2a11',
+    topic: '교토는 며칠째에 갈까요?',
+    options: [{ title: '2일차' }, { title: '3일차' }],
+    isMultipleChoice: false,
+    deadline: DEADLINE,
+  };
+
+  it('보낸 내용 그대로면 true', () => {
+    expect(isSameAsRequest(createVote(), body)).toBe(true);
+  });
+
+  it.each([
+    ['주제', { topic: '새 주제' }],
+    ['방식', { isMultipleChoice: true }],
+    ['마감', { deadline: LATER.toISOString() }],
+    ['선택지 이름', { options: [{ title: '2일차' }, { title: '4일차' }] }],
+    ['선택지 개수', { options: [{ title: '2일차' }, { title: '3일차' }, { title: '4일차' }] }],
+  ])('%s 이(가) 다르면 false', (_name, changes) => {
+    expect(isSameAsRequest(createVote(), { ...body, ...changes })).toBe(false);
+  });
+});
 
 const newOption = (text: string) => ({ ...createEmptyOption(), text });
 const texts = (draft: VoteDraft) => draft.options.map((option) => option.text);
