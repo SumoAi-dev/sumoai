@@ -19,12 +19,13 @@ import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
 import useCreateRoomMutation from '@/hooks/mutations/useCreateRoomMutation';
+import useCopyInviteLink from '@/hooks/useCopyInviteLink';
 
 const handleBackPress = () => goBackOrReplace('/rooms');
 const EMPTY_CHAT_LOG: [] = [];
 
 // 새 채팅방. 방 제목이 비어 있으면 초대하기 · 메시지 입력을 막는다.
-// 방을 만들고 초대 링크를 복사하는 기능은 아직 없다.
+// 초대하기를 누르면 방을 만들어 그 방으로 가고, 초대 링크를 복사한다.
 export default function NewRoomScreen() {
   const router = useRouter();
   const [title, setTitle] = useState('');
@@ -33,6 +34,7 @@ export default function NewRoomScreen() {
   const handleAiPress = () => setIsAiOpen(true);
   const handleAiClose = () => setIsAiOpen(false);
   const createRoom = useCreateRoomMutation();
+  const { copyInviteLink } = useCopyInviteLink();
   // 아직 방 ID 가 없어서 기존 샘플 방으로는 보내지 않는다.
   const handleAskVote = () => router.push('/vote/create');
 
@@ -41,6 +43,8 @@ export default function NewRoomScreen() {
     createRoom.mutate(title.trim(), {
       onSuccess: (room) => {
         router.replace(`/rooms/${encodeURIComponent(room.id)}`);
+        // 복사를 기다리지 않는다. 실패해도 방 정보 화면에서 다시 복사할 수 있다.
+        void copyInviteLink(room.id);
       },
     });
   };
