@@ -10,6 +10,8 @@ config:
   sumo-ai:dbMultiAz: 'true'
   sumo-ai:dbBackupRetentionDays: '7'
   sumo-ai:protect: 'true'
+  # 약관의 접속 기록 보유 기간(3개월)을 채운다. CloudWatch 는 정해진 값만 받는데 90일은 3개월보다 짧을 수 있다.
+  sumo-ai:logRetentionDays: '120'
 
   sumo-ai:apiDesiredCount: '1'
   sumo-ai:apiCpu: '512'
