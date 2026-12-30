@@ -13,7 +13,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { usePendingInvite } from '@/providers/PendingInviteProvider';
 import { theme } from '@/styles/theme';
 
-const UNAVAILABLE_CODES = ['INVITE_NOT_FOUND', 'INVITE_EXPIRED'];
+const UNAVAILABLE_CODES = ['INVITE_NOT_FOUND', 'INVITE_EXPIRED', 'VALIDATION_FAILED'];
 
 const isUnavailableError = (error: unknown) =>
   UNAVAILABLE_CODES.includes(toAppError(error).code ?? '');
