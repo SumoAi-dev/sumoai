@@ -20,7 +20,7 @@ export default function HomeScreen() {
     } else {
       router.replace('/rooms');
     }
-  }, [router, isAdmin, pendingInviteCode]);
+  }, [router, isAdmin, pendingInviteCode, clearPendingInvite]);
 
   return null;
 }
