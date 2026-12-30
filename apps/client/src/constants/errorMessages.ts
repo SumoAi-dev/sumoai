@@ -37,6 +37,8 @@ export const ERROR_MESSAGES = {
   // [제안] 시안 없음: 앱이 보여 준 약관이 서버의 현재 버전과 다를 때 (409 OUTDATED_TERMS)
   termsOutdated: '약관이 바뀌었어요. 앱을 다시 열어 새 약관을 확인해 주세요.',
   sessionExpired: '다시 로그인해 주세요.',
+  // [제안] 시안 없음: 앱을 켤 때 저장된 로그인을 확인하지 못했을 때
+  sessionRestoreFailed: '서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
 
   // 로그아웃
   logoutFailedTitle: '로그아웃하지 못했어요',

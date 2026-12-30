@@ -5,6 +5,7 @@ import {
   type EmailLoginRequest,
   type GoogleLoginResponse,
   type LoginResponse,
+  type MeResponse,
   type RefreshTokenResponse,
   type SignupCodeResponse,
   type SignupRequest,
@@ -50,6 +51,9 @@ export const postRefreshToken = (refreshToken: string) =>
 
 export const postLogout = (refreshToken: string) =>
   apiRequest<void>('/auth/logout', { method: 'POST', body: { refreshToken } });
+
+// 내 정보와 약관 동의 여부. 앱을 다시 켜서 로그인을 되살릴 때 쓴다.
+export const getMe = (accessToken: string) => apiRequest<MeResponse>('/auth/me', { accessToken });
 
 export const patchNickname = (accessToken: string, nickname: string) =>
   apiRequest<UpdateProfileResponse>('/users/me', {
