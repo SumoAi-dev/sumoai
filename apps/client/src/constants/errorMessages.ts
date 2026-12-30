@@ -9,7 +9,7 @@ export const ERROR_MESSAGES = {
   // 로그인 · 약관
   loginFailed: '일시적인 문제로 로그인하지 못했어요. 잠시 후 다시 시도해 주세요.',
   // 비밀번호를 여러 번 틀려서 서버가 잠시 막았을 때 (429 TOO_MANY_REQUESTS)
-  loginLocked: '로그인을 여러 번 시도해서 잠시 막혔어요. 10분쯤 뒤에 다시 해 주세요.',
+  loginLocked: '로그인을 여러 번 시도해서 막혔어요. 잠시 후 다시 시도해 주세요.',
   loginNetwork: '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
   googleLoginFailed: 'Google 로그인을 확인하지 못했어요. Google 버튼을 다시 눌러 주세요.',
   // 어느 쪽이 틀렸는지 알려 주지 않는다 (가입된 이메일을 알아낼 수 없게).
