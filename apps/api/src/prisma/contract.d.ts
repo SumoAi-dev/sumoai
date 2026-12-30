@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'57576b2b63c02597219a2a9cea93f5b2e3024f633f40d62fa69fde0d0177b7b5'>;
+  StorageHashBase<'8920c5f966ce162f69555734dcd6d672da939ecd4ec8351f4ff18b17268f4aab'>;
 export type ExecutionHash =
   ExecutionHashBase<'0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c'>;
 export type ProfileHash =
@@ -288,6 +288,12 @@ type FieldTypeOverrides = {
           readonly input: 'fixed' | 'undecided' | 'none';
         };
       };
+      readonly EmailCode: {
+        readonly purpose: {
+          readonly output: 'signup' | 'password_reset';
+          readonly input: 'signup' | 'password_reset';
+        };
+      };
       readonly Message: {
         readonly senderType: {
           readonly output: 'user' | 'ai' | 'system';
@@ -313,6 +319,9 @@ type FieldTypeOverrides = {
           readonly output: 'idle' | 'analyzing' | 'failed';
           readonly input: 'idle' | 'analyzing' | 'failed';
         };
+      };
+      readonly User: {
+        readonly role: { readonly output: 'user' | 'admin'; readonly input: 'user' | 'admin' };
       };
       readonly Vote: {
         readonly closeReason: {
@@ -358,6 +367,12 @@ type ColumnTypeOverrides = {
         readonly input: 'fixed' | 'undecided' | 'none';
       };
     };
+    readonly email_codes: {
+      readonly purpose: {
+        readonly output: 'signup' | 'password_reset';
+        readonly input: 'signup' | 'password_reset';
+      };
+    };
     readonly messages: {
       readonly sender_type: {
         readonly output: 'user' | 'ai' | 'system';
@@ -383,6 +398,9 @@ type ColumnTypeOverrides = {
         readonly output: 'idle' | 'analyzing' | 'failed';
         readonly input: 'idle' | 'analyzing' | 'failed';
       };
+    };
+    readonly users: {
+      readonly role: { readonly output: 'user' | 'admin'; readonly input: 'user' | 'admin' };
     };
     readonly votes: {
       readonly close_reason: {
@@ -461,6 +479,17 @@ export namespace Models {
     userId: FieldOutputTypes['public']['DeviceToken']['userId'];
     user: public_User;
     readonly [RelationKeys]?: 'user';
+  };
+  export type public_EmailCode = {
+    attempts: FieldOutputTypes['public']['EmailCode']['attempts'];
+    codeHash: FieldOutputTypes['public']['EmailCode']['codeHash'];
+    email: FieldOutputTypes['public']['EmailCode']['email'];
+    expiresAt: FieldOutputTypes['public']['EmailCode']['expiresAt'];
+    id: FieldOutputTypes['public']['EmailCode']['id'];
+    purpose: FieldOutputTypes['public']['EmailCode']['purpose'];
+    sentAt: FieldOutputTypes['public']['EmailCode']['sentAt'];
+    tokenHash: FieldOutputTypes['public']['EmailCode']['tokenHash'];
+    readonly [RelationKeys]?: never;
   };
   export type public_Message = {
     clientMessageId: FieldOutputTypes['public']['Message']['clientMessageId'];
@@ -565,9 +594,11 @@ export namespace Models {
     email: FieldOutputTypes['public']['User']['email'];
     id: FieldOutputTypes['public']['User']['id'];
     nickname: FieldOutputTypes['public']['User']['nickname'];
+    passwordHash: FieldOutputTypes['public']['User']['passwordHash'];
     profileImageUrl: FieldOutputTypes['public']['User']['profileImageUrl'];
     provider: FieldOutputTypes['public']['User']['provider'];
     providerUserId: FieldOutputTypes['public']['User']['providerUserId'];
+    role: FieldOutputTypes['public']['User']['role'];
     suspendedAt: FieldOutputTypes['public']['User']['suspendedAt'];
     updatedAt: FieldOutputTypes['public']['User']['updatedAt'];
     aiMessages: public_AiMessage[];
@@ -671,6 +702,7 @@ export declare const models: {
     AiUsageLog: Models.public_AiUsageLog;
     Confirmation: Models.public_Confirmation;
     DeviceToken: Models.public_DeviceToken;
+    EmailCode: Models.public_EmailCode;
     Message: Models.public_Message;
     RefreshToken: Models.public_RefreshToken;
     Report: Models.public_Report;
@@ -1119,6 +1151,75 @@ type ContractBase = Omit<
                   };
                 },
               ];
+            };
+            readonly email_codes: {
+              columns: {
+                readonly attempts: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly code_hash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly email: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly expires_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/int8';
+                  readonly codecId: 'pg/int8number@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly purpose: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly sent_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly token_hash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [
+                { readonly columns: readonly ['email', 'purpose'] },
+                { readonly columns: readonly ['token_hash'] },
+              ];
+              indexes: readonly [];
+              foreignKeys: readonly [];
             };
             readonly messages: {
               columns: {
@@ -1902,6 +2003,12 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly password_hash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
                 readonly profile_image_url: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -1920,6 +2027,16 @@ type ContractBase = Omit<
                   readonly nullable: true;
                   readonly many: false;
                 };
+                readonly role: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'user'>;
+                  };
+                  readonly many: false;
+                };
                 readonly suspended_at: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -1936,7 +2053,10 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['provider', 'provider_user_id'] }];
+              uniques: readonly [
+                { readonly columns: readonly ['email'] },
+                { readonly columns: readonly ['provider', 'provider_user_id'] },
+              ];
               indexes: readonly [];
               foreignKeys: readonly [];
             };
@@ -2302,6 +2422,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['fixed', 'undecided', 'none'];
             };
+            readonly EmailCodePurpose: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['signup', 'password_reset'];
+            };
             readonly ReportReason: {
               readonly kind: 'valueSet';
               readonly values: readonly ['abuse', 'spam', 'harassment', 'sexual', 'other'];
@@ -2321,6 +2445,10 @@ type ContractBase = Omit<
             readonly SummaryStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly ['idle', 'analyzing', 'failed'];
+            };
+            readonly UserRole: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['user', 'admin'];
             };
             readonly VoteCloseReason: {
               readonly kind: 'valueSet';
@@ -2360,6 +2488,10 @@ type ContractBase = Omit<
     readonly device_tokens: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'DeviceToken';
+    };
+    readonly email_codes: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'EmailCode';
     };
     readonly messages: { readonly namespace: 'public' & NamespaceId; readonly model: 'Message' };
     readonly refresh_tokens: {
@@ -2692,6 +2824,65 @@ type ContractBase = Omit<
                 readonly token: { readonly column: 'token' };
                 readonly updatedAt: { readonly column: 'updated_at' };
                 readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
+          readonly EmailCode: {
+            readonly fields: {
+              readonly attempts: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly codeHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly email: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly expiresAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int8number@1' };
+              };
+              readonly purpose: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sentAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly tokenHash: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'email_codes';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly attempts: { readonly column: 'attempts' };
+                readonly codeHash: { readonly column: 'code_hash' };
+                readonly email: { readonly column: 'email' };
+                readonly expiresAt: { readonly column: 'expires_at' };
+                readonly id: { readonly column: 'id' };
+                readonly purpose: { readonly column: 'purpose' };
+                readonly sentAt: { readonly column: 'sent_at' };
+                readonly tokenHash: { readonly column: 'token_hash' };
               };
             };
           };
@@ -3297,6 +3488,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly passwordHash: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly profileImageUrl: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -3307,6 +3502,10 @@ type ContractBase = Omit<
               };
               readonly providerUserId: {
                 readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly role: {
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly suspendedAt: {
@@ -3486,9 +3685,11 @@ type ContractBase = Omit<
                 readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
                 readonly nickname: { readonly column: 'nickname' };
+                readonly passwordHash: { readonly column: 'password_hash' };
                 readonly profileImageUrl: { readonly column: 'profile_image_url' };
                 readonly provider: { readonly column: 'provider' };
                 readonly providerUserId: { readonly column: 'provider_user_id' };
+                readonly role: { readonly column: 'role' };
                 readonly suspendedAt: { readonly column: 'suspended_at' };
                 readonly updatedAt: { readonly column: 'updated_at' };
               };
@@ -3906,6 +4107,13 @@ type ContractBase = Omit<
               { readonly name: 'none'; readonly value: 'none' },
             ];
           };
+          readonly EmailCodePurpose: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'signup'; readonly value: 'signup' },
+              { readonly name: 'passwordReset'; readonly value: 'password_reset' },
+            ];
+          };
           readonly ReportReason: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -3947,6 +4155,13 @@ type ContractBase = Omit<
               { readonly name: 'failed'; readonly value: 'failed' },
             ];
           };
+          readonly UserRole: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'user'; readonly value: 'user' },
+              { readonly name: 'admin'; readonly value: 'admin' },
+            ];
+          };
           readonly VoteCloseReason: {
             readonly codecId: 'pg/text@1';
             readonly members: readonly [
@@ -3984,6 +4199,10 @@ type ContractBase = Omit<
             { readonly name: 'undecided'; readonly value: 'undecided' },
             { readonly name: 'none'; readonly value: 'none' },
           ];
+          readonly EmailCodePurpose: readonly [
+            { readonly name: 'signup'; readonly value: 'signup' },
+            { readonly name: 'passwordReset'; readonly value: 'password_reset' },
+          ];
           readonly ReportReason: readonly [
             { readonly name: 'abuse'; readonly value: 'abuse' },
             { readonly name: 'spam'; readonly value: 'spam' },
@@ -4009,6 +4228,10 @@ type ContractBase = Omit<
             { readonly name: 'idle'; readonly value: 'idle' },
             { readonly name: 'analyzing'; readonly value: 'analyzing' },
             { readonly name: 'failed'; readonly value: 'failed' },
+          ];
+          readonly UserRole: readonly [
+            { readonly name: 'user'; readonly value: 'user' },
+            { readonly name: 'admin'; readonly value: 'admin' },
           ];
           readonly VoteCloseReason: readonly [
             { readonly name: 'deadline'; readonly value: 'deadline' },

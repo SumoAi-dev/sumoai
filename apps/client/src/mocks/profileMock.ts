@@ -1,8 +1,7 @@
+import type { LoginProvider } from '@sumo-ai/shared';
 import { MEMBER_JAEYOUNG } from '@/mocks/members';
 
 // 프로필 가짜 데이터. 내 정보 · 프로필 수정 화면이 ProfileProvider 를 통해 같이 본다.
-export type LoginProvider = 'google';
-
 export interface Profile {
   id: string;
   nickname: string;

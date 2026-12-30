@@ -9,7 +9,6 @@ import type {
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { aiReportTargetId } from '#common/utils/report-target-id.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
-import type { Env } from '#common/config/env.ts';
 import type { SocketProvider } from '#providers';
 import type {
   MessageRecord,
@@ -40,7 +39,6 @@ export type CreateReportInput =
     };
 
 type Deps = {
-  env: Pick<Env, 'adminEmails'>;
   reportRepository: Pick<
     ReportRepository,
     | 'findById'
@@ -82,7 +80,6 @@ function previewOf(snapshot: ReportSnapshot): string {
 }
 
 export class ReportService {
-  private readonly env: Deps['env'];
   private readonly reportRepository: Deps['reportRepository'];
   private readonly messageRepository: Deps['messageRepository'];
   private readonly roomService: Deps['roomService'];
@@ -92,7 +89,6 @@ export class ReportService {
   private readonly socketProvider: Deps['socketProvider'];
 
   constructor({
-    env,
     reportRepository,
     messageRepository,
     roomService,
@@ -101,7 +97,6 @@ export class ReportService {
     userService,
     socketProvider,
   }: Deps) {
-    this.env = env;
     this.reportRepository = reportRepository;
     this.messageRepository = messageRepository;
     this.roomService = roomService;
@@ -190,20 +185,18 @@ export class ReportService {
     };
   }
 
-  async list(adminUserId: string): Promise<AdminReportListItem[]> {
-    await this.requireAdmin(adminUserId);
+  // 아래 메서드는 관리자만 부른다. 관리자인지는 /admin/reports 경로의 requireAdmin 이 확인한다.
+  async list(): Promise<AdminReportListItem[]> {
     const reports = await this.reportRepository.listNewest();
     const items = await this.withReportedUser(reports);
     return items.map(({ item }) => item);
   }
 
-  async get(adminUserId: string, reportId: string): Promise<AdminReportDetail> {
-    await this.requireAdmin(adminUserId);
+  async get(reportId: string): Promise<AdminReportDetail> {
     return this.toDetail(await this.requireReport(reportId));
   }
 
-  async review(adminUserId: string, reportId: string): Promise<AdminReportDetail> {
-    await this.requireAdmin(adminUserId);
+  async review(reportId: string): Promise<AdminReportDetail> {
     const report = await this.requireReport(reportId);
     const reviewed = await this.reportRepository.markReviewed(report.id);
     if (!reviewed) {
@@ -214,7 +207,6 @@ export class ReportService {
 
   // 피신고자를 일시 정지하고 리프레시 토큰 · 채팅 연결을 끊은 뒤 신고를 확인 완료로 바꾼다.
   async suspend(adminUserId: string, reportId: string): Promise<AdminReportDetail> {
-    await this.requireAdmin(adminUserId);
     const report = await this.requireReport(reportId);
     const reportedUserId = await this.resolveReportedUserId(report);
     if (reportedUserId === null) {
@@ -229,13 +221,12 @@ export class ReportService {
     }
     this.socketProvider.disconnectUser(String(reportedUserId));
     await this.refreshTokenRepository.revokeAllForUser(reportedUserId);
-    return this.review(adminUserId, reportId);
+    return this.review(reportId);
   }
 
   // 기존 회원 탈퇴(개인정보 비우기 + 토큰 폐기)를 그대로 쓰고, 신고를 확인 완료로 바꾼다.
   // 탈퇴만 되고 확인 완료가 실패했을 수 있으니, 이미 탈퇴한 사람이면 남은 단계부터 이어서 한다.
   async withdrawReported(adminUserId: string, reportId: string): Promise<AdminReportDetail> {
-    await this.requireAdmin(adminUserId);
     const report = await this.requireReport(reportId);
     const reportedUserId = await this.resolveReportedUserId(report);
     if (reportedUserId === null) {
@@ -249,15 +240,7 @@ export class ReportService {
       await this.userService.withdraw(String(reportedUserId));
     }
     this.socketProvider.disconnectUser(String(reportedUserId));
-    return this.review(adminUserId, reportId);
-  }
-
-  private async requireAdmin(userId: string): Promise<void> {
-    const user = await this.userRepository.findById(parseUserId(userId));
-    const email = user?.email?.toLowerCase() ?? '';
-    if (!email || !this.env.adminEmails.includes(email)) {
-      throw new HttpError(403, 'FORBIDDEN', '관리자만 볼 수 있습니다.');
-    }
+    return this.review(reportId);
   }
 
   private async requireReport(reportId: string): Promise<ReportRecord> {

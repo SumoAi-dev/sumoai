@@ -1,17 +1,29 @@
-import type { DevUser } from '@sumo-ai/shared';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { EMAIL_INVALID_MESSAGE, isValidEmail, type DevUser } from '@sumo-ai/shared';
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Button from '@/components/ui/Button';
+import FormTextField from '@/components/ui/FormTextField';
+import PasswordInput from '@/components/ui/PasswordInput';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import DevLoginPanel from '@/screens/login/components/DevLoginPanel';
 import GoogleSignInButton from '@/screens/login/components/GoogleSignInButton';
-import { FONT_FAMILY, theme } from '@/styles/theme';
-
-const FEATURES = [
-  { number: '01', label: '기록' },
-  { number: '02', label: '정리' },
-  { number: '03', label: '추가 의견' },
-] as const;
+import { theme } from '@/styles/theme';
 
 interface LoginScreenProps {
+  // 이메일이나 비밀번호가 틀렸으면 'wrong' 을 돌려준다 (칸 아래에 알린다). 나머지 실패는 부른 쪽이 토스트로 알린다.
+  onEmailSignIn: (email: string, password: string) => Promise<'done' | 'wrong'>;
+  // 로그인 응답을 기다리는 중. 입력칸 · 로그인 버튼 · 회원가입 링크를 잠근다.
+  isSigningIn?: boolean;
+  onSignupPress: () => void;
   onGoogleSignInPress: () => void;
   // 웹에서 구글 로그인을 마치면 받는 ID 토큰
   onGoogleIdToken: (idToken: string) => void;
@@ -24,6 +36,9 @@ interface LoginScreenProps {
 }
 
 function LoginScreen({
+  onEmailSignIn,
+  isSigningIn = false,
+  onSignupPress,
   onGoogleSignInPress,
   onGoogleIdToken,
   onGoogleSignInStart,
@@ -32,62 +47,135 @@ function LoginScreen({
   onDevUserPress,
 }: LoginScreenProps) {
   const insets = useSafeAreaInsets();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const canSubmit = email.trim() !== '' && password !== '' && !isSigningIn;
+
+  const handleEmailChange = (text: string) => {
+    setEmail(text);
+    setEmailError(null);
+  };
+
+  const handlePasswordChange = (text: string) => {
+    setPassword(text);
+    setPasswordError(null);
+  };
+
+  const handleEmailSignInPress = async () => {
+    if (!canSubmit) {
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setEmailError(EMAIL_INVALID_MESSAGE);
+      return;
+    }
+    if ((await onEmailSignIn(email, password)) === 'wrong') {
+      setPassword('');
+      setPasswordError(ERROR_MESSAGES.loginWrong);
+    }
+  };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
-      {/* 작은 휴대폰에서 넘치면 스크롤하고, 넉넉하면 버튼을 맨 아래로 민다. */}
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(insets.bottom, LOGIN_BOTTOM_SPACE) },
-        ]}
-      >
-        <View style={styles.logoRow}>
-          <View style={styles.logoMark} />
-          <Text style={styles.logoText}>SUMO_AI</Text>
-        </View>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.screen}
+    >
+      <SafeAreaView edges={['top']} style={styles.screen}>
+        {/* 작은 휴대폰에서 넘치면 스크롤하고, 넉넉하면 구글 버튼을 맨 아래로 민다. */}
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: Math.max(insets.bottom, LOGIN_BOTTOM_SPACE) },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.logoRow}>
+            <View style={styles.logoMark} />
+            <Text style={styles.logoText}>SUMO_AI</Text>
+          </View>
 
-        <View style={styles.intro}>
-          <Text style={styles.eyebrow}>SMART WORKSPACE</Text>
           <Text style={styles.headline} accessibilityRole="header">
             {'대화는 그대로,\n일정은 깔끔하게.'}
           </Text>
-          <Text style={styles.description}>
-            AI 사회자가 대화를 기록하고 정리한 뒤, 더 나은 의견과 반대 의견을 붙여 일정을 제안해요.
-          </Text>
-        </View>
 
-        <View style={styles.features}>
-          {FEATURES.map((feature) => (
-            <View key={feature.number}>
-              <Text style={styles.featureNumber}>{feature.number}</Text>
-              <Text style={styles.featureLabel}>{feature.label}</Text>
-            </View>
-          ))}
-        </View>
+          <View style={styles.form}>
+            <FormTextField
+              label="이메일"
+              value={email}
+              onChangeText={handleEmailChange}
+              error={emailError}
+              placeholder="name@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              editable={!isSigningIn}
+            />
+            <PasswordInput
+              label="비밀번호"
+              value={password}
+              onChangeText={handlePasswordChange}
+              error={passwordError}
+              placeholder="비밀번호 입력"
+              autoComplete="current-password"
+              editable={!isSigningIn}
+              returnKeyType="done"
+              onSubmitEditing={() => void handleEmailSignInPress()}
+            />
+            <Button
+              label={isSigningIn ? '로그인하는 중…' : '로그인'}
+              variant="dark"
+              onPress={() => void handleEmailSignInPress()}
+              isDisabled={!canSubmit}
+            />
+            {/* TODO: 비밀번호 찾기 화면을 만들면 옆에 「비밀번호 찾기」 링크를 붙인다 */}
+            <Pressable
+              accessibilityRole="link"
+              accessibilityState={{ disabled: isSigningIn }}
+              disabled={isSigningIn}
+              onPress={onSignupPress}
+              hitSlop={LINK_HIT_SLOP}
+              style={styles.link}
+            >
+              <Text style={[styles.linkText, isSigningIn && styles.linkTextDisabled]}>
+                회원가입
+              </Text>
+            </Pressable>
+          </View>
 
-        <View style={styles.footer}>
-          {withdrawNotice ? (
-            <View style={styles.notice} accessibilityLiveRegion="polite">
-              <Text style={styles.noticeText}>{withdrawNotice}</Text>
+          <View style={styles.footer}>
+            {withdrawNotice ? (
+              <View style={styles.notice} accessibilityLiveRegion="polite">
+                <Text style={styles.noticeText}>{withdrawNotice}</Text>
+              </View>
+            ) : null}
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>또는</Text>
+              <View style={styles.dividerLine} />
             </View>
-          ) : null}
-          <GoogleSignInButton
-            onPress={onGoogleSignInPress}
-            onIdToken={onGoogleIdToken}
-            onSignInStart={onGoogleSignInStart}
-          />
-          {devUsers.length > 0 && onDevUserPress ? (
-            <DevLoginPanel users={devUsers} onUserPress={onDevUserPress} />
-          ) : null}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+            <GoogleSignInButton
+              onPress={onGoogleSignInPress}
+              onIdToken={onGoogleIdToken}
+              onSignInStart={onGoogleSignInStart}
+            />
+            {devUsers.length > 0 && onDevUserPress ? (
+              <DevLoginPanel users={devUsers} onUserPress={onDevUserPress} />
+            ) : null}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
 // 시안의 아래 여백. 홈 막대가 있는 폰은 그 높이가 더 크면 그만큼 띄운다.
 const LOGIN_BOTTOM_SPACE = 48;
+
+// 글자가 작아서 눌리는 범위만 넓힌다.
+const LINK_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 };
 
 const styles = StyleSheet.create({
   screen: {
@@ -114,42 +202,38 @@ const styles = StyleSheet.create({
     ...theme.typography.title17,
     color: theme.color.text.primary,
   },
-  intro: {
-    marginTop: 72,
-    gap: 14,
-  },
-  eyebrow: {
-    ...theme.typography.small12,
-    letterSpacing: 1,
-    color: theme.color.text.tertiary,
-  },
   headline: {
-    ...theme.typography.display32,
-    lineHeight: 42,
-    letterSpacing: -0.6,
+    ...theme.typography.display28,
+    marginTop: 40,
     color: theme.color.text.primary,
   },
-  description: {
-    ...theme.typography.body15,
-    lineHeight: 25,
+  form: {
+    marginTop: theme.space.xxl,
+    gap: theme.space.lg,
+  },
+  link: {
+    alignSelf: 'center',
+  },
+  linkText: {
+    ...theme.typography.body14,
     color: theme.color.text.secondary,
   },
-  features: {
-    marginTop: 28,
-    paddingTop: 20,
+  linkTextDisabled: {
+    color: theme.color.text.placeholder,
+  },
+  divider: {
     flexDirection: 'row',
-    gap: 28,
-    borderTopWidth: 1,
-    borderTopColor: theme.color.border.subtle,
+    alignItems: 'center',
+    gap: theme.space.md,
   },
-  featureNumber: {
-    ...theme.typography.caption13,
-    fontFamily: FONT_FAMILY.semiBold,
-    color: theme.color.text.primary,
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: theme.color.border.subtle,
   },
-  featureLabel: {
+  dividerText: {
     ...theme.typography.caption13,
-    color: theme.color.text.secondary,
+    color: theme.color.text.placeholder,
   },
   footer: {
     // 남는 공간을 모두 위에 두어 버튼을 맨 아래로 민다.

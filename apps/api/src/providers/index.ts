@@ -2,6 +2,7 @@
 export { createAnthropic, type AnthropicClient } from './anthropic.provider.ts';
 export { createDb, type Db, type DbQuery } from './db.provider.ts';
 export { GoogleAuthProvider, type GoogleIdentity } from './google-auth.provider.ts';
+export { MailProvider } from './mail.provider.ts';
 export { SocketProvider } from './socket.provider.ts';
 export {
   TokenProvider,

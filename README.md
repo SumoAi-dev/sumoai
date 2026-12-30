@@ -112,6 +112,7 @@ pnpm dev
 | `pnpm db:init`      | 빈 DB 에 테이블 만들기                                                |
 | `pnpm db:update`    | 바뀐 contract 를 DB 에 반영                                           |
 | `pnpm db:seed`      | 로컬 DB 를 전부 비우고 개발용 예시 데이터 다시 넣기                   |
+| `pnpm seed:admin`   | env 의 ADMIN_* 값으로 관리자 계정 만들기 (DB 를 비우지 않음)          |
 
 ## 알아 둘 것
 

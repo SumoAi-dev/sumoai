@@ -11,7 +11,7 @@ export const agreeConsentsSchema = z.object({
   consents: z
     .array(
       z.object({
-        type: z.enum(['terms', 'privacy', 'ai_processing']),
+        type: z.enum(['age', 'terms', 'privacy', 'ai_processing']),
         version: z.string().min(1),
       }),
     )
@@ -20,14 +20,16 @@ export const agreeConsentsSchema = z.object({
 
 // 앞뒤 공백을 빼고 닉네임 규칙(2~10자, 한글 · 영문 · 숫자)으로 검사한다. 저장도 공백을 뺀 값으로 한다.
 // 틀리면 VALIDATION_FAILED 의 details 에 { field: 'nickname', reason: 앱과 같은 문구 } 가 들어간다.
+export const nicknameSchema = z
+  .string()
+  .trim()
+  .superRefine((nickname, ctx) => {
+    const problem = getNicknameProblem(nickname);
+    if (problem) {
+      ctx.addIssue({ code: 'custom', message: NICKNAME_PROBLEM_MESSAGES[problem] });
+    }
+  });
+
 export const updateProfileSchema = z.object({
-  nickname: z
-    .string()
-    .trim()
-    .superRefine((nickname, ctx) => {
-      const problem = getNicknameProblem(nickname);
-      if (problem) {
-        ctx.addIssue({ code: 'custom', message: NICKNAME_PROBLEM_MESSAGES[problem] });
-      }
-    }),
+  nickname: nicknameSchema,
 }) satisfies z.ZodType<UpdateProfileRequest>;

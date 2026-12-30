@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import AuthProvider from '@/providers/AuthProvider';
 import ProfileProvider from '@/providers/ProfileProvider';
+import SignupProvider from '@/providers/SignupProvider';
 import SocketProvider from '@/providers/SocketProvider';
 import ToastProvider from '@/providers/ToastProvider';
 import PendingInviteProvider from './PendingInviteProvider';
@@ -27,9 +28,11 @@ function AppProviders({ children }: AppProvidersProps) {
       <AuthProvider>
         <SocketProvider>
           <ProfileProvider>
-            <ToastProvider>
-              <PendingInviteProvider>{children}</PendingInviteProvider>
-            </ToastProvider>
+            <SignupProvider>
+              <ToastProvider>
+                <PendingInviteProvider>{children}</PendingInviteProvider>
+              </ToastProvider>
+            </SignupProvider>
           </ProfileProvider>
         </SocketProvider>
       </AuthProvider>

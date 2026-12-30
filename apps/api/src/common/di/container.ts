@@ -10,6 +10,7 @@ import {
 import type { RequestHandler } from 'express';
 import { env } from '#common/config/env.ts';
 import {
+  AdminController,
   AiController,
   AuthController,
   Controller,
@@ -24,15 +25,17 @@ import {
   UserController,
   VoteController,
 } from '#controllers';
-import { createRequireAuth, createSocketAuth } from '#middlewares';
+import { createRequireAdmin, createRequireAuth, createSocketAuth } from '#middlewares';
 import {
   createAnthropic,
   createDb,
   GoogleAuthProvider,
+  MailProvider,
   SocketProvider,
   TokenProvider,
 } from '#providers';
 import {
+  EmailCodeRepository,
   MessageRepository,
   RefreshTokenRepository,
   RoomMemberRepository,
@@ -46,6 +49,7 @@ import {
 import {
   AiService,
   AuthService,
+  EmailAuthService,
   MessageService,
   ReportService,
   RoomService,
@@ -64,6 +68,7 @@ export interface Cradle {
   db: Db;
   anthropic: AnthropicClient;
   googleAuthProvider: GoogleAuthProvider;
+  mailProvider: MailProvider;
   tokenProvider: TokenProvider;
   socketProvider: SocketProvider;
 
@@ -72,6 +77,7 @@ export interface Cradle {
   reportRepository: ReportRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userConsentRepository: UserConsentRepository;
+  emailCodeRepository: EmailCodeRepository;
   roomRepository: RoomRepository;
   voteRepository: VoteRepository;
   roomMemberRepository: RoomMemberRepository;
@@ -81,6 +87,7 @@ export interface Cradle {
   // services
   aiService: AiService;
   authService: AuthService;
+  emailAuthService: EmailAuthService;
   userService: UserService;
   voteService: VoteService;
   roomService: RoomService;
@@ -89,10 +96,12 @@ export interface Cradle {
 
   // middlewares
   requireAuth: RequestHandler;
+  requireAdmin: RequestHandler;
   socketAuth: SocketMiddleware;
 
   // controllers
   healthController: HealthController;
+  adminController: AdminController;
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
@@ -129,6 +138,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    mailProvider: asClass(MailProvider, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     tokenProvider: asClass(TokenProvider, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -150,6 +163,10 @@ export const createContainer = () => {
     }),
 
     userConsentRepository: asClass(UserConsentRepository, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    emailCodeRepository: asClass(EmailCodeRepository, {
       lifetime: Lifetime.SINGLETON,
     }),
 
@@ -181,6 +198,10 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    emailAuthService: asClass(EmailAuthService, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     userService: asClass(UserService, {
       lifetime: Lifetime.SINGLETON,
     }),
@@ -205,11 +226,19 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    requireAdmin: asFunction(createRequireAdmin, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     socketAuth: asFunction(createSocketAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
 
     healthController: asClass(HealthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    adminController: asClass(AdminController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

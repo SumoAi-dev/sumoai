@@ -23,6 +23,7 @@
     "db:init": "prisma db init",
     "db:update": "prisma db update",
     "db:seed": "tsx src/prisma/seed.ts",
+    "seed:admin": "tsx src/prisma/seed-admin.ts",
     "migration:status": "prisma migration status"
   },
   "dependencies": {

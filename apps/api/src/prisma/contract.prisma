@@ -80,14 +80,32 @@ enum ReportReason {
   other = "other"
 }
 
-// 가입한 사람. 탈퇴하면 줄은 남기고 providerUserId · nickname · profileImageUrl · email 을 비운다.
+enum UserRole {
+  @@type("pg/text@1")
+  user = "user"
+  admin = "admin"
+}
+
+enum EmailCodePurpose {
+  @@type("pg/text@1")
+  signup = "signup"
+  passwordReset = "password_reset"
+}
+
+// 가입한 사람. 탈퇴하면 줄은 남기고 providerUserId · nickname · profileImageUrl · email · passwordHash 를 비운다.
+// 한 이메일은 한 계정만 쓴다. 이메일은 앞뒤 공백을 빼고 소문자로 바꿔 저장한다.
 model User {
   id                  BigInt(as: number)       @id @default(autoincrement())
-  provider            String // google / kakao
+  provider            String // google / email
+  // 구글 계정 번호. 이메일로 가입한 사람은 비워 둔다 (개발용 로그인이 'seed-' 로 시작하는 값을 시드 사용자로 본다)
   providerUserId      String?                  @map("provider_user_id")
   nickname            String?
   profileImageUrl     String?                  @map("profile_image_url")
-  email               String?
+  email               String?                  @unique
+  // 비밀번호를 되돌릴 수 없게 바꾼 값(argon2id). 구글로 가입한 사람은 비어 있다.
+  passwordHash        String?                  @map("password_hash")
+  // 가입으로 만든 계정은 항상 user 다. 관리자는 pnpm seed:admin 으로만 만든다.
+  role                UserRole                 @default(user)
   createdAt           temporal.CreatedAt       @map("created_at")
   updatedAt           temporal.UpdatedAt       @map("updated_at")
   deletedAt           DateTime?                @map("deleted_at")
@@ -111,6 +129,25 @@ model User {
 
   @@unique([provider, providerUserId])
   @@map("users")
+}
+
+// 메일로 보낸 6자리 인증번호. 이메일 · 용도마다 한 줄이라, 새 번호를 만들면 옛 번호는 못 쓴다.
+// 번호를 맞히면 tokenHash 에 한 번만 쓰는 확인표를 넣고, 확인표를 쓰면 줄을 지운다.
+// 만료된 줄(expiresAt 이 지남)은 지워도 된다.
+model EmailCode {
+  id        BigInt(as: number) @id @default(autoincrement())
+  email     String
+  purpose   EmailCodePurpose
+  // 번호 원본은 저장하지 않는다. 서버 비밀 키로 만든 해시(HMAC)만 저장한다.
+  codeHash  String             @map("code_hash")
+  // 번호를 틀린 횟수
+  attempts  Int                @default(0)
+  tokenHash String?            @unique @map("token_hash")
+  sentAt    DateTime           @map("sent_at")
+  expiresAt DateTime           @map("expires_at")
+
+  @@unique([email, purpose])
+  @@map("email_codes")
 }
 
 // 리프레시 토큰 한 개에 한 줄. 원본 토큰은 저장하지 않고 sha256 해시(tokenHash)만 저장한다.

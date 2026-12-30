@@ -20,6 +20,10 @@
       "model": "DeviceToken",
       "namespace": "public"
     },
+    "email_codes": {
+      "model": "EmailCode",
+      "namespace": "public"
+    },
     "messages": {
       "model": "Message",
       "namespace": "public"
@@ -116,6 +120,19 @@
               }
             ]
           },
+          "EmailCodePurpose": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "signup",
+                "value": "signup"
+              },
+              {
+                "name": "passwordReset",
+                "value": "password_reset"
+              }
+            ]
+          },
           "ReportReason": {
             "codecId": "pg/text@1",
             "members": [
@@ -202,6 +219,19 @@
               {
                 "name": "failed",
                 "value": "failed"
+              }
+            ]
+          },
+          "UserRole": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "user",
+                "value": "user"
+              },
+              {
+                "name": "admin",
+                "value": "admin"
               }
             ]
           },
@@ -771,6 +801,109 @@
               },
               "namespaceId": "public",
               "table": "device_tokens"
+            }
+          },
+          "EmailCode": {
+            "fields": {
+              "attempts": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "codeHash": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "email": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "expiresAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int8number@1",
+                  "kind": "scalar"
+                }
+              },
+              "purpose": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "EmailCodePurpose",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "sentAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "tokenHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "attempts": {
+                  "column": "attempts"
+                },
+                "codeHash": {
+                  "column": "code_hash"
+                },
+                "email": {
+                  "column": "email"
+                },
+                "expiresAt": {
+                  "column": "expires_at"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "purpose": {
+                  "column": "purpose"
+                },
+                "sentAt": {
+                  "column": "sent_at"
+                },
+                "tokenHash": {
+                  "column": "token_hash"
+                }
+              },
+              "namespaceId": "public",
+              "table": "email_codes"
             }
           },
           "Message": {
@@ -1772,6 +1905,13 @@
                   "kind": "scalar"
                 }
               },
+              "passwordHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "profileImageUrl": {
                 "nullable": true,
                 "type": {
@@ -1791,6 +1931,19 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                }
+              },
+              "role": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "UserRole",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "suspendedAt": {
@@ -2044,6 +2197,9 @@
                 "nickname": {
                   "column": "nickname"
                 },
+                "passwordHash": {
+                  "column": "password_hash"
+                },
                 "profileImageUrl": {
                   "column": "profile_image_url"
                 },
@@ -2052,6 +2208,9 @@
                 },
                 "providerUserId": {
                   "column": "provider_user_id"
+                },
+                "role": {
+                  "column": "role"
                 },
                 "suspendedAt": {
                   "column": "suspended_at"
@@ -3271,6 +3430,97 @@
                 }
               ]
             },
+            "email_codes": {
+              "checks": [
+                {
+                  "expression": "\"purpose\" IN ('signup', 'password_reset')",
+                  "name": "email_codes_purpose_check_a43a4686",
+                  "prefix": "email_codes_purpose_check"
+                }
+              ],
+              "columns": {
+                "attempts": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
+                "code_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "email": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "expires_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/int8number@1",
+                  "dataType": "pg/int8",
+                  "default": {
+                    "expression": "autoincrement()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "purpose": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "EmailCodePurpose",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "sent_at": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "token_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "email",
+                    "purpose"
+                  ]
+                },
+                {
+                  "columns": [
+                    "token_hash"
+                  ]
+                }
+              ]
+            },
             "messages": {
               "checks": [
                 {
@@ -4254,6 +4504,13 @@
               "uniques": []
             },
             "users": {
+              "checks": [
+                {
+                  "expression": "\"role\" IN ('user', 'admin')",
+                  "name": "users_role_check_5b6d1a59",
+                  "prefix": "users_role_check"
+                }
+              ],
               "columns": {
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -4290,6 +4547,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "password_hash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "profile_image_url": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -4304,6 +4566,21 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": true
+                },
+                "role": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "user"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "UserRole",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "suspended_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -4330,6 +4607,11 @@
                 ]
               },
               "uniques": [
+                {
+                  "columns": [
+                    "email"
+                  ]
+                },
                 {
                   "columns": [
                     "provider",
@@ -4848,6 +5130,13 @@
                 "none"
               ]
             },
+            "EmailCodePurpose": {
+              "kind": "valueSet",
+              "values": [
+                "signup",
+                "password_reset"
+              ]
+            },
             "ReportReason": {
               "kind": "valueSet",
               "values": [
@@ -4889,6 +5178,13 @@
                 "failed"
               ]
             },
+            "UserRole": {
+              "kind": "valueSet",
+              "values": [
+                "user",
+                "admin"
+              ]
+            },
             "VoteCloseReason": {
               "kind": "valueSet",
               "values": [
@@ -4917,7 +5213,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "57576b2b63c02597219a2a9cea93f5b2e3024f633f40d62fa69fde0d0177b7b5"
+    "storageHash": "8920c5f966ce162f69555734dcd6d672da939ecd4ec8351f4ff18b17268f4aab"
   },
   "execution": {
     "executionHash": "0aac8555a38d0484a540263d8950edd6dda82b74a48cfb6f0a03515d997b0e7c",

@@ -1,3 +1,4 @@
+import type { ConsentType } from '@sumo-ai/shared';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,13 +11,18 @@ import { theme } from '@/styles/theme';
 // 시안의 아래 여백. 홈 막대가 있는 폰은 그 높이가 더 크면 그만큼 띄운다.
 const FOOTER_BOTTOM_SPACE = 40;
 
-// 개인정보 처리방침은 시안에 화면이 없어서 눌러도 아무 일이 없다.
-// TODO: 개인정보 처리방침 화면 (시안 없음)
-function handlePrivacyViewPress() {}
+const AGREEMENTS = [
+  { type: 'age', label: '만 18세 이상입니다', hasDocument: false },
+  { type: 'terms', label: '이용약관 동의', hasDocument: true },
+  { type: 'privacy', label: '개인정보 수집 · 이용 동의', hasDocument: true },
+  { type: 'ai_processing', label: 'AI 대화 분석 동의', hasDocument: true },
+] as const satisfies readonly { type: ConsentType; label: string; hasDocument: boolean }[];
+
+export type TermsDocumentType = Extract<(typeof AGREEMENTS)[number], { hasDocument: true }>['type'];
 
 interface TermsAgreeScreenProps {
   onBackPress: () => void;
-  onTermsViewPress: () => void;
+  onTermsViewPress: (type: TermsDocumentType) => void;
   onAgreePress: () => void;
   // 동의를 저장하는 중이면 버튼을 끄고 문구를 바꾼다 (두 번 누르기 막기)
   isSubmitting?: boolean;
@@ -29,17 +35,23 @@ function TermsAgreeScreen({
   isSubmitting = false,
 }: TermsAgreeScreenProps) {
   const insets = useSafeAreaInsets();
-  // 이용약관 화면을 보고 돌아와도 이 화면은 그대로 남아 있어서 체크 상태가 유지된다.
-  const [hasAgreedTerms, setHasAgreedTerms] = useState(false);
-  const [hasAgreedPrivacy, setHasAgreedPrivacy] = useState(false);
-  const [hasAgreedAiProcessing, setHasAgreedAiProcessing] = useState(false);
-  const hasAgreedAll = hasAgreedTerms && hasAgreedPrivacy && hasAgreedAiProcessing;
+  // 약관 보기 화면에 다녀와도 이 화면은 그대로 남아 있어서 체크 상태가 유지된다.
+  const [agreedTypes, setAgreedTypes] = useState<ReadonlySet<ConsentType>>(new Set());
+  const hasAgreedAll = AGREEMENTS.every(({ type }) => agreedTypes.has(type));
 
   // 전체 동의: 하나라도 꺼져 있으면 모두 켜고, 다 켜져 있으면 모두 끈다.
   const handleAllPress = () => {
-    setHasAgreedTerms(!hasAgreedAll);
-    setHasAgreedPrivacy(!hasAgreedAll);
-    setHasAgreedAiProcessing(!hasAgreedAll);
+    setAgreedTypes(new Set(hasAgreedAll ? [] : AGREEMENTS.map(({ type }) => type)));
+  };
+
+  const handleToggle = (type: ConsentType) => {
+    setAgreedTypes((current) => {
+      const next = new Set(current);
+      if (!next.delete(type)) {
+        next.add(type);
+      }
+      return next;
+    });
   };
 
   return (
@@ -73,25 +85,17 @@ function TermsAgreeScreen({
         </Pressable>
 
         <View style={styles.rows}>
-          <AgreementRow
-            label="이용약관 동의"
-            isChecked={hasAgreedTerms}
-            onToggle={() => setHasAgreedTerms((isChecked) => !isChecked)}
-            onViewPress={onTermsViewPress}
-          />
-          <AgreementRow
-            label="개인정보 수집 · 이용 동의"
-            isChecked={hasAgreedPrivacy}
-            onToggle={() => setHasAgreedPrivacy((isChecked) => !isChecked)}
-            onViewPress={handlePrivacyViewPress}
-          />
-          {/* 문구는 시안에 없어서 정한 것. 「보기」는 약관의 「제4조 AI가 대화를 읽는 범위」가 있는 이용약관 화면 */}
-          <AgreementRow
-            label="AI 대화 분석 동의"
-            isChecked={hasAgreedAiProcessing}
-            onToggle={() => setHasAgreedAiProcessing((isChecked) => !isChecked)}
-            onViewPress={onTermsViewPress}
-          />
+          {AGREEMENTS.map((agreement) => (
+            <AgreementRow
+              key={agreement.type}
+              label={agreement.label}
+              isChecked={agreedTypes.has(agreement.type)}
+              onToggle={() => handleToggle(agreement.type)}
+              onViewPress={
+                agreement.hasDocument ? () => onTermsViewPress(agreement.type) : undefined
+              }
+            />
+          ))}
         </View>
       </ScrollView>
 

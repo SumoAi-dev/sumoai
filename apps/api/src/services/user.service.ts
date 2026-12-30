@@ -3,10 +3,9 @@ import type {
   AgreeConsentsResponse,
   UpdateProfileResponse,
 } from '@sumo-ai/shared';
-import { REQUIRED_CONSENTS } from '#common/constants/consent.constant.ts';
 import { HttpError } from '#common/errors/http-error.util.ts';
 import { toAuthUser } from '#common/utils/auth-user.util.ts';
-import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
+import { assertRequiredConsents, hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
 import type {
   RefreshTokenRepository,
@@ -57,22 +56,7 @@ export class UserService {
     consents: AgreeConsentsRequest['consents'],
   ): Promise<AgreeConsentsResponse> {
     const id = parseUserId(userId);
-
-    const isOutdated = consents.some(
-      (consent) =>
-        REQUIRED_CONSENTS.find((required) => required.type === consent.type)?.version !==
-        consent.version,
-    );
-    if (isOutdated) {
-      throw new HttpError(409, 'OUTDATED_TERMS', '약관이 바뀌었어요. 새 약관을 확인해 주세요.');
-    }
-
-    const isMissingRequired = REQUIRED_CONSENTS.some(
-      (required) => !consents.some((consent) => consent.type === required.type),
-    );
-    if (isMissingRequired) {
-      throw new HttpError(400, 'REQUIRED_TERMS_MISSING', '필수 약관에 모두 동의해야 합니다.');
-    }
+    assertRequiredConsents(consents);
 
     const result = await this.transactionRepository.run(
       async ({ userRepository, userConsentRepository }) => {
@@ -125,6 +109,10 @@ export class UserService {
         const user = await userRepository.lockActive(id);
         if (!user) {
           return false;
+        }
+        // 관리자 계정이 실수로 사라지지 않게 한다
+        if (user.role === 'admin') {
+          throw new HttpError(403, 'FORBIDDEN', '관리자 계정은 탈퇴할 수 없습니다.');
         }
 
         // 아직 집계 중인(마감 전) 투표의 내 표는 지우고, 마감된 투표의 표는 결과가 바뀌지 않게 남긴다.

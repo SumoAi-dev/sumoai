@@ -10,22 +10,31 @@ import AppProviders from '@/providers/AppProviders';
 import { useAuth } from '@/providers/AuthProvider';
 
 // 로그인 여부에 따라 보여 줄 수 있는 화면 묶음을 바꾼다.
-// - 로그인 전: login, terms-agree 만 열린다. 로그인 후 화면으로 가려 하면 로그인 화면으로 보낸다.
+// - 로그인 전: 로그인 · 회원가입 · 약관 동의 화면만 열린다. 로그인 후 화면으로 가려 하면 로그인 화면으로 보낸다.
 // - 로그인 후: 로그인 전 묶음이 통째로 사라져서, 뒤로 가기로 로그인 화면에 돌아갈 수 없다.
 //   로그인 화면으로 가려 하면 첫 화면으로 보낸다.
+// - 로그인 후 화면은 일반 사용자용과 관리자용으로 나뉜다. 서로의 화면으로 가려 하면 첫 화면으로 보낸다.
 // - 묶지 않은 화면(terms 등)은 로그인 전후 모두 열린다.
 function RootStack() {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, isAdmin } = useAuth();
+  const homeOrLogin = isLoggedIn ? 'index' : 'login';
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       {/* redirectTo 가 없으면 막힌 화면으로 이동할 때 아무 일도 일어나지 않는다. */}
       <Stack.Protected guard={!isLoggedIn} redirectTo="index">
         <Stack.Screen name="login" />
+        <Stack.Screen name="signup/index" />
+        <Stack.Screen name="signup/code" />
         <Stack.Screen name="terms-agree" />
+        <Stack.Screen name="terms-agree/service" />
+        <Stack.Screen name="terms-agree/privacy" />
+        <Stack.Screen name="terms-agree/ai" />
       </Stack.Protected>
       <Stack.Protected guard={isLoggedIn} redirectTo="login">
         <Stack.Screen name="index" />
+      </Stack.Protected>
+      <Stack.Protected guard={isLoggedIn && !isAdmin} redirectTo={homeOrLogin}>
         <Stack.Screen name="rooms/index" />
         <Stack.Screen name="rooms/new" />
         <Stack.Screen name="rooms/[id]" />
@@ -35,6 +44,9 @@ function RootStack() {
         <Stack.Screen name="vote/create" />
         <Stack.Screen name="vote/edit/[voteId]" />
         <Stack.Screen name="ai-preview" />
+      </Stack.Protected>
+      <Stack.Protected guard={isLoggedIn && isAdmin} redirectTo={homeOrLogin}>
+        <Stack.Screen name="admin/index" />
         <Stack.Screen name="report-admin" />
         <Stack.Screen name="report-admin/[id]" />
       </Stack.Protected>

@@ -4,10 +4,12 @@ import {
   NICKNAME_MAX_LENGTH,
   type AuthTokens,
   type DevUsersResponse,
+  normalizeEmail,
   type GoogleLoginResponse,
   type MeResponse,
 } from '@sumo-ai/shared';
 import { HttpError } from '#common/errors/http-error.util.ts';
+import { emailConflict } from '#common/utils/email-conflict.util.ts';
 import { toAuthUser } from '#common/utils/auth-user.util.ts';
 import { hasAgreedRequiredConsents } from '#common/utils/consent.util.ts';
 import { parseUserId } from '#common/utils/user-id.util.ts';
@@ -18,6 +20,7 @@ import type {
   User,
   UserConsentRepository,
   UserRepository,
+  UserWithPassword,
 } from '#repositories';
 
 const GOOGLE_PROVIDER = 'google';
@@ -33,7 +36,7 @@ function isDevUser(user: User): boolean {
 
 // 트랜잭션 안에서 쓰는 저장소 메서드
 type AuthTransactionRepositories = {
-  userRepository: Pick<UserRepository, 'lockActive'>;
+  userRepository: Pick<UserRepository, 'lockActive' | 'findByIdWithPassword'>;
   refreshTokenRepository: Pick<
     RefreshTokenRepository,
     'create' | 'findByTokenHash' | 'revoke' | 'revokeAllForUser'
@@ -46,7 +49,7 @@ type Deps = {
   tokenProvider: TokenProvider;
   userRepository: Pick<
     UserRepository,
-    'findById' | 'findByProvider' | 'create' | 'findActiveSeedUsers'
+    'findById' | 'findByProvider' | 'findByEmail' | 'create' | 'findActiveSeedUsers'
   >;
   refreshTokenRepository: Pick<RefreshTokenRepository, 'revoke'>;
   userConsentRepository: Pick<UserConsentRepository, 'findAgreedByUserId'>;
@@ -162,7 +165,8 @@ export class AuthService {
           return { kind: 'rejected' };
         }
 
-        const user = await userRepository.lockActive(record.userId);
+        const lockedUser = await userRepository.lockActive(record.userId);
+        const user = lockedUser && (await userRepository.findByIdWithPassword(lockedUser.id));
         if (!user || user.suspendedAt !== null) {
           return { kind: 'rejected' };
         }
@@ -187,7 +191,7 @@ export class AuthService {
         }
 
         await refreshTokenRepository.revoke(tokenHash);
-        const tokens = await this.createTokens(refreshTokenRepository, user.id);
+        const tokens = await this.createTokens(refreshTokenRepository, user);
         return { kind: 'issued', tokens };
       },
     );
@@ -220,10 +224,21 @@ export class AuthService {
 
   // 같은 구글 계정으로 처음 로그인하는 요청이 동시에 오면, 두 요청 모두 "없음"을 보고 가입을 시도한다.
   // (provider, providerUserId) 는 중복 불가라 한쪽은 실패하는데, 그때 먼저 가입된 사용자를 다시 찾아 쓴다.
+  // 한 이메일은 한 계정만 쓴다. 다른 계정이 이미 쓰는 이메일이면 합치거나 새로 만들지 않고 409 로 알린다.
   private async findOrCreateGoogleUser(identity: GoogleIdentity): Promise<User> {
     const existing = await this.userRepository.findByProvider(GOOGLE_PROVIDER, identity.googleSub);
     if (existing) {
       return existing;
+    }
+
+    const email = normalizeEmail(identity.email);
+    const emailOwner = await this.userRepository.findByEmail(email);
+    // 같은 구글 계정이면 위에서 찾은 직후에 동시에 온 요청이 가입한 것이라 그대로 쓴다
+    if (emailOwner && emailOwner.providerUserId === identity.googleSub) {
+      return emailOwner;
+    }
+    if (emailOwner) {
+      throw emailConflict(emailOwner, 'google');
     }
 
     try {
@@ -231,7 +246,7 @@ export class AuthService {
         provider: GOOGLE_PROVIDER,
         providerUserId: identity.googleSub,
         nickname: defaultNickname(identity.name, identity.email),
-        email: identity.email,
+        email,
         profileImageUrl: identity.picture,
       });
     } catch (error) {
@@ -239,23 +254,43 @@ export class AuthService {
       if (created) {
         return created;
       }
+      // 확인한 뒤 저장하기 전에 다른 가입이 같은 이메일을 먼저 썼다 (email 도 중복 불가)
+      const conflicting = await this.userRepository.findByEmail(email);
+      if (conflicting) {
+        throw emailConflict(conflicting, 'google');
+      }
       throw error;
     }
   }
 
   // 사용자 줄을 잠그고, 그 사이 탈퇴하지 않았을 때만 토큰을 저장한다.
-  private async issueLogin(user: User): Promise<GoogleLoginResponse> {
+  // 비밀번호 · 구글 확인을 마친 뒤에만 부른다 (EmailAuthService 도 쓴다).
+  // 비밀번호로 로그인했으면 확인에 쓴 해시를 넘긴다. 확인한 뒤 비밀번호가 바뀌었으면 옛 비밀번호이므로 거절한다.
+  async issueLogin(
+    user: User,
+    verifiedPasswordHash: string | null = null,
+  ): Promise<GoogleLoginResponse> {
     const tokens = await this.transactionRepository.run(
       async ({ userRepository, refreshTokenRepository }) => {
         const activeUser = await userRepository.lockActive(user.id);
         if (activeUser?.suspendedAt !== null && activeUser?.suspendedAt !== undefined) {
           return 'suspended';
         }
-        return activeUser ? this.createTokens(refreshTokenRepository, activeUser.id) : null;
+        const current = activeUser && (await userRepository.findByIdWithPassword(activeUser.id));
+        if (!current) {
+          return null;
+        }
+        if (verifiedPasswordHash !== null && current.passwordHash !== verifiedPasswordHash) {
+          return 'passwordChanged';
+        }
+        return this.createTokens(refreshTokenRepository, current);
       },
     );
     if (tokens === 'suspended') {
       throw new HttpError(403, 'ACCOUNT_SUSPENDED', '이용이 정지된 계정입니다.');
+    }
+    if (tokens === 'passwordChanged') {
+      throw new HttpError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않아요.');
     }
     if (!tokens) {
       throw userNotFound();
@@ -277,9 +312,9 @@ export class AuthService {
   // 트랜잭션 안에서 사용자 줄을 잠근 뒤에 부른다.
   private async createTokens(
     refreshTokenRepository: AuthTransactionRepositories['refreshTokenRepository'],
-    userId: number,
+    { id: userId, passwordHash }: Pick<UserWithPassword, 'id' | 'passwordHash'>,
   ): Promise<AuthTokens> {
-    const accessToken = await this.tokenProvider.signAccessToken(userId.toString());
+    const accessToken = await this.tokenProvider.signAccessToken(userId.toString(), passwordHash);
     const refreshToken = this.tokenProvider.issueRefreshToken();
 
     await refreshTokenRepository.create({

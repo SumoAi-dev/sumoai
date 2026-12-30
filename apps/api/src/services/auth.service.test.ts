@@ -72,10 +72,14 @@ describe('AuthService 로그인', () => {
       email: identity.email,
       nickname: '재영',
       photoUrl: null,
+      role: 'user',
+      loginProvider: 'google',
     });
     expect(result.hasAgreedTerms).toBe(false);
     expect(result.accessTokenExpiresIn).toBe(env.accessTokenTtlSeconds);
-    await expect(tokenProvider.verifyAccessToken(result.accessToken)).resolves.toBe('1');
+    await expect(tokenProvider.readAccessToken(result.accessToken)).resolves.toMatchObject({
+      userId: '1',
+    });
   });
 
   it('가입할 때 기본 닉네임을 닉네임 규칙(2~10자, 한글 · 영문 · 숫자)에 맞게 다듬는다', async () => {
@@ -117,6 +121,24 @@ describe('AuthService 로그인', () => {
     const second = await authService.loginWithGoogle(GOOD_ID_TOKEN);
 
     expect(second.user.id).toBe(first.user.id);
+  });
+
+  it('이메일 계정이 쓰는 이메일로 구글 로그인하면 새 계정을 만들지 않고 409', async () => {
+    const { authService, userRepository } = setup();
+    await userRepository.create({
+      provider: 'email',
+      providerUserId: null,
+      nickname: '재영',
+      email: identity.email,
+      profileImageUrl: null,
+      passwordHash: 'hash',
+    });
+
+    await expect(authService.loginWithGoogle(GOOD_ID_TOKEN)).rejects.toMatchObject({
+      status: 409,
+      code: 'EMAIL_USED_BY_PASSWORD',
+    });
+    expect(userRepository.users.size).toBe(1);
   });
 
   it('구글 토큰 검증에 실패하면 로그인하지 않는다', async () => {

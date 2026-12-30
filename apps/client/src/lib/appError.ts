@@ -1,4 +1,5 @@
 import type { ApiErrorDetail } from '@sumo-ai/shared';
+import { ERROR_MESSAGES } from '@/constants/errorMessages';
 import { ApiError, NetworkError } from '@/lib/api';
 
 // 서버 응답이나 네트워크 실패를 화면이 다루기 쉬운 종류로 바꾼다.
@@ -53,4 +54,16 @@ export function toAppError(error: unknown): AppError {
 // 입력 오류의 칸별 이유 중 field 에 해당하는 첫 문구. 없으면 null.
 export function detailReason(error: AppError, field: string): string | null {
   return error.details?.find((detail) => detail.field === field)?.reason ?? null;
+}
+
+// 회원가입에서 이메일을 쓸 수 없을 때 이메일 칸 아래에 보여 줄 문구. 다른 오류면 null.
+export function emailErrorMessage(error: AppError): string | null {
+  switch (error.code) {
+    case 'EMAIL_TAKEN':
+      return ERROR_MESSAGES.emailTaken;
+    case 'EMAIL_USED_BY_GOOGLE':
+      return ERROR_MESSAGES.emailUsedByGoogle;
+    default:
+      return null;
+  }
 }

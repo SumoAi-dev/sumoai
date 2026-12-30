@@ -22,7 +22,13 @@ function Toast({ message, icon, style }: ToastProps) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  wrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingHorizontal: theme.space.lg,
+  },
   // rgba(17,17,19,.88): 시안의 #111113e0
   toast: {
     flexDirection: 'row',

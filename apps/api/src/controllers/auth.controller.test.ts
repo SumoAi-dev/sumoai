@@ -60,7 +60,14 @@ describe('/auth', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      user: { id: '1', email: 'jaeyoung@example.com', nickname: '재영', photoUrl: null },
+      user: {
+        id: '1',
+        email: 'jaeyoung@example.com',
+        nickname: '재영',
+        photoUrl: null,
+        role: 'user',
+        loginProvider: 'google',
+      },
       hasAgreedTerms: false,
     });
   });

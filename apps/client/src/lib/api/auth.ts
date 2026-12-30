@@ -2,9 +2,15 @@ import {
   REQUIRED_CONSENTS,
   type AgreeConsentsResponse,
   type DevUsersResponse,
+  type EmailLoginRequest,
   type GoogleLoginResponse,
+  type LoginResponse,
   type RefreshTokenResponse,
+  type SignupCodeResponse,
+  type SignupRequest,
   type UpdateProfileResponse,
+  type VerifySignupCodeRequest,
+  type VerifySignupCodeResponse,
 } from '@sumo-ai/shared';
 import { apiGet, apiRequest } from './client';
 
@@ -13,6 +19,22 @@ import { apiGet, apiRequest } from './client';
 // 구글 ID 토큰으로 로그인 (처음이면 서버가 가입까지 한다)
 export const postGoogleLogin = (idToken: string) =>
   apiRequest<GoogleLoginResponse>('/auth/google', { method: 'POST', body: { idToken } });
+
+export const postEmailLogin = (body: EmailLoginRequest) =>
+  apiRequest<LoginResponse>('/auth/login', { method: 'POST', body });
+
+// 이메일 회원가입: 인증번호 보내기 → 확인 → 필수 약관에 동의하고 가입
+export const postSignupCode = (email: string) =>
+  apiRequest<SignupCodeResponse>('/auth/signup/code', { method: 'POST', body: { email } });
+
+export const postVerifySignupCode = (body: VerifySignupCodeRequest) =>
+  apiRequest<VerifySignupCodeResponse>('/auth/signup/verify', { method: 'POST', body });
+
+export const postSignup = (body: Omit<SignupRequest, 'consents'>) =>
+  apiRequest<LoginResponse>('/auth/signup', {
+    method: 'POST',
+    body: { ...body, consents: REQUIRED_CONSENTS },
+  });
 
 // 필수 약관의 현재 버전에 동의
 export const postConsents = (accessToken: string) =>

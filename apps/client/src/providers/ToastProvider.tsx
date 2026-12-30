@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from '@/components/ui/Toast';
 
 // 토스트가 보이는 시간 (지시서: 2.5초 뒤 사라짐)
-const TOAST_DURATION_MS = 2500;
+const TOAST_DURATION_MS = 4000;
 // 화면 아래 버튼(높이 52 + 여백) 바로 위에 뜨게 띄우는 거리
 const TOAST_BOTTOM_OFFSET = 96;
 
