@@ -9,10 +9,11 @@ import { usePendingInvite } from '@/providers/PendingInviteProvider';
 export default function HomeScreen() {
   const router = useRouter();
   const { isAdmin } = useAuth();
-  const { pendingInviteCode } = usePendingInvite();
+  const { pendingInviteCode, clearPendingInvite } = usePendingInvite();
 
   useEffect(() => {
     if (isAdmin) {
+      clearPendingInvite();
       router.replace('/admin');
     } else if (pendingInviteCode) {
       router.replace(`/invite/${encodeURIComponent(pendingInviteCode)}`);
