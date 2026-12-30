@@ -1,4 +1,10 @@
-import type { MessageListResponse, RoomDetailResponse, RoomListResponse } from '@sumo-ai/shared';
+import type {
+  CreateRoomResponse,
+  MessageListResponse,
+  RoomDetailResponse,
+  RoomInviteResponse,
+  RoomListResponse,
+} from '@sumo-ai/shared';
 import { apiRequest } from './client';
 
 // 내가 들어가 있는 채팅방 목록. 최근에 대화한 방이 맨 앞이다.
@@ -22,6 +28,23 @@ export const putRoomRead = (roomId: string, messageId: string, accessToken: stri
   apiRequest<void>(`/rooms/${encodeURIComponent(roomId)}/read`, {
     method: 'PUT',
     body: { messageId },
+    accessToken,
+  });
+
+// 방 생성하기
+export const postRoom = (title: string, accessToken: string | null) =>
+  apiRequest<CreateRoomResponse>(`/rooms`, {
+    method: 'POST',
+    body: {
+      title,
+    },
+    accessToken,
+  });
+
+// 방 초대코드 생성
+export const postRoomInvite = (roomId: string, accessToken: string | null) =>
+  apiRequest<RoomInviteResponse>(`/rooms/${encodeURIComponent(roomId)}/invite`, {
+    method: 'POST',
     accessToken,
   });
 
