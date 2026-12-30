@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AddPersonIcon, AiIcon } from '@/components/icons/Icons';
@@ -9,6 +10,7 @@ import useJoinRoomMutation from '@/hooks/mutations/useJoinRoomMutation';
 import useInviteQuery from '@/hooks/queries/useInviteQuery';
 import { toAppError } from '@/lib/appError';
 import { useAuth } from '@/providers/AuthProvider';
+import { usePendingInvite } from '@/providers/PendingInviteProvider';
 import { theme } from '@/styles/theme';
 
 const UNAVAILABLE_CODES = ['INVITE_NOT_FOUND', 'INVITE_EXPIRED'];
@@ -27,20 +29,37 @@ export default function InviteScreen() {
   const { isLoggedIn } = useAuth(); // 로그인 확인
   const { data: invite, error, isPending, refetch } = useInviteQuery(code);
   const joinRoom = useJoinRoomMutation(); // 방 참여하려고 할 때
+  const { pendingInviteCode, savePendingInvite, clearPendingInvite } = usePendingInvite();
 
   // 화면 상에서 만료되는 경우
   const isUnavailable = isUnavailableError(error) || isUnavailableError(joinRoom.error);
 
-  // 참여하기 누른 경우
-  const handleJoinPress = () => {
-    if (!isLoggedIn) {
-      router.push('/login');
-      return;
-    }
+  // 참여하고 방으로 이동
+  const join = () => {
     joinRoom.mutate(code, {
       onSuccess: ({ roomId }) => router.replace(`/rooms/${encodeURIComponent(roomId)}`),
     });
   };
+
+  // 참여하기 누른 경우
+  const handleJoinPress = () => {
+    if (!isLoggedIn) {
+      savePendingInvite(code);
+      // push 로 가면 이 화면이 밑에 남아서, 참여한 방에서 뒤로 갔을 때 초대 화면이 다시 나온다.
+      router.replace('/login');
+      return;
+    }
+    join();
+  };
+
+  // "로그인하고 참여하기"를 누르고 로그인해서 돌아왔으면 바로 참여한다.
+  // 링크를 열기만 한 사람은 기억해 둔 코드가 없어서 자동으로 참여하지 않는다.
+  useEffect(() => {
+    if (isLoggedIn && pendingInviteCode === code) {
+      clearPendingInvite(); // 먼저 지워서 한 번만 참여하게 한다
+      join();
+    }
+  });
 
   // 못 쓰는 링크인지를 먼저 본다. 참여를 누르는 사이 만료되면 전에 받은 방 정보(invite)가 남아 있기 때문이다.
   const renderContent = () => {
