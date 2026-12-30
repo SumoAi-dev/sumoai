@@ -21,8 +21,8 @@ import { theme } from '@/styles/theme';
 interface LoginScreenProps {
   // 이메일이나 비밀번호가 틀렸으면 'wrong' 을 돌려준다 (칸 아래에 알린다). 나머지 실패는 부른 쪽이 토스트로 알린다.
   onEmailSignIn: (email: string, password: string) => Promise<'done' | 'wrong'>;
-  // 이메일 로그인 응답을 기다리는 중 (두 번 누르기 막기)
-  isEmailSigningIn?: boolean;
+  // 로그인 응답을 기다리는 중. 입력칸 · 로그인 버튼 · 회원가입 링크를 잠근다.
+  isSigningIn?: boolean;
   onSignupPress: () => void;
   onGoogleSignInPress: () => void;
   // 웹에서 구글 로그인을 마치면 받는 ID 토큰
@@ -37,7 +37,7 @@ interface LoginScreenProps {
 
 function LoginScreen({
   onEmailSignIn,
-  isEmailSigningIn = false,
+  isSigningIn = false,
   onSignupPress,
   onGoogleSignInPress,
   onGoogleIdToken,
@@ -51,7 +51,7 @@ function LoginScreen({
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  const canSubmit = email.trim() !== '' && password !== '' && !isEmailSigningIn;
+  const canSubmit = email.trim() !== '' && password !== '' && !isSigningIn;
 
   const handleEmailChange = (text: string) => {
     setEmail(text);
@@ -111,6 +111,7 @@ function LoginScreen({
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
+              editable={!isSigningIn}
             />
             <PasswordInput
               label="비밀번호"
@@ -119,11 +120,12 @@ function LoginScreen({
               error={passwordError}
               placeholder="비밀번호 입력"
               autoComplete="current-password"
+              editable={!isSigningIn}
               returnKeyType="done"
               onSubmitEditing={() => void handleEmailSignInPress()}
             />
             <Button
-              label={isEmailSigningIn ? '로그인하는 중…' : '로그인'}
+              label={isSigningIn ? '로그인하는 중…' : '로그인'}
               variant="dark"
               onPress={() => void handleEmailSignInPress()}
               isDisabled={!canSubmit}
@@ -131,11 +133,15 @@ function LoginScreen({
             {/* TODO: 비밀번호 찾기 화면을 만들면 옆에 「비밀번호 찾기」 링크를 붙인다 */}
             <Pressable
               accessibilityRole="link"
+              accessibilityState={{ disabled: isSigningIn }}
+              disabled={isSigningIn}
               onPress={onSignupPress}
               hitSlop={LINK_HIT_SLOP}
               style={styles.link}
             >
-              <Text style={styles.linkText}>회원가입</Text>
+              <Text style={[styles.linkText, isSigningIn && styles.linkTextDisabled]}>
+                회원가입
+              </Text>
             </Pressable>
           </View>
 
@@ -211,6 +217,9 @@ const styles = StyleSheet.create({
   linkText: {
     ...theme.typography.body14,
     color: theme.color.text.secondary,
+  },
+  linkTextDisabled: {
+    color: theme.color.text.placeholder,
   },
   divider: {
     flexDirection: 'row',

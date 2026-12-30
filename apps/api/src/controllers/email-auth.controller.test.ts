@@ -1,6 +1,7 @@
 import { REQUIRED_CONSENTS } from '@sumo-ai/shared';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from '#common/errors/http-error.util.ts';
 import { createTestApp } from '../test/create-test-app.util.ts';
 
 const EMAIL = 'jae@example.com';
@@ -68,7 +69,13 @@ describe('이메일 회원가입', () => {
     const res = await signup(testApp, verified.body.signupToken);
 
     expect(res.status).toBe(201);
-    expect(res.body.user).toEqual({ id: '1', email: EMAIL, nickname: '재영', photoUrl: null });
+    expect(res.body.user).toEqual({
+      id: '1',
+      email: EMAIL,
+      nickname: '재영',
+      photoUrl: null,
+      loginProvider: 'email',
+    });
     expect(res.body.hasAgreedTerms).toBe(true);
     await request(testApp.app)
       .get('/auth/me')
@@ -245,6 +252,16 @@ describe('인증번호', () => {
     await verify(testApp, sentCode(testApp)).expect(410);
   });
 
+  it('한 번 맞힌 번호도 보낸 지 10분이 지나면 다시 못 쓴다', async () => {
+    const testApp = createTestApp();
+    await sendCode(testApp).expect(200);
+    passTime(9 * MINUTE_MS);
+    await verify(testApp, sentCode(testApp)).expect(200);
+    passTime(MINUTE_MS);
+
+    await verify(testApp, sentCode(testApp)).expect(410);
+  });
+
   it('다른 이메일로 받은 번호는 쓸 수 없다', async () => {
     const testApp = createTestApp();
     await sendCode(testApp).expect(200);
@@ -306,6 +323,22 @@ describe('이메일 로그인', () => {
     }
 
     await login(testApp).expect(429);
+  });
+
+  it('이메일을 바꿔 가며 시도해도 한 곳에서 100번까지만 확인하고, 10분 뒤에 풀린다', async () => {
+    const testApp = await setupMember();
+    // 비밀번호 계산을 100번 하면 느리므로, 계정을 찾는 곳에서 멈춰 횟수만 센다
+    const findByEmail = vi
+      .spyOn(testApp.userRepository, 'findByEmail')
+      .mockRejectedValue(new HttpError(401, 'LOGIN_FAILED', ''));
+    for (let count = 0; count < 100; count += 1) {
+      await login(testApp, PASSWORD, `user${count}@example.com`).expect(401);
+    }
+    findByEmail.mockRestore();
+
+    await login(testApp).expect(429);
+    passTime(10 * MINUTE_MS);
+    await login(testApp).expect(200);
   });
 
   it('한꺼번에 여러 번 보내도 5번까지만 확인한다', async () => {

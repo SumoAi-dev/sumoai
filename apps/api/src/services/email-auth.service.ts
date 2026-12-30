@@ -76,6 +76,11 @@ export class EmailAuthService {
 
   // 한 곳에서 같은 이메일로 5번 틀리면 10분 동안 막는다.
   private readonly loginByIp = new AttemptLimiter({ maxAttempts: 5, windowMs: 10 * MINUTE_MS });
+  // 한 곳에서 이메일을 바꿔 가며 대입하는 것도 막는다. 여럿이 같은 와이파이를 쓸 수 있어 넉넉히 둔다.
+  private readonly loginAttemptsByIp = new AttemptLimiter({
+    maxAttempts: 100,
+    windowMs: 10 * MINUTE_MS,
+  });
   // 여러 곳에서 나눠 시도하는 것도 막는다. 남이 일부러 틀려서 주인을 잠그기 어렵게 넉넉히 둔다.
   private readonly loginByEmail = new AttemptLimiter({ maxAttempts: 50, windowMs: HOUR_MS });
   // 남의 메일함에 인증번호를 계속 보내거나, 번호를 계속 새로 받아 대입하지 못하게 한다.
@@ -106,6 +111,7 @@ export class EmailAuthService {
   async login(rawEmail: string, password: string, ip: string): Promise<LoginResponse> {
     const email = normalizeEmail(rawEmail);
     const ipKey = JSON.stringify([email, ip]);
+    this.loginAttemptsByIp.consume(ip);
     this.loginByIp.consume(ipKey);
     this.loginByEmail.consume(email);
 
@@ -165,10 +171,11 @@ export class EmailAuthService {
     const result = await this.transactionRepository.run<VerifyResult>(
       async ({ emailCodeRepository }) => {
         const record = await emailCodeRepository.lock(email, 'signup');
+        // 한 번 맞히면 expiresAt 이 확인표의 시각(30분)으로 바뀌므로, 번호는 보낸 시각으로 만료를 정한다
         if (
           !record ||
           record.attempts >= CODE_MAX_ATTEMPTS ||
-          record.expiresAt.getTime() <= Date.now()
+          record.sentAt.getTime() + CODE_TTL_MS <= Date.now()
         ) {
           return { kind: 'expired' };
         }

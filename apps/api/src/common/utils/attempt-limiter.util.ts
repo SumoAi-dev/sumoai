@@ -2,6 +2,8 @@ import { HttpError } from '#common/errors/http-error.util.ts';
 
 // 기록이 이만큼 쌓이면 시간이 지난 것을 지운다 (메모리가 계속 늘어나지 않게)
 const CLEANUP_SIZE = 10_000;
+// 모두 훑는 일이라, 기록이 많아도 이 시간에 한 번만 한다 (요청마다 훑으면 서버가 느려진다)
+const CLEANUP_INTERVAL_MS = 60_000;
 
 type Entry = { count: number; expiresAt: number };
 
@@ -17,6 +19,7 @@ type Options = {
 export class AttemptLimiter {
   private readonly entries = new Map<string, Entry>();
   private readonly options: Options;
+  private nextCleanupAt = 0;
 
   constructor(options: Options) {
     this.options = options;
@@ -36,7 +39,8 @@ export class AttemptLimiter {
     if (entry.count === this.options.maxAttempts) {
       entry.expiresAt = now + this.options.windowMs;
     }
-    if (!this.entries.has(key) && this.entries.size >= CLEANUP_SIZE) {
+    if (this.entries.size >= CLEANUP_SIZE && now >= this.nextCleanupAt) {
+      this.nextCleanupAt = now + CLEANUP_INTERVAL_MS;
       this.removeExpired(now);
     }
     this.entries.set(key, entry);

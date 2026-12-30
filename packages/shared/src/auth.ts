@@ -1,6 +1,9 @@
 // 로그인 · 토큰 API 의 요청 · 응답 타입. client 와 api 가 같이 쓴다.
 import type { AgreeConsentsRequest } from './user.ts';
 
+// 가입한 방법. 한 계정은 가입한 방법으로만 로그인한다.
+export type LoginProvider = 'google' | 'email';
+
 export type AuthUser = {
   // DB 의 bigint id 를 문자열로 보낸다 (예: "12")
   id: string;
@@ -8,6 +11,7 @@ export type AuthUser = {
   email: string | null;
   nickname: string;
   photoUrl: string | null;
+  loginProvider: LoginProvider;
 };
 
 // 앱은 accessToken 을 요청 헤더(Authorization: Bearer ...)에 넣고,

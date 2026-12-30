@@ -25,7 +25,7 @@ export interface SignupForm {
 interface SignupScreenProps {
   onBackPress: () => void;
   onNextPress: (form: SignupForm) => void;
-  // 인증번호를 보내는 중 (두 번 누르기 막기)
+  // 인증번호를 보내는 중. 보낸 값과 화면의 값이 달라지지 않게 입력칸도 잠근다.
   isSubmitting?: boolean;
   // 서버가 이메일을 거절한 이유 (이미 가입된 이메일)
   emailServerError?: string | null;
@@ -94,6 +94,7 @@ function SignupScreen({
             placeholder="채팅방에서 보일 이름"
             error={name !== '' && nameProblem ? NICKNAME_PROBLEM_MESSAGES[nameProblem] : null}
             autoComplete="nickname"
+            editable={!isSubmitting}
           />
           <FormTextField
             label="이메일"
@@ -106,6 +107,7 @@ function SignupScreen({
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="email"
+            editable={!isSubmitting}
           />
           <PasswordInput
             label="비밀번호"
@@ -115,6 +117,7 @@ function SignupScreen({
             hint={PASSWORD_RULE_MESSAGE}
             error={password !== '' && !isPasswordOk ? PASSWORD_RULE_MESSAGE : null}
             autoComplete="new-password"
+            editable={!isSubmitting}
           />
           <PasswordInput
             label="비밀번호 확인"
@@ -125,6 +128,7 @@ function SignupScreen({
               passwordCheck !== '' && !isPasswordCheckOk ? ERROR_MESSAGES.passwordMismatch : null
             }
             autoComplete="new-password"
+            editable={!isSubmitting}
             returnKeyType="done"
             onSubmitEditing={handleNextPress}
           />

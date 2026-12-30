@@ -20,7 +20,7 @@ function toProfile(user: AuthUser): Profile {
     id: user.id,
     nickname: user.nickname,
     email: user.email ?? '',
-    loginProvider: 'google',
+    loginProvider: user.loginProvider,
     photoUri: user.photoUrl,
   };
 }
