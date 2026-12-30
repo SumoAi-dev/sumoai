@@ -1,6 +1,7 @@
 import { createApp } from '../app.ts';
 import { env } from '#common/config/env.ts';
 import {
+  AdminController,
   AiController,
   AuthController,
   Controller,
@@ -12,7 +13,7 @@ import {
   UserController,
   VoteController,
 } from '#controllers';
-import { createRequireAuth } from '#middlewares';
+import { createRequireAdmin, createRequireAuth } from '#middlewares';
 import {
   GoogleAuthProvider,
   SocketProvider,
@@ -74,6 +75,7 @@ export function createTestApp({
     roomMemberRepository,
   });
   const requireAuth = createRequireAuth({ tokenProvider, userRepository });
+  const requireAdmin = createRequireAdmin({ userRepository });
 
   const authService = new AuthService({
     googleAuthProvider: new GoogleAuthProvider({ env }),
@@ -133,6 +135,7 @@ export function createTestApp({
     }),
     devAuthController: new DevAuthController({ authService }),
     voteController: new VoteController({ voteService, requireAuth }),
+    adminController: new AdminController({ requireAuth, requireAdmin }),
   });
 
   // 로그인한 사용자 한 명과 그 액세스 토큰을 만든다. 여러 명이 필요하면 다른 값을 넘긴다.

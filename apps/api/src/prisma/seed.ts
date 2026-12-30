@@ -60,6 +60,7 @@ class Seeder {
 
   async run() {
     await this.#reset();
+    await this.#createAdmin();
 
     const [jaeyoung, minji, suhwan, jiwoo, ...others] = await this.#createUsers([
       '재영',
@@ -132,6 +133,29 @@ class Seeder {
     await this.#orm.AiUsageLog.where((row) => row.id.isNotNull()).deleteAndCount();
     await this.#orm.Room.where((row) => row.id.isNotNull()).deleteAndCount();
     await this.#orm.User.where((row) => row.id.isNotNull()).deleteAndCount();
+  }
+
+  // 개발용 로그인으로 들어가는 관리자. 목록(앞에서부터 10명)에 보이도록 맨 먼저 만든다.
+  // 비밀번호로 로그인하는 관리자는 pnpm seed:admin 으로 만든다.
+  async #createAdmin() {
+    const createdAt = this.#ago(60 * DAY_MS);
+    const admin = await this.#orm.User.create({
+      provider: 'google',
+      providerUserId: 'seed-admin',
+      nickname: '관리자',
+      email: 'seed-admin@example.com',
+      role: 'admin',
+      createdAt,
+    });
+    await this.#orm.UserConsent.createAll(
+      CONSENT_TYPES.map((type) => ({
+        userId: admin.id,
+        type,
+        version: TERMS_VERSION,
+        agreed: true,
+        agreedAt: createdAt,
+      })),
+    );
   }
 
   async #createUsers(nicknames: string[]) {

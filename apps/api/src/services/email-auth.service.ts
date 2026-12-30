@@ -11,6 +11,7 @@ import { HttpError } from '#common/errors/http-error.util.ts';
 import { AttemptLimiter } from '#common/utils/attempt-limiter.util.ts';
 import { assertRequiredConsents } from '#common/utils/consent.util.ts';
 import { EMAIL_PROVIDER, emailConflict } from '#common/utils/email-conflict.util.ts';
+import { maskEmail } from '#common/utils/mask-email.util.ts';
 import { hashPassword, verifyPassword } from '#common/utils/password.util.ts';
 import type { MailProvider, TokenProvider } from '#providers';
 import type {
@@ -59,6 +60,11 @@ function codeExpired() {
   return new HttpError(410, 'EMAIL_CODE_EXPIRED', '인증번호가 만료됐어요. 다시 보내 주세요.');
 }
 
+// 관리자 로그인 기록. 비밀번호와 토큰은 남기지 않는다.
+function logAdminLogin(result: '성공' | '실패', email: string, ip: string) {
+  console.info(`[admin-login] ${new Date().toISOString()} ${result} ${maskEmail(email)} ${ip}`);
+}
+
 function isSameHash(a: string, b: string): boolean {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
@@ -76,6 +82,11 @@ export class EmailAuthService {
 
   // 한 곳에서 같은 이메일로 5번 틀리면 10분 동안 막는다.
   private readonly loginByIp = new AttemptLimiter({ maxAttempts: 5, windowMs: 10 * MINUTE_MS });
+  // 관리자 계정은 더 오래 막는다. 응답은 똑같아서 관리자 이메일인지 드러내지 않는다.
+  private readonly adminLoginByIp = new AttemptLimiter({
+    maxAttempts: 5,
+    windowMs: 30 * MINUTE_MS,
+  });
   // 여러 곳에서 나눠 시도하는 것도 막는다. 남이 일부러 틀려서 주인을 잠그기 어렵게 넉넉히 둔다.
   private readonly loginByEmail = new AttemptLimiter({ maxAttempts: 50, windowMs: HOUR_MS });
   // 남의 메일함에 인증번호를 계속 보내거나, 번호를 계속 새로 받아 대입하지 못하게 한다.
@@ -106,18 +117,28 @@ export class EmailAuthService {
   async login(rawEmail: string, password: string, ip: string): Promise<LoginResponse> {
     const email = normalizeEmail(rawEmail);
     const ipKey = JSON.stringify([email, ip]);
-    this.loginByIp.consume(ipKey);
+    const user = await this.userRepository.findByEmail(email);
+    const isAdmin = user?.role === 'admin';
+    const loginByIp = isAdmin ? this.adminLoginByIp : this.loginByIp;
+    // 비밀번호를 확인하기 전에 먼저 세야, 한꺼번에 여러 번 보내도 횟수를 넘길 수 없다
+    loginByIp.consume(ipKey);
     this.loginByEmail.consume(email);
 
-    const user = await this.userRepository.findByEmail(email);
     const isCorrect = await verifyPassword(password, user?.passwordHash ?? (await this.dummyHash));
     if (!user?.passwordHash || !isCorrect) {
+      if (isAdmin) {
+        logAdminLogin('실패', email, ip);
+      }
       throw new HttpError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않아요.');
     }
 
-    this.loginByIp.reset(ipKey);
+    loginByIp.reset(ipKey);
     this.loginByEmail.reset(email);
-    return this.authService.issueLogin(user);
+    const response = await this.authService.issueLogin(user);
+    if (isAdmin) {
+      logAdminLogin('성공', email, ip);
+    }
+    return response;
   }
 
   // 가입할 이메일로 6자리 인증번호를 보낸다. 이미 가입된 이메일이면 보내지 않고 409 로 알린다.

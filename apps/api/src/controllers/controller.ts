@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { AdminController } from './admin.controller.ts';
 import type { AiController } from './ai.controller.ts';
 import type { Env } from '#common/config/env.ts';
 import type { AuthController } from './auth.controller.ts';
@@ -21,6 +22,7 @@ type Deps = {
   reportController: ReportController;
   devAuthController: DevAuthController;
   voteController: VoteController;
+  adminController: AdminController;
 };
 
 // 각 컨트롤러의 router 를 경로에 붙여 하나로 모은다. app.ts 는 이 router 하나만 연결한다.
@@ -38,6 +40,7 @@ export class Controller {
     reportController,
     devAuthController,
     voteController,
+    adminController,
   }: Deps) {
     this.router.use('/health', healthController.router);
     this.router.use('/ai', aiController.router);
@@ -53,5 +56,6 @@ export class Controller {
     this.router.use('/rooms', messageController.router);
     this.router.use('/reports', reportController.router);
     this.router.use('/admin/reports', reportController.adminRouter);
+    this.router.use('/admin', adminController.router);
   }
 }

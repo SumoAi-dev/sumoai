@@ -56,6 +56,7 @@ export class MemoryUserRepository {
       passwordHash: passwordHash ?? null,
       deletedAt: null,
       suspendedAt: null,
+      role: 'user',
     };
     this.nextId += 1;
     this.users.set(user.id, user);
@@ -75,6 +76,14 @@ export class MemoryUserRepository {
   async lockActive(id: number): Promise<User | null> {
     const user = this.users.get(id);
     return user && user.deletedAt === null ? user : null;
+  }
+
+  async makeAdmin(id: number, passwordHash: string): Promise<void> {
+    const user = this.users.get(id);
+    if (user) {
+      user.role = 'admin';
+      user.passwordHash = passwordHash;
+    }
   }
 
   async updateNickname(id: number, nickname: string): Promise<User | null> {

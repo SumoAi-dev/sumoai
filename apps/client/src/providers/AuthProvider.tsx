@@ -34,6 +34,8 @@ interface AuthContextValue {
   isLoggedIn: boolean;
   // 로그인은 했지만 약관 동의는 아직일 수도 있다 (가짜 로그인 포함)
   hasSession: boolean;
+  // 서버가 준 role 이 admin 인지. 화면을 나누는 데만 쓰고, 진짜로 막는 것은 서버다.
+  isAdmin: boolean;
   hasAgreedTerms: boolean;
   // 회원 탈퇴 직후 로그인 화면에 안내를 띄운다.
   hasWithdrawn: boolean;
@@ -74,6 +76,7 @@ function AuthProvider({ children }: AuthProviderProps) {
 
   const hasSession = session !== null || isMockSession;
   const isLoggedIn = hasSession && hasAgreedTerms;
+  const isAdmin = session?.user.role === 'admin';
 
   const startNewSession = () => {
     sessionGeneration.current += 1;
@@ -212,6 +215,7 @@ function AuthProvider({ children }: AuthProviderProps) {
       value={{
         isLoggedIn,
         hasSession,
+        isAdmin,
         hasAgreedTerms,
         hasWithdrawn,
         user: session?.user ?? null,

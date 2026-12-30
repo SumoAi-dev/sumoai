@@ -10,6 +10,7 @@ import {
 import type { RequestHandler } from 'express';
 import { env } from '#common/config/env.ts';
 import {
+  AdminController,
   AiController,
   AuthController,
   Controller,
@@ -23,7 +24,7 @@ import {
   UserController,
   VoteController,
 } from '#controllers';
-import { createRequireAuth, createSocketAuth } from '#middlewares';
+import { createRequireAdmin, createRequireAuth, createSocketAuth } from '#middlewares';
 import {
   createAnthropic,
   createDb,
@@ -94,10 +95,12 @@ export interface Cradle {
 
   // middlewares
   requireAuth: RequestHandler;
+  requireAdmin: RequestHandler;
   socketAuth: SocketMiddleware;
 
   // controllers
   healthController: HealthController;
+  adminController: AdminController;
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
@@ -221,11 +224,19 @@ export const createContainer = () => {
       lifetime: Lifetime.SINGLETON,
     }),
 
+    requireAdmin: asFunction(createRequireAdmin, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
     socketAuth: asFunction(createSocketAuth, {
       lifetime: Lifetime.SINGLETON,
     }),
 
     healthController: asClass(HealthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    adminController: asClass(AdminController, {
       lifetime: Lifetime.SINGLETON,
     }),
 

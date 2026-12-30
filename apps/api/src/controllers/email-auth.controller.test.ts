@@ -68,7 +68,13 @@ describe('이메일 회원가입', () => {
     const res = await signup(testApp, verified.body.signupToken);
 
     expect(res.status).toBe(201);
-    expect(res.body.user).toEqual({ id: '1', email: EMAIL, nickname: '재영', photoUrl: null });
+    expect(res.body.user).toEqual({
+      id: '1',
+      email: EMAIL,
+      nickname: '재영',
+      photoUrl: null,
+      role: 'user',
+    });
     expect(res.body.hasAgreedTerms).toBe(true);
     await request(testApp.app)
       .get('/auth/me')

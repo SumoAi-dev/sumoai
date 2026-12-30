@@ -72,6 +72,7 @@ describe('AuthService 로그인', () => {
       email: identity.email,
       nickname: '재영',
       photoUrl: null,
+      role: 'user',
     });
     expect(result.hasAgreedTerms).toBe(false);
     expect(result.accessTokenExpiresIn).toBe(env.accessTokenTtlSeconds);

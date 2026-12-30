@@ -13,9 +13,11 @@ import { useAuth } from '@/providers/AuthProvider';
 // - 로그인 전: 로그인 · 회원가입 · 약관 동의 화면만 열린다. 로그인 후 화면으로 가려 하면 로그인 화면으로 보낸다.
 // - 로그인 후: 로그인 전 묶음이 통째로 사라져서, 뒤로 가기로 로그인 화면에 돌아갈 수 없다.
 //   로그인 화면으로 가려 하면 첫 화면으로 보낸다.
+// - 로그인 후 화면은 일반 사용자용과 관리자용으로 나뉜다. 서로의 화면으로 가려 하면 첫 화면으로 보낸다.
 // - 묶지 않은 화면(terms 등)은 로그인 전후 모두 열린다.
 function RootStack() {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, isAdmin } = useAuth();
+  const homeOrLogin = isLoggedIn ? 'index' : 'login';
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -31,6 +33,8 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={isLoggedIn} redirectTo="login">
         <Stack.Screen name="index" />
+      </Stack.Protected>
+      <Stack.Protected guard={isLoggedIn && !isAdmin} redirectTo={homeOrLogin}>
         <Stack.Screen name="rooms/index" />
         <Stack.Screen name="rooms/new" />
         <Stack.Screen name="rooms/[id]" />
@@ -42,6 +46,9 @@ function RootStack() {
         <Stack.Screen name="ai-preview" />
         <Stack.Screen name="report-admin" />
         <Stack.Screen name="report-admin/[id]" />
+      </Stack.Protected>
+      <Stack.Protected guard={isLoggedIn && isAdmin} redirectTo={homeOrLogin}>
+        <Stack.Screen name="admin/index" />
       </Stack.Protected>
     </Stack>
   );

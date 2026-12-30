@@ -110,6 +110,10 @@ export class UserService {
         if (!user) {
           return false;
         }
+        // 관리자 계정이 실수로 사라지지 않게 한다
+        if (user.role === 'admin') {
+          throw new HttpError(403, 'FORBIDDEN', '관리자 계정은 탈퇴할 수 없습니다.');
+        }
 
         // 아직 집계 중인(마감 전) 투표의 내 표는 지우고, 마감된 투표의 표는 결과가 바뀌지 않게 남긴다.
         // 투표 마감이 투표 → 방 순서로 잠그므로, 여기서도 방보다 먼저 한다 (교착 상태를 막는다).

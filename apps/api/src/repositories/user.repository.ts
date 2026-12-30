@@ -1,3 +1,4 @@
+import type { UserRole } from '@sumo-ai/shared';
 import type { DbQuery } from '#providers';
 
 // users 테이블의 한 줄. 서비스는 이 모양만 안다. DB 칸 이름이 바뀌면 아래 toUser 만 고친다.
@@ -14,6 +15,7 @@ export type User = {
   deletedAt: Date | null;
   // 관리자가 일시 정지하면 시각이 찍힌다
   suspendedAt: Date | null;
+  role: UserRole;
 };
 
 // 비밀번호를 확인할 때만 쓴다. 실수로 응답에 섞이지 않게 User 와 따로 둔다.
@@ -22,6 +24,7 @@ export type UserWithPassword = User & {
   passwordHash: string | null;
 };
 
+// role 은 받지 않는다. 가입으로 만든 계정은 항상 user 이고, 관리자는 makeAdmin 으로만 만든다.
 export type CreateUserInput = Pick<
   User,
   'provider' | 'providerUserId' | 'nickname' | 'email' | 'profileImageUrl'
@@ -39,6 +42,7 @@ function toUser(row: User): User {
     profileImageUrl: row.profileImageUrl,
     deletedAt: row.deletedAt,
     suspendedAt: row.suspendedAt,
+    role: row.role,
   };
 }
 
@@ -103,6 +107,11 @@ export class UserRepository {
   async create(input: CreateUserInput): Promise<User> {
     const row = await this.db.orm.public.User.create(input);
     return toUser(row);
+  }
+
+  // 관리자로 바꾸고 비밀번호를 새로 정한다. 서버에서 실행하는 seed:admin 만 쓴다 (API 에서 부르지 않는다).
+  async makeAdmin(id: number, passwordHash: string): Promise<void> {
+    await this.db.orm.public.User.where({ id }).update({ role: 'admin', passwordHash });
   }
 
   // 탈퇴하지 않은 사용자만 바꾼다. 탈퇴와 겹쳐도 지운 닉네임이 되살아나지 않는다 (없으면 null).

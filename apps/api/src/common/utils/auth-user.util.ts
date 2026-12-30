@@ -9,5 +9,6 @@ export function toAuthUser(user: User): AuthUser {
     email: user.email,
     nickname: user.nickname ?? '',
     photoUrl: user.profileImageUrl,
+    role: user.role,
   };
 }
