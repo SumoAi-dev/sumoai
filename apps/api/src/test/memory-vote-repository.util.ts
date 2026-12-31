@@ -153,7 +153,7 @@ export class MemoryVoteRepository {
   }
 
   async findClosedResults(roomId: number): Promise<ClosedVoteRecord[]> {
-    return [...this.messages.values()].flatMap((message) =>
+    const results = [...this.messages.values()].flatMap((message) =>
       message.roomId === roomId &&
       message.type === 'vote_closed' &&
       message.payload !== null &&
@@ -161,6 +161,9 @@ export class MemoryVoteRepository {
         ? [{ topic: message.content, payload: message.payload }]
         : [],
     );
+    const closedAtOf = ({ payload }: ClosedVoteRecord) =>
+      this.votes.get(payload.voteId)?.closedAt?.getTime() ?? 0;
+    return results.toSorted((a, b) => closedAtOf(a) - closedAtOf(b));
   }
 
   async clearClosedMessage(roomId: number, voteId: number): Promise<void> {

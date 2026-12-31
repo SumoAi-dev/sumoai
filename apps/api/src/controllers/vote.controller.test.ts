@@ -985,4 +985,24 @@ describe('AI 요약에 넣을 투표 결과 (listClosedResults)', () => {
       { itemKey: ITEM_KEY, answer: '3일차' },
     ]);
   });
+
+  it('먼저 끝난 투표의 마감 처리가 늦어도, 실제로 나중에 마감된 결과를 쓴다', async () => {
+    const context = await setup();
+    const early = await createVote(context, { itemKey: ITEM_KEY });
+    const late = await createVote(context, { itemKey: ITEM_KEY });
+    await castBallot(context, context.minji.accessToken, early.voteId, [early.optionIds[0]]);
+    await castBallot(context, context.minji.accessToken, late.voteId, [late.optionIds[1]]);
+    const earlyVote = context.voteRepository.votes.get(Number(early.voteId));
+    if (!earlyVote) {
+      throw new Error('투표가 있어야 합니다.');
+    }
+    // early 는 30초 전에 마감 시각이 지났지만, 스케줄러가 돌기 전에 late 를 직접 마감한다
+    earlyVote.deadlineAt = new Date(Date.now() - 30_000);
+    await closeVoteNow(context, context.jaeyoung.accessToken, late.voteId);
+    expect(await context.voteService.closeExpiredVotes()).toBe(1);
+
+    expect(await context.voteService.listClosedResults(context.room.id)).toMatchObject([
+      { itemKey: ITEM_KEY, answer: '3일차' },
+    ]);
+  });
 });

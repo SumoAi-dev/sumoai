@@ -764,6 +764,76 @@ describe('AiService.summarize 투표 결과', () => {
   });
 });
 
+describe('AiService.summarize 투표 결과와 itemKey', () => {
+  it('내가 고른 답과 같은 답으로 투표가 끝나도 다시 정리하고, 그다음은 건너뛴다', async () => {
+    const kyoto = questionWithChip('교토는?', '교토는 며칠째에 갈까요?', 'kyoto-day');
+    const { client, service } = fakeAnthropic({
+      parse: { stop_reason: 'end_turn', parsed_output: { lines: ['오사카'], questions: [kyoto] } },
+    });
+    const calls = client.beta.messages.parse;
+    const request = {
+      ...chat,
+      decisions: [{ itemKey: 'kyoto-day', chip: '교토는?', label: '3일차' }],
+    };
+
+    await service.summarize(USER_ID, request);
+    const summary = await service.summarize(USER_ID, request, voted('3일차'));
+
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(summary).toMatchObject({ questions: [], voteDecisions: [{ label: '3일차' }] });
+    await service.summarize(USER_ID, request, voted('3일차'));
+    expect(calls).toHaveBeenCalledTimes(2);
+  });
+
+  it('겹쳐서 -2 가 붙은 질문도 투표로 정해지면 빼고, 남은 질문의 키는 그대로 둔다', async () => {
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('숙소 예산은?', '숙소 예산은 얼마로 할까요?', 'budget'),
+            questionWithChip('교통 예산은?', '교통 예산은 얼마로 할까요?', 'budget'),
+            questionWithChip('쇼핑 예산은?', '쇼핑 예산은 얼마로 할까요?', 'budget'),
+          ],
+        },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat, [
+      { itemKey: 'budget-2', topic: '교통 예산은?', answer: '5만 원' },
+    ]);
+
+    expect(summary.questions.map(({ itemKey, chip }) => [itemKey, chip])).toEqual([
+      ['budget', '숙소 예산은?'],
+      ['budget-3', '쇼핑 예산은?'],
+    ]);
+  });
+
+  it('itemKey 는 겹쳐서 붙인 번호까지 투표 API 가 받는 100자를 넘지 않는다', async () => {
+    const longKey = 'a'.repeat(101);
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('숙소는?', '숙소는?', longKey),
+            questionWithChip('저녁은?', '저녁은?', longKey),
+          ],
+        },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat);
+
+    expect(summary.questions.map(({ itemKey }) => itemKey)).toEqual([
+      'a'.repeat(100),
+      `${'a'.repeat(98)}-2`,
+    ]);
+  });
+});
+
 describe('AiService.reply', () => {
   it('앞쪽 AI 인사말을 빼고 user 부터 넘긴다', async () => {
     const { client, service } = fakeAnthropic({

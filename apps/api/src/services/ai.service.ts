@@ -14,6 +14,7 @@ import type {
 import {
   AUTO_ANALYZE_COOLDOWN_MS,
   AUTO_ANALYZE_DAILY_LIMIT,
+  MAX_AI_ITEM_KEY_LENGTH,
   MAX_REPLY_CHAT_MESSAGES,
   MAX_SUMMARY_QUESTIONS,
   MIN_AUTO_ANALYZE_MESSAGES,
@@ -179,7 +180,7 @@ export class AiService {
       voteResults,
     );
     const noVoteKeys = new Set(noVotes.map(({ itemKey }) => itemKey));
-    const decisionsKey = toDecisionsKey(decisions, noVotes);
+    const decisionsKey = toDecisionsKey(decisions, votedKeys, noVotes);
     // 직접 누른 요약은 대화가 그대로여도 고른 답 · 투표 결과가 바뀌었으면 다시 정리한다. 자동 요약은 비용 때문에 건너뛴다.
     const hasNewDecisions =
       trigger === 'manual' &&
@@ -240,24 +241,22 @@ export class AiService {
     }
 
     const summaryId = randomUUID();
-    // 투표로 정해진 항목은 AI 가 다시 물어도 뺀다.
-    const openQuestions = parsed.questions.filter(
-      ({ itemKey, question }) => !votedKeys.has((itemKey ?? question).trim()),
+    // 투표로 정해진 항목은 AI 가 다시 물어도 뺀다. 투표에는 겹침을 푼 키(budget-2)가 저장되므로 키부터 정리한다.
+    // 칩은 화면용이라 겹쳐도 질문을 버리지 않는다. 항목은 itemKey 로 가른다.
+    const openQuestions = withUniqueItemKeys(parsed.questions).filter(
+      ({ itemKey }) => !votedKeys.has(itemKey),
     );
     const summary: AiSummaryResponse = {
       // 요약 카드는 굵게 표시를 못 해서 ** 가 글자 그대로 보인다. AI 가 붙여 보내도 뺀다.
       lines: parsed.lines
         .slice(0, SUMMARY_LINE_COUNT)
         .map((line) => line.replaceAll('**', '').trim()),
-      // 칩은 화면용이라 겹쳐도 질문을 버리지 않는다. 항목은 itemKey 로 가른다.
-      questions: withUniqueItemKeys(openQuestions.slice(0, MAX_SUMMARY_QUESTIONS)).map(
-        (question, index) => ({
-          id: `${summaryId}-${index + 1}`,
-          ...question,
-          options: question.options.slice(0, MAX_OPTIONS),
-          ...(noVoteKeys.has(question.itemKey) && { hasNoVotes: true }),
-        }),
-      ),
+      questions: openQuestions.slice(0, MAX_SUMMARY_QUESTIONS).map((question, index) => ({
+        id: `${summaryId}-${index + 1}`,
+        ...question,
+        options: question.options.slice(0, MAX_OPTIONS),
+        ...(noVoteKeys.has(question.itemKey) && { hasNoVotes: true }),
+      })),
       analyzedCount: analyzable.length,
       status: 'ready',
       summaryId,
@@ -427,14 +426,20 @@ function summaryKey(userId: string, { roomId, roomTitle }: AiSummaryRequest) {
 
 // itemKey 가 없으면 질문 문장으로, 비어 있으면 순서로 채운다.
 // 한 응답에서 itemKey 가 겹치면 질문은 두고 뒤의 키에 -2, -3 을 붙인다.
+// 투표 만들기 API 가 받을 수 있게 붙인 번호까지 MAX_AI_ITEM_KEY_LENGTH 안으로 자른다.
 function withUniqueItemKeys<T extends { itemKey?: string; question: string }>(
   questions: T[],
 ): (T & { itemKey: string })[] {
   const seen = new Set<string>();
   return questions.map((question, index) => {
-    const base = (question.itemKey ?? question.question).trim() || `item-${index + 1}`;
+    const base =
+      (question.itemKey ?? question.question).trim().slice(0, MAX_AI_ITEM_KEY_LENGTH).trim() ||
+      `item-${index + 1}`;
     let itemKey = base;
-    for (let suffix = 2; seen.has(itemKey); suffix += 1) itemKey = `${base}-${suffix}`;
+    for (let number = 2; seen.has(itemKey); number += 1) {
+      const suffix = `-${number}`;
+      itemKey = `${base.slice(0, MAX_AI_ITEM_KEY_LENGTH - suffix.length)}${suffix}`;
+    }
     seen.add(itemKey);
     return { ...question, itemKey };
   });
@@ -482,10 +487,17 @@ function mergeVoteResults(pickedDecisions: AiDecision[], voteResults: ClosedVote
 }
 
 // 고른 순서가 달라도 답이 같으면 같은 키가 된다. 아무도 투표하지 않은 항목은 답을 null 로 넣는다.
-function toDecisionsKey(decisions: AiDecision[], noVotes: ClosedVoteResult[]) {
+// 내가 고른 답과 같은 답으로 투표가 끝나도 다시 정리하게, 투표로 정해졌는지도 넣는다.
+function toDecisionsKey(
+  decisions: AiDecision[],
+  votedKeys: Set<string>,
+  noVotes: ClosedVoteResult[],
+) {
   return JSON.stringify(
     [
-      ...decisions.map(({ itemKey, label }) => JSON.stringify([itemKey, label])),
+      ...decisions.map(({ itemKey, label }) =>
+        JSON.stringify([itemKey, label, votedKeys.has(itemKey)]),
+      ),
       ...noVotes.map(({ itemKey }) => JSON.stringify([itemKey, null])),
     ].toSorted(),
   );

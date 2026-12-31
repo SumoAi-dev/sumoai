@@ -1,4 +1,5 @@
 import {
+  MAX_AI_ITEM_KEY_LENGTH,
   VOTE_RULES,
   type CastBallotRequest,
   type CreateVoteRequest,
@@ -60,7 +61,7 @@ export const createVoteSchema = z.object({
   deadline: deadlineSchema,
   isAiGenerated: z.boolean().optional(),
   reason: z.string().trim().max(200).nullable().optional(),
-  itemKey: z.string().trim().min(1).max(100).nullable().optional(),
+  itemKey: z.string().trim().min(1).max(MAX_AI_ITEM_KEY_LENGTH).nullable().optional(),
 }) satisfies z.ZodType<CreateVoteRequest>;
 
 export const castBallotSchema = z.object({

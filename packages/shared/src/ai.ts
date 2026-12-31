@@ -22,6 +22,9 @@ export type AiQuestion = {
 // 질문 카드에서 고른 답. itemKey 로 항목을 가른다. chip 은 화면에 보일 글자라 다른 항목과 겹칠 수 있다.
 export type AiDecision = { itemKey: string; chip: string; label: string };
 
+// itemKey 길이. 요약이 만든 키를 투표 만들기 API 가 그대로 받으므로 두 곳이 같은 값을 쓴다.
+export const MAX_AI_ITEM_KEY_LENGTH = 100;
+
 // AI 에게 넘기는 단체방 대화 한 줄
 export type AiChatLogMessage = { author: string; text: string };
 
