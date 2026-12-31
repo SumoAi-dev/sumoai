@@ -63,6 +63,16 @@
       }
     },
     {
+      // infra(Pulumi): 리소스는 new 로 만들기만 해도 생성된다. 변수에 담지 않는 것이 보통이다.
+      "files": ["infra/**"],
+      "env": {
+        "node": true
+      },
+      "rules": {
+        "no-new": "off"
+      }
+    },
+    {
       // 아직 내보낼 것이 없는 폴더의 index.ts (주석만 있음)
       "files": ["apps/api/src/*/index.ts"],
       "rules": {

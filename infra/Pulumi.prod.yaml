@@ -1,0 +1,19 @@
+# prod 스택. dev 와 같은 코드에 크기·보호 설정만 다르게 준다.
+config:
+  aws:region: ap-northeast-2
+  aws:defaultTags:
+    tags:
+      Project: sumo-ai
+      Stack: prod
+      ManagedBy: pulumi
+  sumo-ai:apiDomain: api.sumo.ai.kr
+  sumo-ai:dbInstanceClass: db.t4g.small
+  sumo-ai:dbMultiAz: 'true'
+  sumo-ai:dbBackupRetentionDays: '7'
+  sumo-ai:protect: 'true'
+  # 약관의 접속 기록 보유 기간(3개월)을 채운다. CloudWatch 는 정해진 값만 받는데 90일은 3개월보다 짧을 수 있다.
+  sumo-ai:logRetentionDays: '120'
+
+  sumo-ai:apiDesiredCount: '1'
+  sumo-ai:apiCpu: '512'
+  sumo-ai:apiMemory: '1024'
