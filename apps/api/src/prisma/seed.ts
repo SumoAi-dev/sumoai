@@ -3,6 +3,8 @@
 import { faker } from '@faker-js/faker';
 import { Client } from 'pg';
 import { env } from '#common/config/env.ts';
+import { EMAIL_PROVIDER } from '#common/utils/email-conflict.util.ts';
+import { hashPassword } from '#common/utils/password.util.ts';
 import { createDb, type Db } from '#providers';
 import {
   AI_CHATS,
@@ -18,6 +20,8 @@ import {
   VOTE_TEMPLATES,
 } from './seed-data.ts';
 
+// 이메일 로그인으로 들어가는 로컬 테스트용 관리자. 공개된 값이라 운영에는 쓰지 않는다 (운영은 pnpm seed:admin).
+const LOCAL_ADMIN = { email: 'admin@example.com', password: 'test1234', nickname: '관리자' };
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', 'db'];
 // 무작위로 고르는 값(멤버 · 대화 · 표)을 실행할 때마다 같게 만든다
 const FAKER_SEED = 99;
@@ -60,7 +64,7 @@ class Seeder {
 
   async run() {
     await this.#reset();
-    await this.#createAdmin();
+    await this.#createAdmins();
 
     const [jaeyoung, minji, suhwan, jiwoo, ...others] = await this.#createUsers([
       '재영',
@@ -135,26 +139,38 @@ class Seeder {
     await this.#orm.User.where((row) => row.id.isNotNull()).deleteAndCount();
   }
 
-  // 개발용 로그인으로 들어가는 관리자. 목록(앞에서부터 10명)에 보이도록 맨 먼저 만든다.
-  // 비밀번호로 로그인하는 관리자는 pnpm seed:admin 으로 만든다.
-  async #createAdmin() {
+  // 관리자 두 명: 개발용 로그인 버튼으로 들어가는 계정과, 이메일 + 비밀번호로 들어가는 계정.
+  // 개발용 로그인 목록(앞에서부터 10명)에 보이도록 맨 먼저 만든다.
+  async #createAdmins() {
     const createdAt = this.#ago(60 * DAY_MS);
-    const admin = await this.#orm.User.create({
-      provider: 'google',
-      providerUserId: 'seed-admin',
-      nickname: '관리자',
-      email: 'seed-admin@example.com',
-      role: 'admin',
-      createdAt,
-    });
+    const admins = [
+      await this.#orm.User.create({
+        provider: 'google',
+        providerUserId: 'seed-admin',
+        nickname: '관리자',
+        email: 'seed-admin@example.com',
+        role: 'admin',
+        createdAt,
+      }),
+      await this.#orm.User.create({
+        provider: EMAIL_PROVIDER,
+        nickname: LOCAL_ADMIN.nickname,
+        email: LOCAL_ADMIN.email,
+        passwordHash: await hashPassword(LOCAL_ADMIN.password),
+        role: 'admin',
+        createdAt,
+      }),
+    ];
     await this.#orm.UserConsent.createAll(
-      CONSENT_TYPES.map((type) => ({
-        userId: admin.id,
-        type,
-        version: TERMS_VERSION,
-        agreed: true,
-        agreedAt: createdAt,
-      })),
+      admins.flatMap((admin) =>
+        CONSENT_TYPES.map((type) => ({
+          userId: admin.id,
+          type,
+          version: TERMS_VERSION,
+          agreed: true,
+          agreedAt: createdAt,
+        })),
+      ),
     );
   }
 
