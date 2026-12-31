@@ -1,25 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AiSummaryResponse } from '@sumo-ai/shared';
-import { analyzableWindowKey, isAutoPausedOn, shouldReplaceSummary } from './useRoomAi';
-
-const chat = [
-  { author: '민지', text: '오사카 어때?' },
-  { author: '준호', text: '좋아 3박으로 가자' },
-];
-
-describe('analyzableWindowKey', () => {
-  it('잡담만 늘면 키가 그대로다', () => {
-    expect(analyzableWindowKey([...chat, { author: '민지', text: 'ㅋㅋ' }])).toBe(
-      analyzableWindowKey(chat),
-    );
-  });
-
-  it('의미 있는 메시지가 늘면 키가 바뀐다', () => {
-    expect(analyzableWindowKey([...chat, { author: '민지', text: '예산은 80만 원' }])).not.toBe(
-      analyzableWindowKey(chat),
-    );
-  });
-});
+import { isAutoPausedOn, nextLastMessageId, shouldReplaceSummary } from './useRoomAi';
 
 describe('isAutoPausedOn', () => {
   const limitHitAt = Date.parse('2026-12-24T10:00:00Z');
@@ -80,5 +61,29 @@ describe('shouldReplaceSummary', () => {
   it('저장된 요약이 없는 건너뛴 응답은 반영하지 않는다', () => {
     const { summaryId: _summaryId, ...empty } = { ...skipped, lines: [] };
     expect(shouldReplaceSummary(empty, undefined)).toBe(false);
+  });
+});
+
+describe('nextLastMessageId', () => {
+  const ready: AiSummaryResponse = {
+    lines: [],
+    questions: [],
+    analyzedCount: 20,
+    status: 'ready',
+    summaryId: 'summary-b',
+    lastMessageId: '20',
+  };
+  const skipped: AiSummaryResponse = { ...ready, status: 'skipped', skipReason: 'too_few' };
+
+  it('정리에 성공하면 기준점을 옮긴다', () => {
+    expect(nextLastMessageId(ready, 'summary-a', '10')).toBe('20');
+  });
+
+  it('이미 받은 정리본의 건너뛴 응답에는 기준점을 옮기지 않는다', () => {
+    expect(nextLastMessageId(skipped, 'summary-b', '10')).toBe('10');
+  });
+
+  it('못 받은 정리본을 건너뛴 응답으로 받으면 그 정리본의 기준점을 쓴다', () => {
+    expect(nextLastMessageId(skipped, undefined, undefined)).toBe('20');
   });
 });

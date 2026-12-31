@@ -1,8 +1,4 @@
-import {
-  MESSAGE_PAGE_DEFAULT_LIMIT,
-  type AiChatLogMessage,
-  type ReportReason,
-} from '@sumo-ai/shared';
+import { type AiChatLogMessage, type ReportReason } from '@sumo-ai/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -18,9 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AiRoomPanel from '@/components/ai/AiRoomPanel';
 import ChatHeader from '@/components/chat-room/ChatHeader';
 import {
-  toAiChatLog,
   toChatRoomMessages,
   toPendingRows,
+  toRecentAiChatLog,
   type ChatRoomMessage,
 } from '@/components/chat-room/chatRoomMessage';
 import MessageComposer from '@/components/chat-room/MessageComposer';
@@ -102,14 +98,14 @@ export default function ChatRoomScreen() {
     ];
   }, [savedMessages, pendingMessages, myUserId, dataUpdatedAt, hasNextPage]);
 
-  // AI 에는 최근 메시지만 넘긴다. 위로 올려 옛날 대화를 받을 때마다 AI 를 다시 부르지 않게 한다.
-  const chatLog = useMemo(() => {
-    const recent = savedMessages.slice(0, MESSAGE_PAGE_DEFAULT_LIMIT);
-    const rows = toChatRoomMessages(recent, { myUserId, now: new Date(0), hasOlder: true });
-    return toAiChatLog(rows.toReversed());
-  }, [savedMessages, myUserId]);
+  const chatLog = useMemo(
+    () => toRecentAiChatLog(savedMessages, myUserId),
+    [savedMessages, myUserId],
+  );
 
   const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
+    userId: myUserId,
+    roomId,
     roomTitle,
     // 방 제목을 받기 전에는 AI 를 부르지 않는다
     chatLog: room ? chatLog : EMPTY_CHAT_LOG,

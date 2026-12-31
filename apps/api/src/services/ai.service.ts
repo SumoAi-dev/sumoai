@@ -20,6 +20,7 @@ import {
   MIN_AUTO_ANALYZE_MESSAGES,
   SUMMARY_LINE_COUNT,
   aiDayKey,
+  countNewMessages,
   keepAnalyzableMessages,
   toAiRequestMessages,
 } from '@sumo-ai/shared';
@@ -120,6 +121,9 @@ type RoomSummaryState = {
   // lines 뒤에 붙인 투표 결과 문장. 다음 정리에서 AI 가 lines 에 옮겨 적지 않게 이전 정리에서 뺄 때 쓴다.
   voteLines: string[];
   // 이 정리에 반영한 고른 답 · 투표 결과. 대화가 그대로여도 답이 바뀌었는지 볼 때 쓴다.
+  // 정리에 들어간 마지막 메시지 id. 이 뒤로 쌓인 새 메시지를 센다.
+  lastMessageId: string | undefined;
+  // 이 정리에 반영한 고른 답. 대화가 그대로여도 답이 바뀌었는지 볼 때 쓴다.
   decisionsKey: string;
   lastAutoAt: number;
   dailyCount: number;
@@ -181,7 +185,11 @@ export class AiService {
     if (analyzable.length === 0) {
       return skipSummary(previous, 'empty');
     }
-    if (trigger === 'auto' && analyzable.length < MIN_AUTO_ANALYZE_MESSAGES) {
+    // 앱이 잘못 세거나 여러 기기에서 불러도 새 메시지 10개마다 한 번만 AI 를 부른다.
+    if (
+      trigger === 'auto' &&
+      countNewMessages(analyzable, previous?.lastMessageId) < MIN_AUTO_ANALYZE_MESSAGES
+    ) {
       return skipSummary(previous, 'too_few');
     }
     const analyzedKeys = analyzable.map(analyzableMessageKey);
@@ -258,6 +266,7 @@ export class AiService {
       ({ itemKey }) => !votedKeys.has(itemKey),
     );
     const voteLines = toVoteLines(voteDecisions, parsed.voteLines);
+    const lastMessageId = analyzable.at(-1)?.id;
     const summary: AiSummaryResponse = {
       lines: [...parsed.lines.slice(0, SUMMARY_LINE_COUNT).map(toPlainLine), ...voteLines],
       questions: openQuestions.slice(0, MAX_SUMMARY_QUESTIONS).map((question, index) => ({
@@ -270,6 +279,7 @@ export class AiService {
       status: 'ready',
       summaryId,
       voteDecisions,
+      lastMessageId,
     };
 
     this.rooms.set(key, {
@@ -279,6 +289,7 @@ export class AiService {
       analyzedKeys,
       voteDecisions,
       voteLines,
+      lastMessageId,
       decisionsKey,
       lastAutoAt: trigger === 'auto' ? now : (previous?.lastAutoAt ?? 0),
       dailyCount:
@@ -379,6 +390,7 @@ function skipSummary(
     status: 'skipped',
     skipReason,
     ...(previous && { summaryId: previous.summaryId, voteDecisions: previous.voteDecisions }),
+    ...(previous && { summaryId: previous.summaryId, lastMessageId: previous.lastMessageId }),
   };
 }
 

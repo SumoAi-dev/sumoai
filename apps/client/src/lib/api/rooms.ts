@@ -1,9 +1,10 @@
-import type {
-  CreateRoomResponse,
-  MessageListResponse,
-  RoomDetailResponse,
-  RoomInviteResponse,
-  RoomListResponse,
+import {
+  MESSAGE_PAGE_MAX_LIMIT,
+  type CreateRoomResponse,
+  type MessageListResponse,
+  type RoomDetailResponse,
+  type RoomInviteResponse,
+  type RoomListResponse,
 } from '@sumo-ai/shared';
 import { apiRequest } from './client';
 
@@ -17,10 +18,12 @@ export const getRoom = (roomId: string, accessToken: string | null) =>
 
 // 지난 메시지. before 를 넘기면 그 메시지보다 오래된 것을 준다. 최신 메시지가 맨 앞이다.
 export const getMessages = (roomId: string, before: string | null, accessToken: string | null) => {
-  const query = before === null ? '' : `?before=${encodeURIComponent(before)}`;
-  return apiRequest<MessageListResponse>(`/rooms/${encodeURIComponent(roomId)}/messages${query}`, {
-    accessToken,
-  });
+  // 화면과 AI 가 같이 쓴다. 적게 받으면 잡담이 많을 때 AI 가 읽을 메시지가 빠져서 최대한 받는다.
+  const cursor = before === null ? '' : `&before=${encodeURIComponent(before)}`;
+  return apiRequest<MessageListResponse>(
+    `/rooms/${encodeURIComponent(roomId)}/messages?limit=${MESSAGE_PAGE_MAX_LIMIT}${cursor}`,
+    { accessToken },
+  );
 };
 
 // messageId 까지 읽었다고 저장한다

@@ -112,8 +112,7 @@ function AiRoomPanel({
     getDecisions: () => decisions.current,
     initialSummary: restoredSummary,
     initialSummaryId: saved?.summaryId,
-    initialAnalyzedCount: saved?.analyzedCount,
-    initialAnalyzedKey: saved?.analyzedKey,
+    initialLastMessageId: saved?.lastMessageId,
     // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 반영한다.
     // 투표 결과 문장은 서버가 lines 에 넣어 보내므로 여기서 또 붙이지 않는다.
     onNewSummary: (questionCount, voteDecisions) => {
@@ -138,19 +137,11 @@ function AiRoomPanel({
           ? { ...roomAi.summary, status: 'idle' }
           : roomAi.summary,
       summaryId: roomAi.summaryId,
-      analyzedCount: roomAi.analyzedCount,
-      analyzedKey: roomAi.analyzedKey,
+      lastMessageId: roomAi.lastMessageId,
       announcedQuestions: announcedQuestions.current,
       nextId: nextId.current,
     });
-  }, [
-    messages,
-    roomAi.analyzedCount,
-    roomAi.analyzedKey,
-    roomAi.summary,
-    roomAi.summaryId,
-    roomSessionId,
-  ]);
+  }, [messages, roomAi.lastMessageId, roomAi.summary, roomAi.summaryId, roomSessionId]);
 
   const handleReportConfirm = async (reason: ReportReason) => {
     if (!reportTarget || !accessToken || isReporting) {

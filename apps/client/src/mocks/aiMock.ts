@@ -74,4 +74,7 @@ export const AI_SUMMARY_MOCK: Summary = {
 };
 
 // 대화를 넘기지 않는 AI 미리보기 화면(ai-preview)에서 쓰는 예시 대화
-export const SAMPLE_AI_CHAT_LOG: AiChatLogMessage[] = toAiChatLog(sampleMessages);
+// 서버는 숫자 id 만 받아서 'm1' 대신 순서를 넣는다
+export const SAMPLE_AI_CHAT_LOG: AiChatLogMessage[] = toAiChatLog(sampleMessages).map(
+  (message, index) => ({ ...message, id: String(index + 1) }),
+);

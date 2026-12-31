@@ -1,0 +1,11 @@
+name: sumo-ai
+description: Sumo_AI AWS 인프라 (ECS Fargate · RDS PostgreSQL · S3)
+runtime:
+  name: nodejs
+  options:
+    packagemanager: pnpm
+    typescript: true
+# state 는 팀 공용 S3 버킷에 둔다 (Pulumi Cloud 가 아님). 처음 한 번 infra/scripts/bootstrap-state.sh 를
+# 실행하면 버킷과 KMS 키를 만들고 아래 주소를 실제 버킷 이름으로 바꿔 준다.
+backend:
+  url: s3://sumo-ai-pulumi-state-574864610162?region=ap-northeast-2
