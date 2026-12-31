@@ -43,6 +43,9 @@ export function createService(
     database.urlSecret.arn,
     appSecrets.jwtAccessSecret.arn,
     ...(appSecrets.anthropicApiKey ? [appSecrets.anthropicApiKey.arn] : []),
+    ...(appSecrets.admin
+      ? [appSecrets.admin.email.arn, appSecrets.admin.password.arn, appSecrets.admin.name.arn]
+      : []),
   ];
 
   // --- IAM ---
@@ -198,10 +201,39 @@ export function createService(
     },
   });
 
+  // 관리자 계정도 한 번 돌고 끝나는 태스크로 만든다. 마이그레이션을 끝낸 뒤 같은 방법으로 실행한다.
+  // 이미 있는 계정이면 확인 질문에 답할 수 없어서 아무것도 바꾸지 않고 끝난다.
+  const seedAdminTask = appSecrets.admin
+    ? new awsx.ecs.FargateTaskDefinition(`${prefix}-seed-admin`, {
+        cpu: '256',
+        memory: '512',
+        executionRole: { roleArn: executionRole.arn },
+        taskRole: { roleArn: taskRole.arn },
+        logGroup: { existing: logGroup },
+        container: {
+          name: 'seed-admin',
+          image: migrateImage, // 스크립트를 실행할 소스와 tsx 가 들어 있다
+          command: ['pnpm', '--filter', '@sumo-ai/api', 'seed:admin'],
+          essential: true,
+          environment,
+          secrets: [
+            ...databaseSecrets,
+            // 앱 env.ts 가 시작할 때 있는지 검사한다
+            { name: 'JWT_ACCESS_SECRET', valueFrom: appSecrets.jwtAccessSecret.valueFrom },
+            { name: 'ADMIN_EMAIL', valueFrom: appSecrets.admin.email.valueFrom },
+            { name: 'ADMIN_PASSWORD', valueFrom: appSecrets.admin.password.valueFrom },
+            { name: 'ADMIN_NAME', valueFrom: appSecrets.admin.name.valueFrom },
+          ],
+          logConfiguration: logConfiguration('seed-admin'),
+        },
+      })
+    : undefined;
+
   return {
     clusterName: cluster.name,
     serviceName: service.service.name,
     migrateTaskDefinitionArn: migrateTask.taskDefinition.arn,
+    seedAdminTaskDefinitionArn: seedAdminTask?.taskDefinition.arn,
     loadBalancer: alb.loadBalancer,
   };
 }

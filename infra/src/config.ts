@@ -43,4 +43,9 @@ export const config = {
   googleClientIds: cfg.get('googleClientIds') ?? '',
   // Claude API 키. `pulumi config set --secret anthropicApiKey` 로 넣는다.
   anthropicApiKey: cfg.getSecret('anthropicApiKey'),
+
+  // 관리자 계정. 셋 다 넣으면 관리자 생성 태스크를 만든다. 저장소가 공개라서 모두 --secret 으로 넣는다.
+  adminEmail: cfg.getSecret('adminEmail'),
+  adminPassword: cfg.getSecret('adminPassword'),
+  adminName: cfg.getSecret('adminName'),
 };

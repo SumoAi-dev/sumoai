@@ -35,6 +35,8 @@ export const ecrRepositoryUrl = repositoryUrl;
 export const ecsClusterName = service.clusterName;
 export const ecsServiceName = service.serviceName;
 export const migrateTaskDefinitionArn = service.migrateTaskDefinitionArn;
+// 관리자 값(adminEmail, adminPassword, adminName)을 넣었을 때만 나온다.
+export const seedAdminTaskDefinitionArn = service.seedAdminTaskDefinitionArn;
 export const ecsSubnetIds = network.publicSubnetIds;
 export const ecsSecurityGroupId = network.appSg.id;
 export const filesBucketName = storage.bucket.bucket;

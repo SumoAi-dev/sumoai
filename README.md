@@ -310,6 +310,17 @@ aws ecs run-task --cluster $(pulumi stack output ecsClusterName) \
   --network-configuration "awsvpcConfiguration={subnets=[$(pulumi stack output ecsSubnetIds --json | jq -r 'join(",")')],securityGroups=[$(pulumi stack output ecsSecurityGroupId)],assignPublicIp=ENABLED}"
 ```
 
+관리자 계정도 같은 방법으로 만든다. 로컬과 dev 는 같은 값을 쓰고(로컬은 `env/.env.development` 의 `ADMIN_*`), prod 는 다른 값을 쓴다. 저장소가 공개라서 셋 다 시크릿으로 넣는다:
+
+```bash
+pulumi config set --secret adminEmail
+pulumi config set --secret adminPassword
+pulumi config set --secret adminName      # 2~10자, 한글 · 영문 · 숫자
+pulumi up
+```
+
+그다음 위의 `run-task` 명령에서 `migrateTaskDefinitionArn` 을 `seedAdminTaskDefinitionArn` 으로 바꿔 실행한다. DB 에 테이블이 있어야 하므로 마이그레이션을 먼저 끝낸다. DB 를 비우지 않고, 이미 있는 계정이면 아무것도 바꾸지 않는다 (비밀번호를 바꿔도 반영되지 않는다).
+
 ## 아직 비워 둔 것
 
 - 데이터 모델 (`contract.prisma` 는 비어 있다)

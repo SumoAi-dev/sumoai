@@ -1,6 +1,7 @@
 // 개발용 시드. 루트에서 `pnpm db:seed` 로 실행한다.
 // 로컬 DB 의 데이터를 전부 지우고 다시 넣는다. 중간에 실패하면 지우기 전 상태로 돌아간다.
 import { faker } from '@faker-js/faker';
+import { isValidPassword, normalizeEmail, PASSWORD_RULE_MESSAGE } from '@sumo-ai/shared';
 import { Client } from 'pg';
 import { env } from '#common/config/env.ts';
 import { EMAIL_PROVIDER } from '#common/utils/email-conflict.util.ts';
@@ -20,8 +21,10 @@ import {
   VOTE_TEMPLATES,
 } from './seed-data.ts';
 
-// 이메일 로그인으로 들어가는 로컬 테스트용 관리자. 공개된 값이라 운영에는 쓰지 않는다 (운영은 pnpm seed:admin).
-const LOCAL_ADMIN = { email: 'admin@example.com', password: 'test1234', nickname: '관리자' };
+// 이메일 로그인으로 들어가는 관리자. dev 서버와 같은 계정을 쓰려고 pnpm seed:admin 과 같은 env 값을 읽는다.
+// 저장소가 공개라서 값을 코드에 적지 않는다.
+const { ADMIN_EMAIL = '', ADMIN_PASSWORD = '', ADMIN_NAME = '' } = process.env;
+const hasEmailAdmin = ADMIN_EMAIL !== '' && ADMIN_PASSWORD !== '' && ADMIN_NAME !== '';
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', 'db'];
 // 무작위로 고르는 값(멤버 · 대화 · 표)을 실행할 때마다 같게 만든다
 const FAKER_SEED = 99;
@@ -139,7 +142,7 @@ class Seeder {
     await this.#orm.User.where((row) => row.id.isNotNull()).deleteAndCount();
   }
 
-  // 관리자 두 명: 개발용 로그인 버튼으로 들어가는 계정과, 이메일 + 비밀번호로 들어가는 계정.
+  // 관리자 두 명: 개발용 로그인 버튼으로 들어가는 계정과, 이메일 + 비밀번호로 들어가는 계정(env 에 값이 있을 때만).
   // 개발용 로그인 목록(앞에서부터 10명)에 보이도록 맨 먼저 만든다.
   async #createAdmins() {
     const createdAt = this.#ago(60 * DAY_MS);
@@ -152,15 +155,19 @@ class Seeder {
         role: 'admin',
         createdAt,
       }),
-      await this.#orm.User.create({
-        provider: EMAIL_PROVIDER,
-        nickname: LOCAL_ADMIN.nickname,
-        email: LOCAL_ADMIN.email,
-        passwordHash: await hashPassword(LOCAL_ADMIN.password),
-        role: 'admin',
-        createdAt,
-      }),
     ];
+    if (hasEmailAdmin) {
+      admins.push(
+        await this.#orm.User.create({
+          provider: EMAIL_PROVIDER,
+          nickname: ADMIN_NAME.trim(),
+          email: normalizeEmail(ADMIN_EMAIL),
+          passwordHash: await hashPassword(ADMIN_PASSWORD),
+          role: 'admin',
+          createdAt,
+        }),
+      );
+    }
     await this.#orm.UserConsent.createAll(
       admins.flatMap((admin) =>
         CONSENT_TYPES.map((type) => ({
@@ -793,11 +800,21 @@ if (!LOCAL_HOSTS.includes(host)) {
   throw new Error(`시드는 로컬 DB 에만 넣을 수 있습니다. (지금 DB 주소: ${host})`);
 }
 
+// DB 를 비우기 전에 확인한다
+if (hasEmailAdmin && !isValidPassword(ADMIN_PASSWORD)) {
+  throw new Error(`ADMIN_PASSWORD: ${PASSWORD_RULE_MESSAGE}`);
+}
+
 faker.seed(FAKER_SEED);
 const db = createDb({ env });
 try {
   await db.transaction((tx) => new Seeder(tx.orm.public).run());
   console.log('[seed] 데이터를 지우고 시드를 다시 넣었습니다.');
+  if (!hasEmailAdmin) {
+    console.log(
+      '[seed] env 에 ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME 이 없어서 이메일 관리자는 만들지 않았습니다.',
+    );
+  }
 } finally {
   await db.close();
 }
