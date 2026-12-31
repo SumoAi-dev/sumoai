@@ -5,6 +5,9 @@ import { resolveDevLoginEnabled } from './dev-login.util.ts';
 // 루트 env/ 폴더의 파일을 읽는다. 도커처럼 환경변수가 이미 들어와 있으면 덮어쓰지 않는다.
 loadEnv();
 
+// 예) AB:CD:… (두 자리 32개)
+const SHA256_FINGERPRINT_PATTERN = /^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/;
+
 // 값이 빠졌거나 형식이 틀리면 서버를 띄우기 전에 바로 실패하게 한다.
 const schema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
@@ -20,6 +23,19 @@ const schema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   // 개발용 로그인. 로컬 개발에서만 true 로 둔다 (common/config/dev-login.util.ts 참고). 비우면 꺼짐
   DEV_LOGIN_ENABLED: z.enum(['true', 'false', '']).default('false'),
+  // 앱 서명 키의 SHA-256. 쉼표로 여러 개 (EAS · Play 스토어). 비어 있으면 초대 링크가 앱으로 바로 열리지 않는다.
+  ANDROID_CERT_SHA256: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((fingerprint) => fingerprint.trim().toUpperCase())
+        .filter((fingerprint) => fingerprint !== ''),
+    )
+    .pipe(z.array(z.string().regex(SHA256_FINGERPRINT_PATTERN))),
+  // 초대 안내 페이지의 "앱 설치하기" 주소. 비우면 버튼이 나오지 않는다.
+  APP_INSTALL_URL: z.union([z.literal(''), z.url({ protocol: /^https$/ })]).default(''),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -39,6 +55,8 @@ export const env = {
   jwtAccessSecret: parsed.data.JWT_ACCESS_SECRET,
   accessTokenTtlSeconds: parsed.data.ACCESS_TOKEN_TTL_SECONDS,
   refreshTokenTtlDays: parsed.data.REFRESH_TOKEN_TTL_DAYS,
+  androidCertFingerprints: parsed.data.ANDROID_CERT_SHA256,
+  appInstallUrl: parsed.data.APP_INSTALL_URL || null,
   devLoginEnabled: resolveDevLoginEnabled(
     parsed.data.DEV_LOGIN_ENABLED === 'true',
     process.env.NODE_ENV,

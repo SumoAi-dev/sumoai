@@ -12,6 +12,7 @@ import { env } from '#common/config/env.ts';
 import {
   AdminController,
   AiController,
+  AppLinkController,
   AuthController,
   Controller,
   DevAuthController,
@@ -101,6 +102,7 @@ export interface Cradle {
 
   // controllers
   healthController: HealthController;
+  appLinkController: AppLinkController;
   adminController: AdminController;
   aiController: AiController;
   authController: AuthController;
@@ -235,6 +237,10 @@ export const createContainer = () => {
     }),
 
     healthController: asClass(HealthController, {
+      lifetime: Lifetime.SINGLETON,
+    }),
+
+    appLinkController: asClass(AppLinkController, {
       lifetime: Lifetime.SINGLETON,
     }),
 
