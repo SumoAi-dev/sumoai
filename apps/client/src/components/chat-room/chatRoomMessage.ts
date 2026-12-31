@@ -1,4 +1,4 @@
-import type { AiChatLogMessage, ChatMessage } from '@sumo-ai/shared';
+import { MESSAGE_PAGE_MAX_LIMIT, type AiChatLogMessage, type ChatMessage } from '@sumo-ai/shared';
 import type { PendingMessage } from '@/hooks/useRoomChat';
 import { countDaysBetween, formatCalendarDate } from '@/utils/formatRelativeTime';
 
@@ -106,4 +106,15 @@ export function toAiChatLog(messages: ChatRoomMessage[]): AiChatLogMessage[] {
     if (message.type === 'ai') return [{ id: message.id, author: 'AI', text: message.text }];
     return [];
   });
+}
+
+// 저장된 메시지(최신이 맨 앞) 중 최근 것만 AI 에 넘긴다. 위로 올려 받은 옛날 대화는 넣지 않는다.
+// ponytail: 잡담까지 세어 100개다. 안 정리한 메시지 뒤로 100개가 넘게 쌓이면 빠진다. 그때는 마지막 정리 뒤를 모두 조회한다.
+export function toRecentAiChatLog(
+  savedMessages: ChatMessage[],
+  myUserId: string | null,
+): AiChatLogMessage[] {
+  const recent = savedMessages.slice(0, MESSAGE_PAGE_MAX_LIMIT);
+  const rows = toChatRoomMessages(recent, { myUserId, now: new Date(0), hasOlder: true });
+  return toAiChatLog(rows.toReversed());
 }

@@ -1,7 +1,13 @@
-import type { ChatMessage } from '@sumo-ai/shared';
+import { toAiRequestMessages, type ChatMessage } from '@sumo-ai/shared';
 import { describe, expect, it } from 'vitest';
 import type { PendingMessage } from '@/hooks/useRoomChat';
-import { toAiChatLog, toChatRoomMessages, toPendingRows } from './chatRoomMessage';
+import { shouldAutoCallAi } from '@/lib/shouldAutoCallAi';
+import {
+  toAiChatLog,
+  toChatRoomMessages,
+  toPendingRows,
+  toRecentAiChatLog,
+} from './chatRoomMessage';
 
 const NOW = new Date(2026, 11, 28, 15, 0, 0);
 const ME = '1';
@@ -96,6 +102,23 @@ describe('toAiChatLog', () => {
     );
 
     expect(toAiChatLog(rows)).toEqual([{ id: '2', author: '나', text: '메시지 2' }]);
+  });
+});
+
+describe('toRecentAiChatLog', () => {
+  it('의미 있는 메시지 9개 + 잡담 25개 + 1개면 AI 를 부르고 10개가 모두 들어간다', () => {
+    const saved = Array.from({ length: 35 }, (_, index) => {
+      const isNoise = index >= 9 && index < 34;
+      return createMessage(index + 1, today(9), isNoise ? { content: 'ㅋㅋ' } : {});
+    }).toReversed();
+
+    const chatLog = toRecentAiChatLog(saved, ME);
+
+    expect(shouldAutoCallAi(chatLog, {})).toBe(true);
+    expect(toAiRequestMessages(chatLog).map((message) => message.id)).toEqual([
+      ...Array.from({ length: 9 }, (_, index) => String(index + 1)),
+      '35',
+    ]);
   });
 });
 
