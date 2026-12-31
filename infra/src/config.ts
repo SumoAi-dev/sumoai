@@ -41,6 +41,10 @@ export const config = {
   webOrigin: cfg.get('webOrigin') ?? 'http://localhost:8081',
   // 구글 OAuth 클라이언트 ID (쉼표로 여러 개). 비밀 값이 아니다. 비어 있으면 구글 로그인만 실패한다.
   googleClientIds: cfg.get('googleClientIds') ?? '',
+  // 앱 서명 키의 SHA-256 (쉼표로 여러 개). 비밀 값이 아니다. 비어 있으면 초대 링크가 앱으로 바로 열리지 않는다.
+  androidCertSha256: cfg.get('androidCertSha256') ?? '',
+  // 초대 안내 페이지의 "앱 설치하기" 주소. 비어 있으면 버튼이 나오지 않는다.
+  appInstallUrl: cfg.get('appInstallUrl') ?? '',
   // Claude API 키. `pulumi config set --secret anthropicApiKey` 로 넣는다.
   anthropicApiKey: cfg.getSecret('anthropicApiKey'),
   // Resend(메일 발송) API 키. `pulumi config set --secret resendApiKey` 로 넣는다.
