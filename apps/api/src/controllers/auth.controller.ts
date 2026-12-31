@@ -27,7 +27,6 @@ type Deps = {
 };
 
 // 시도 횟수를 세는 데 쓰는 접속 주소.
-// TODO: 로드밸런서 뒤에 배포하면 모두 같은 주소로 보인다. 배포할 때 Express 의 trust proxy 를 맞춘다.
 function clientIp(req: Request): string {
   return req.ip ?? 'unknown';
 }
