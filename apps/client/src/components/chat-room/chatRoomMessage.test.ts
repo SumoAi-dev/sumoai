@@ -95,7 +95,7 @@ describe('toAiChatLog', () => {
       false,
     );
 
-    expect(toAiChatLog(rows)).toEqual([{ author: '나', text: '메시지 2' }]);
+    expect(toAiChatLog(rows)).toEqual([{ id: '2', author: '나', text: '메시지 2' }]);
   });
 });
 

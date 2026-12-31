@@ -10,8 +10,7 @@ const SESSION: AiRoomSession = {
   messages: [{ id: 'me-0', kind: 'user', text: '안녕' }],
   decisions: [{ itemKey: 'dinner', chip: '저녁은 뭘로?', label: '고기' }],
   summary: { status: 'idle', lines: ['저녁: 고기'], questions: [] },
-  analyzedCount: 10,
-  analyzedKey: 'k',
+  lastMessageId: '10',
   announcedQuestions: [],
   nextId: 1,
 };

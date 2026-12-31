@@ -31,6 +31,15 @@ function tenMessages(extra: { author: string; text: string }[] = []) {
   ];
 }
 
+// id 가 from ~ to 인 의미 있는 메시지
+function messagesBetween(from: number, to: number) {
+  return Array.from({ length: to - from + 1 }, (_, index) => ({
+    id: String(from + index),
+    author: '민지',
+    text: `의견 ${from + index}`,
+  }));
+}
+
 function questionWithChip(chip: string, text: string, itemKey = text) {
   return {
     itemKey,
@@ -465,6 +474,71 @@ describe('AiService.summarize', () => {
     expect(params.messages[0]?.content).toContain('민지: 의견 3');
   });
 
+  it('자동 분석은 새 메시지 9개면 건너뛰고 10개마다 한 번 부른다', async () => {
+    vi.useFakeTimers();
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const parse = client.beta.messages.parse;
+    const auto = (messages: ReturnType<typeof messagesBetween>) => {
+      vi.advanceTimersByTime(60_000);
+      return service.summarize(USER_ID, { ...chat, trigger: 'auto', messages });
+    };
+    const noise = { id: '20', author: '준호', text: 'ㅋㅋ' };
+
+    await auto(messagesBetween(1, 9));
+    expect(parse).toHaveBeenCalledTimes(0);
+    await auto(messagesBetween(1, 10));
+    expect(parse).toHaveBeenCalledTimes(1);
+    // 잡담은 세지 않아서 아직 9개다
+    await expect(auto([...messagesBetween(1, 19), noise])).resolves.toMatchObject({
+      skipReason: 'too_few',
+      lastMessageId: '10',
+    });
+    expect(parse).toHaveBeenCalledTimes(1);
+    await auto([...messagesBetween(1, 19), noise, ...messagesBetween(21, 21)]);
+    expect(parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('300개가 찬 방에서도 새 메시지 10개마다 부른다', async () => {
+    vi.useFakeTimers();
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const parse = client.beta.messages.parse;
+    for (const [last, calls] of [
+      [300, 1],
+      [309, 1],
+      [310, 2],
+      [319, 2],
+      [320, 3],
+    ] as const) {
+      vi.advanceTimersByTime(60_000);
+      await service.summarize(USER_ID, {
+        ...chat,
+        trigger: 'auto',
+        messages: messagesBetween(last - 299, last),
+      });
+      expect(parse).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it('직접 요약은 새 메시지 1개로도 되고, 그때부터 다시 10개를 센다', async () => {
+    const { client, service } = fakeAnthropic({ parse: parsedSummary });
+    const parse = client.beta.messages.parse;
+
+    await service.summarize(USER_ID, { ...chat, messages: messagesBetween(1, 1) });
+    expect(parse).toHaveBeenCalledTimes(1);
+    await service.summarize(USER_ID, {
+      ...chat,
+      trigger: 'auto',
+      messages: messagesBetween(1, 10),
+    });
+    expect(parse).toHaveBeenCalledTimes(1);
+    await service.summarize(USER_ID, {
+      ...chat,
+      trigger: 'auto',
+      messages: messagesBetween(1, 11),
+    });
+    expect(parse).toHaveBeenCalledTimes(2);
+  });
+
   it('자동 분석은 30초 안에 다시 부르지 않는다', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
@@ -474,7 +548,7 @@ describe('AiService.summarize', () => {
       roomTitle: '일본 여행 방',
       roomId: 'japan-trip',
       trigger: 'auto',
-      messages: tenMessages(),
+      messages: messagesBetween(1, 10),
     });
     vi.setSystemTime(11_000);
     await expect(
@@ -482,9 +556,9 @@ describe('AiService.summarize', () => {
         roomTitle: '일본 여행 방',
         roomId: 'japan-trip',
         trigger: 'auto',
-        messages: tenMessages([{ author: '나', text: '예산은 80만 원' }]),
+        messages: messagesBetween(1, 20),
       }),
-    ).resolves.toMatchObject({ status: 'skipped', skipReason: 'cooldown' });
+    ).resolves.toMatchObject({ status: 'skipped', skipReason: 'cooldown', lastMessageId: '10' });
     expect(client.beta.messages.parse).toHaveBeenCalledOnce();
   });
 
@@ -499,23 +573,32 @@ describe('AiService.summarize', () => {
         roomTitle: '일본 여행 방',
         roomId: 'japan-trip',
         trigger: 'auto',
-        messages: tenMessages(index === 0 ? [] : [{ author: '나', text: `추가 ${index}` }]),
+        messages: messagesBetween(1, (index + 1) * 10),
       });
     }
+    vi.setSystemTime(new Date('2026-12-22T01:00:00Z'));
+    await expect(
+      service.summarize(USER_ID, {
+        roomTitle: '일본 여행 방',
+        roomId: 'japan-trip',
+        trigger: 'auto',
+        messages: messagesBetween(1, 210),
+      }),
+    ).resolves.toMatchObject({ skipReason: 'daily_limit' });
 
     vi.setSystemTime(new Date('2026-12-23T00:00:00Z'));
     await service.summarize(USER_ID, {
       roomTitle: '일본 여행 방',
       roomId: 'japan-trip',
       trigger: 'manual',
-      messages: tenMessages([{ author: '나', text: '오늘 직접 요약' }]),
+      messages: messagesBetween(1, 201),
     });
     await expect(
       service.summarize(USER_ID, {
         roomTitle: '일본 여행 방',
         roomId: 'japan-trip',
         trigger: 'auto',
-        messages: tenMessages([{ author: '나', text: '오늘 자동 요약' }]),
+        messages: messagesBetween(1, 211),
       }),
     ).resolves.toMatchObject({ status: 'ready' });
     expect(client.beta.messages.parse).toHaveBeenCalledTimes(22);

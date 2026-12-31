@@ -100,9 +100,10 @@ export function toPendingRows(
 // AI 가 읽을 단체방 대화 (오래된 것부터). 내 메시지는 '나'로 하고, 날짜 · AI 진행 표시 줄은 뺀다.
 export function toAiChatLog(messages: ChatRoomMessage[]): AiChatLogMessage[] {
   return messages.flatMap((message) => {
-    if (message.type === 'member') return [{ author: message.author, text: message.text }];
-    if (message.type === 'mine') return [{ author: '나', text: message.text }];
-    if (message.type === 'ai') return [{ author: 'AI', text: message.text }];
+    if (message.type === 'member')
+      return [{ id: message.id, author: message.author, text: message.text }];
+    if (message.type === 'mine') return [{ id: message.id, author: '나', text: message.text }];
+    if (message.type === 'ai') return [{ id: message.id, author: 'AI', text: message.text }];
     return [];
   });
 }

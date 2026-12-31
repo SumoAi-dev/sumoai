@@ -19,6 +19,7 @@ import {
   MIN_AUTO_ANALYZE_MESSAGES,
   SUMMARY_LINE_COUNT,
   aiDayKey,
+  countNewMessages,
   keepAnalyzableMessages,
   toAiRequestMessages,
 } from '@sumo-ai/shared';
@@ -105,6 +106,8 @@ type RoomSummaryState = {
   analyzedCount: number;
   // 분석한 대화 한 줄씩의 키. 바뀐 게 있는지 · 새 메시지만 넣어도 되는지 볼 때 쓴다.
   analyzedKeys: string[];
+  // 정리에 들어간 마지막 메시지 id. 이 뒤로 쌓인 새 메시지를 센다.
+  lastMessageId: string | undefined;
   // 이 정리에 반영한 고른 답. 대화가 그대로여도 답이 바뀌었는지 볼 때 쓴다.
   decisionsKey: string;
   lastAutoAt: number;
@@ -161,7 +164,11 @@ export class AiService {
     if (analyzable.length === 0) {
       return skipSummary(previous, 'empty');
     }
-    if (trigger === 'auto' && analyzable.length < MIN_AUTO_ANALYZE_MESSAGES) {
+    // 앱이 잘못 세거나 여러 기기에서 불러도 새 메시지 10개마다 한 번만 AI 를 부른다.
+    if (
+      trigger === 'auto' &&
+      countNewMessages(analyzable, previous?.lastMessageId) < MIN_AUTO_ANALYZE_MESSAGES
+    ) {
       return skipSummary(previous, 'too_few');
     }
     const analyzedKeys = analyzable.map(analyzableMessageKey);
@@ -219,6 +226,7 @@ export class AiService {
     }
 
     const summaryId = randomUUID();
+    const lastMessageId = analyzable.at(-1)?.id;
     const summary: AiSummaryResponse = {
       // 요약 카드는 굵게 표시를 못 해서 ** 가 글자 그대로 보인다. AI 가 붙여 보내도 뺀다.
       lines: parsed.lines
@@ -235,6 +243,7 @@ export class AiService {
       analyzedCount: analyzable.length,
       status: 'ready',
       summaryId,
+      lastMessageId,
     };
 
     this.rooms.set(key, {
@@ -242,6 +251,7 @@ export class AiService {
       questions: summary.questions,
       analyzedCount: analyzable.length,
       analyzedKeys,
+      lastMessageId,
       decisionsKey,
       lastAutoAt: trigger === 'auto' ? now : (previous?.lastAutoAt ?? 0),
       dailyCount:
@@ -341,7 +351,7 @@ function skipSummary(
     analyzedCount: previous?.analyzedCount ?? 0,
     status: 'skipped',
     skipReason,
-    ...(previous && { summaryId: previous.summaryId }),
+    ...(previous && { summaryId: previous.summaryId, lastMessageId: previous.lastMessageId }),
   };
 }
 

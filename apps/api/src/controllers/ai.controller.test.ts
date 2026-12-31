@@ -30,7 +30,10 @@ function appWith(
   return app;
 }
 
-const body = { roomTitle: '일본 여행 방', messages: [{ author: '민지', text: '오사카 가자' }] };
+const body = {
+  roomTitle: '일본 여행 방',
+  messages: [{ id: '1', author: '민지', text: '오사카 가자' }],
+};
 
 describe('POST /ai/summary', () => {
   it('대화가 비어 있으면 400', async () => {
@@ -39,6 +42,13 @@ describe('POST /ai/summary', () => {
       .send({ ...body, messages: [] });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('메시지 id 가 없으면 새 메시지를 셀 수 없어 400', async () => {
+    const res = await request(appWith({}))
+      .post('/ai/summary')
+      .send({ ...body, messages: [{ author: '민지', text: '오사카 가자' }] });
+    expect(res.status).toBe(400);
   });
 
   it('정리본을 돌려준다', async () => {

@@ -108,6 +108,8 @@ export default function ChatRoomScreen() {
   }, [savedMessages, myUserId]);
 
   const { suggestions, isLoading: isSuggesting } = useMessageSuggestions({
+    userId: myUserId,
+    roomId,
     roomTitle,
     // 방 제목을 받기 전에는 AI 를 부르지 않는다
     chatLog: room ? chatLog : EMPTY_CHAT_LOG,

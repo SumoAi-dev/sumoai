@@ -1,11 +1,8 @@
 import {
   AUTO_ANALYZE_COOLDOWN_MS,
   AUTO_ANALYZE_IDLE_MS,
-  MIN_AUTO_ANALYZE_MESSAGES,
-  aiChatWindowKey,
   aiDayKey,
-  countAnalyzableMessages,
-  keepAnalyzableMessages,
+  countNewMessages,
   toAiRequestMessages,
   type AiChatLogMessage,
   type AiDecision,
@@ -14,6 +11,7 @@ import {
 } from '@sumo-ai/shared';
 import { useEffect, useRef, useState } from 'react';
 import { postAiSummary } from '@/lib/api';
+import { shouldAutoCallAi } from '@/lib/shouldAutoCallAi';
 import type { Summary } from '@/mocks/aiMock';
 
 type UseRoomAiParams = {
@@ -27,14 +25,8 @@ type UseRoomAiParams = {
   onNewSummary?: (questionCount: number) => void;
   initialSummary?: Summary;
   initialSummaryId?: string;
-  initialAnalyzedCount?: number;
-  initialAnalyzedKey?: string;
+  initialLastMessageId?: string;
 };
-
-// 'ㅋㅋ' 같은 잡담만 늘 때는 키가 그대로라 새 대화로 보지 않는다.
-export function analyzableWindowKey(messages: AiChatLogMessage[]): string {
-  return aiChatWindowKey(keepAnalyzableMessages(messages));
-}
 
 // 한도에 걸린 날과 같은 날(UTC)이면 자동 요청을 멈춘다. 직접 요약은 막지 않는다.
 export function isAutoPausedOn(pausedDay: string, now: number): boolean {
@@ -53,9 +45,19 @@ export function shouldReplaceSummary(
   return result.summaryId !== undefined && result.summaryId !== appliedSummaryId;
 }
 
+// 새 메시지를 세는 기준점. 정리본을 새로 반영할 때만 그 정리본의 마지막 메시지로 옮긴다.
+// 이미 받은 정리본의 건너뛴 응답에 옮기면 쌓이던 10개를 처음부터 다시 세게 된다.
+export function nextLastMessageId(
+  result: AiSummaryResponse,
+  appliedSummaryId: string | undefined,
+  lastMessageId: string | undefined,
+): string | undefined {
+  return shouldReplaceSummary(result, appliedSummaryId) ? result.lastMessageId : lastMessageId;
+}
+
 const EMPTY_SUMMARY: Summary = { status: 'idle', lines: [], questions: [] };
 
-// 방 하나의 정리본. 창을 열 때마다 다시 부르지 않고, 10개가 되거나 직접 요약할 때만 분석한다.
+// 방 하나의 정리본. 마지막 정리 뒤 새 메시지가 10개 쌓이거나 직접 요약할 때만 분석한다.
 export function useRoomAi({
   roomId,
   roomTitle,
@@ -65,15 +67,14 @@ export function useRoomAi({
   onNewSummary,
   initialSummary,
   initialSummaryId,
-  initialAnalyzedCount = 0,
-  initialAnalyzedKey = '',
+  initialLastMessageId,
 }: UseRoomAiParams) {
   const requestMessages = toAiRequestMessages(chatLog);
-  const analyzableCount = countAnalyzableMessages(requestMessages);
-  const windowKey = analyzableWindowKey(requestMessages);
+  const latestMessageId = requestMessages.at(-1)?.id;
   const [summary, setSummary] = useState<Summary>(initialSummary ?? EMPTY_SUMMARY);
-  const [analyzedCount, setAnalyzedCount] = useState(initialAnalyzedCount);
-  const [analyzedKey, setAnalyzedKey] = useState(initialAnalyzedKey);
+  const [lastMessageId, setLastMessageId] = useState(initialLastMessageId);
+  // 서버가 건너뛴 요청의 마지막 메시지 id. 새 메시지가 오기 전에 같은 요청을 반복하지 않는다.
+  const [attemptedMessageId, setAttemptedMessageId] = useState<string>();
   const [autoRetryAt, setAutoRetryAt] = useState(0);
   // 하루 한도에 걸린 날짜. 그날만 자동 요청을 멈추고, 날짜가 바뀌면 다시 자동으로 정리한다.
   const [autoPausedDay, setAutoPausedDay] = useState('');
@@ -89,6 +90,7 @@ export function useRoomAi({
     if (requestMessages.length === 0 || isAnalyzingRef.current) return undefined;
     isAnalyzingRef.current = true;
     setSummary((current) => ({ ...current, status: 'analyzing' }));
+    const appliedSummaryId = appliedSummaryIdRef.current;
     try {
       const result = await postAiSummary(
         {
@@ -100,10 +102,10 @@ export function useRoomAi({
         },
         accessToken,
       );
-      setAnalyzedCount(result.analyzedCount);
+      setLastMessageId((current) => nextLastMessageId(result, appliedSummaryId, current));
       // 이미 받은 정리본의 건너뛴 응답은 직접 고친 줄을 덮지 않는다.
       // 못 받은 정리본이면 ready 와 똑같이 반영하고, 골라 둔 결정도 다시 붙인다.
-      if (shouldReplaceSummary(result, appliedSummaryIdRef.current)) {
+      if (shouldReplaceSummary(result, appliedSummaryId)) {
         appliedSummaryIdRef.current = result.summaryId;
         setSummaryId(result.summaryId);
         setSummary({ status: 'idle', lines: result.lines, questions: result.questions });
@@ -117,7 +119,7 @@ export function useRoomAi({
       } else if (result.skipReason === 'daily_limit') {
         setAutoPausedDay(aiDayKey(Date.now()));
       } else {
-        setAnalyzedKey(windowKey);
+        setAttemptedMessageId(latestMessageId);
       }
       return result;
     } catch {
@@ -132,13 +134,14 @@ export function useRoomAi({
     summarizeRef.current = summarize;
   });
 
+  const canAutoCall = shouldAutoCallAi(requestMessages, { lastMessageId, attemptedMessageId });
+
   useEffect(() => {
     if (isAutoPausedOn(autoPausedDay, Date.now())) return undefined;
-    if (analyzableCount < MIN_AUTO_ANALYZE_MESSAGES) return undefined;
-    if (analyzedKey === windowKey) return undefined;
+    if (latestMessageId === undefined || !canAutoCall) return undefined;
     if (summary.status === 'analyzing' || summary.status === 'failed') return undefined;
 
-    const isFirstAuto = analyzedCount < MIN_AUTO_ANALYZE_MESSAGES;
+    const isFirstAuto = lastMessageId === undefined;
     const delay = Math.max(isFirstAuto ? 0 : AUTO_ANALYZE_IDLE_MS, autoRetryAt - Date.now());
     const timer = setTimeout(() => {
       void summarizeRef.current('auto');
@@ -147,29 +150,27 @@ export function useRoomAi({
       clearTimeout(timer);
     };
   }, [
-    analyzedCount,
-    analyzedKey,
-    analyzableCount,
     autoRetryAt,
     autoPausedDay,
+    canAutoCall,
+    lastMessageId,
+    // 새 메시지가 올 때마다 10초를 다시 기다린다
+    latestMessageId,
     summary.status,
-    windowKey,
   ]);
 
   const isAnalyzing = summary.status === 'analyzing';
-  const hasNewChat = windowKey !== analyzedKey && analyzableCount > 0;
-  const canSummarize = analyzableCount > 0 && !isAnalyzing;
+  const hasNewChat = countNewMessages(requestMessages, lastMessageId) > 0;
+  const canSummarize = requestMessages.length > 0 && !isAnalyzing;
 
   return {
     summary,
-    analyzableCount,
-    analyzedCount,
     isAnalyzing,
     hasNewChat,
     canSummarize,
     summarize,
     setSummary,
-    analyzedKey,
+    lastMessageId,
     summaryId,
   };
 }
