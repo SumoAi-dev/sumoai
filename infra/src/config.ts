@@ -43,6 +43,10 @@ export const config = {
   googleClientIds: cfg.get('googleClientIds') ?? '',
   // Claude API 키. `pulumi config set --secret anthropicApiKey` 로 넣는다.
   anthropicApiKey: cfg.getSecret('anthropicApiKey'),
+  // Resend(메일 발송) API 키. `pulumi config set --secret resendApiKey` 로 넣는다.
+  resendApiKey: cfg.getSecret('resendApiKey'),
+  // 메일을 보내는 주소. 비밀 값이 아니다. 도메인은 infra/shared 의 메일 레코드와 맞춘다.
+  mailFrom: cfg.get('mailFrom') ?? 'SUMO_AI <noreply@mail.sumo.ai.kr>',
 
   // 관리자 계정. 셋 다 넣으면 관리자 생성 태스크를 만든다. 저장소가 공개라서 모두 --secret 으로 넣는다.
   adminEmail: cfg.getSecret('adminEmail'),
