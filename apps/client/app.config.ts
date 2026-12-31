@@ -8,6 +8,8 @@ loadEnv();
 const config: ExpoConfig = {
   name: 'Sumo_AI',
   slug: 'sumo-ai',
+  // EAS(앱 빌드 서비스)의 @aisumo/sumo-ai 프로젝트와 연결한다. 비밀 값이 아니다.
+  owner: 'aisumo',
   version: '0.1.0',
   scheme: 'sumoai',
   orientation: 'portrait',
@@ -24,6 +26,7 @@ const config: ExpoConfig = {
     // 저장한 로그인이 Android 백업에 들어가지 않게 한다. 얼굴 인식은 쓰지 않아서 권한 문구를 넣지 않는다.
     ['expo-secure-store', { faceIDPermission: false }],
   ],
+  extra: { eas: { projectId: 'd2a10952-2e44-4a1b-b3a6-6f6e36c68294' } },
   experiments: {
     typedRoutes: true,
     reactCompiler: true,
