@@ -1,0 +1,42 @@
+{
+  "cli": {
+    "version": ">=28.5.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "node": "26.7.0",
+      "pnpm": "12.21.0"
+    },
+    "development": {
+      "extends": "base",
+      "environment": "development",
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "extends": "base",
+      "environment": "preview",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://dev-api.sumo.ai.kr",
+        "EXPO_PUBLIC_WEB_URL": "https://dev-api.sumo.ai.kr"
+      }
+    },
+    "production": {
+      "extends": "base",
+      "environment": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.sumo.ai.kr",
+        "EXPO_PUBLIC_WEB_URL": "https://www.sumo.ai.kr"
+      }
+    }
+  }
+}
