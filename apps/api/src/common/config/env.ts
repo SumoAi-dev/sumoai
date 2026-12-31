@@ -20,6 +20,9 @@ const schema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   // 개발용 로그인. 로컬 개발에서만 true 로 둔다 (common/config/dev-login.util.ts 참고). 비우면 꺼짐
   DEV_LOGIN_ENABLED: z.enum(['true', 'false', '']).default('false'),
+  // Resend(메일 발송) API 키와 보내는 주소. 비어 있으면 개발에서는 인증번호를 콘솔에 찍고, 운영에서는 에러를 낸다.
+  RESEND_API_KEY: z.string().default(''),
+  MAIL_FROM: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -43,6 +46,8 @@ export const env = {
     parsed.data.DEV_LOGIN_ENABLED === 'true',
     process.env.NODE_ENV,
   ),
+  resendApiKey: parsed.data.RESEND_API_KEY,
+  mailFrom: parsed.data.MAIL_FROM,
 };
 
 export type Env = typeof env;
