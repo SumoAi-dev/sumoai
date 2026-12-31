@@ -3,6 +3,7 @@ import { env } from '#common/config/env.ts';
 import {
   AdminController,
   AiController,
+  AppLinkController,
   AuthController,
   Controller,
   DevAuthController,
@@ -54,12 +55,16 @@ type Options = {
     >
   >;
   listMessages?: MessageService['list'];
+  androidCertFingerprints?: string[];
+  appInstallUrl?: string | null;
 };
 
 export function createTestApp({
   isDevLoginEnabled = false,
   roomService,
   listMessages = async () => ({ messages: [], nextCursor: null }),
+  androidCertFingerprints = [],
+  appInstallUrl = null,
 }: Options = {}) {
   const tokenProvider = new TokenProvider({ env });
   const socketProvider = new SocketProvider();
@@ -109,6 +114,9 @@ export function createTestApp({
   const controller = new Controller({
     env: { devLoginEnabled: isDevLoginEnabled },
     healthController: new HealthController(),
+    appLinkController: new AppLinkController({
+      env: { androidCertFingerprints, appInstallUrl },
+    }),
     // 로그인 테스트는 /ai 를 부르지 않는다. AI 흐름은 ai.controller.test.ts 에서 본다.
     aiController: new AiController({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion

@@ -139,6 +139,8 @@ export function createService(
     { name: 'API_PORT', value: String(apiPort) },
     { name: 'WEB_ORIGIN', value: config.webOrigin },
     { name: 'GOOGLE_CLIENT_IDS', value: config.googleClientIds },
+    { name: 'ANDROID_CERT_SHA256', value: config.androidCertSha256 },
+    { name: 'APP_INSTALL_URL', value: config.appInstallUrl },
     { name: 'MAIL_FROM', value: config.mailFrom },
     { name: 'S3_BUCKET', value: storage.bucket.bucket },
     { name: 'AWS_REGION', value: aws.getRegionOutput().region },

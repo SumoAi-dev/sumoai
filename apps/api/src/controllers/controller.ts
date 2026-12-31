@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { AdminController } from './admin.controller.ts';
 import type { AiController } from './ai.controller.ts';
+import type { AppLinkController } from './app-link.controller.ts';
 import type { Env } from '#common/config/env.ts';
 import type { AuthController } from './auth.controller.ts';
 import type { DevAuthController } from './dev-auth.controller.ts';
@@ -15,6 +16,7 @@ import type { VoteController } from './vote.controller.ts';
 type Deps = {
   env: Pick<Env, 'devLoginEnabled'>;
   healthController: HealthController;
+  appLinkController: AppLinkController;
   aiController: AiController;
   authController: AuthController;
   userController: UserController;
@@ -34,6 +36,7 @@ export class Controller {
   constructor({
     env,
     healthController,
+    appLinkController,
     aiController,
     authController,
     userController,
@@ -46,6 +49,8 @@ export class Controller {
     adminController,
   }: Deps) {
     this.router.use('/health', healthController.router);
+    // /invite/:inviteCode 와 /.well-known/assetlinks.json 을 가져서 맨 앞(/)에 붙인다.
+    this.router.use(appLinkController.router);
     this.router.use('/ai', aiController.router);
     this.router.use('/auth', authController.router);
     // 개발용 로그인은 DEV_LOGIN_ENABLED=true 일 때만 붙인다. 꺼져 있으면 경로가 없어서 404.
