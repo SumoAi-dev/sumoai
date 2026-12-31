@@ -90,4 +90,23 @@ describe('MailProvider', () => {
     expect(logged).not.toContain('012345');
     expect(logged).not.toContain('a@b.com');
   });
+
+  it('10초 안에 답이 없으면 요청을 멈추고 502 를 낸다', async () => {
+    mockConsole();
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    // 답을 주지 않고 기다리다가, 멈추라는 신호가 오면 실패한다
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    );
+
+    const sending = new MailProvider({ env: WITH_KEY }).sendSignupCode('a@b.com', '012345');
+    controller.abort();
+
+    await expect(sending).rejects.toMatchObject({ status: 502, code: 'MAIL_SEND_FAILED' });
+    expect(timeout).toHaveBeenCalledWith(10_000);
+  });
 });
