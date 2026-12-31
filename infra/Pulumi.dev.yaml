@@ -16,5 +16,11 @@ config:
   sumo-ai:anthropicApiKey:
     secure: v1:ooFCgWt87ecOfhtH:O3on9lVJBr8egQ1mtJ+caldWjCEpfg+evxO8PmV61M4K8CcxXfmdyaclKZIJOOOPdsLwMih9LcbTUzZ6/tNVtn5Ak6KzRhjPCAAKIB8UDtAODgv/hOkKk+qqsTxEYcNwz3f5pbqmNKn4QYVDzNTHfCPmmbmUVbMa/2g=
   sumo-ai:apiDesiredCount: '1'
+  sumo-ai:adminEmail:
+    secure: v1:ELafLSSDw3O9y6Ou:oHUrwpcnYtSKK5oP8Ylw9yhXPPc8RxWDzywhAECOODmL
+  sumo-ai:adminPassword:
+    secure: v1:+TcCluefUxCGKlUj:gkiQ04Yt3+e343EpPDO/sH2eGKMZeCh5zw==
+  sumo-ai:adminName:
+    secure: v1:sjtO+TSniUOe+UGF:/lzkUgZ44AMegfYgFDaAtv9IkyUcBPooUA==
 secretsprovider: awskms://alias/sumo-ai-pulumi?region=ap-northeast-2
 encryptedkey: AQICAHgU4w1EpMPmMuUmmW5tGecMOCLUFG5qnRsx8sNs/ihengFUeqi1rGk1uLXZblbyiPwIAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMXJuAWuzewJuH4Zk3AgEQgDsRiGEO9Jocs7OMbDxOeKjuXUmT1lRAXTW1jlxxoM/VUdsE47xNZmFP3gPRmycDR6bOh1fybZJmBFdQPw==
