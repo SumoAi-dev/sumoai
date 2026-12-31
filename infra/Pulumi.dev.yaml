@@ -23,5 +23,7 @@ config:
     secure: v1:+TcCluefUxCGKlUj:gkiQ04Yt3+e343EpPDO/sH2eGKMZeCh5zw==
   sumo-ai:adminName:
     secure: v1:sjtO+TSniUOe+UGF:/lzkUgZ44AMegfYgFDaAtv9IkyUcBPooUA==
+  sumo-ai:resendApiKey:
+    secure: v1:ZlG1J2GtBD6a5M++:dcgM3gqcuaukGInYA0hViefopdqOUg7x32H5rLU4Yg9grFhL4CPTVtEgDaxb7K8XZ3hg7Q==
 secretsprovider: awskms://alias/sumo-ai-pulumi?region=ap-northeast-2
 encryptedkey: AQICAHgU4w1EpMPmMuUmmW5tGecMOCLUFG5qnRsx8sNs/ihengFUeqi1rGk1uLXZblbyiPwIAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMXJuAWuzewJuH4Zk3AgEQgDsRiGEO9Jocs7OMbDxOeKjuXUmT1lRAXTW1jlxxoM/VUdsE47xNZmFP3gPRmycDR6bOh1fybZJmBFdQPw==
