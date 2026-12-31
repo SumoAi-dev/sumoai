@@ -21,7 +21,8 @@ export type AiQuestion = {
 export type AiDecision = { itemKey: string; chip: string; label: string };
 
 // AI 에게 넘기는 단체방 대화 한 줄
-export type AiChatLogMessage = { author: string; text: string };
+// id 는 DB 메시지 id. 나중 메시지일수록 크다. 새 메시지를 셀 때 쓴다.
+export type AiChatLogMessage = { id?: string; author: string; text: string };
 
 // 한 번에 넘기는 대화 양. 너무 길면 비용 · 시간이 커진다.
 export const MAX_AI_CHAT_MESSAGES = 300;
@@ -36,17 +37,12 @@ export function clipAiText(text: string): string {
 export function toAiRequestMessages(messages: AiChatLogMessage[]): AiChatLogMessage[] {
   const clipped = messages
     .map((message) => ({
+      ...message,
       author: clipAiText(message.author),
       text: clipAiText(message.text),
     }))
     .filter((message) => message.author.length > 0 && message.text.length > 0);
   return keepAnalyzableMessages(clipped).slice(-MAX_AI_CHAT_MESSAGES);
-}
-
-export function aiChatWindowKey(messages: AiChatLogMessage[]): string {
-  return toAiRequestMessages(messages)
-    .map((message) => `${message.author}\0${message.text}`)
-    .join('\n');
 }
 
 // 정리본 세 줄. 고른 답은 해당 줄에 반영하고, 짝이 없을 때만 뒤에 붙는다.
@@ -96,6 +92,8 @@ export type AiSummaryResponse = {
   // 이 정리본의 id. 건너뛴 응답에는 서버에 저장된 정리본의 id 가 오고, 저장된 게 없으면 빠진다.
   // 앱은 마지막으로 반영한 id 와 비교해, 응답이 끊겨 못 받은 정리본인지 가린다.
   summaryId?: string;
+  // 이 정리본에 들어간 마지막 메시지 id. 앱은 이 뒤로 새 메시지를 센다.
+  lastMessageId?: string;
 };
 
 // 나만 보는 AI 대화 한 줄 (DB AiMessage 의 role 과 같다)

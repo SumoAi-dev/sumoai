@@ -23,7 +23,7 @@ const AGREEMENT_EMOJI =
 
 const GUIDE_LINE = /^(?:AI가 .+ 기록하고 있어요|방금 대화를 정리하고 있어요)$/;
 
-// 필터를 거친 메시지가 이만큼 쌓이면 자동 분석을 돌린다.
+// 마지막 AI 호출 뒤 잡담을 뺀 새 메시지가 이만큼 쌓이면 자동으로 AI 를 부른다.
 export const MIN_AUTO_ANALYZE_MESSAGES = 10;
 // 요약에서 뽑는 미정 질문 수
 export const MAX_SUMMARY_QUESTIONS = 5;
@@ -66,6 +66,17 @@ export function keepAnalyzableMessages(messages: AiChatLogMessage[]): AiChatLogM
 
 export function countAnalyzableMessages(messages: AiChatLogMessage[]): number {
   return keepAnalyzableMessages(messages).length;
+}
+
+// lastMessageId 뒤에 온 새 메시지 수. 잡담은 빼고, 기준이 없으면 모두 새 메시지로 센다.
+// 최근 300개만 보내서 개수의 차이로는 셀 수 없다. id 는 나중에 저장된 것일수록 크다.
+export function countNewMessages(
+  messages: AiChatLogMessage[],
+  lastMessageId: string | undefined,
+): number {
+  const analyzable = keepAnalyzableMessages(messages);
+  if (lastMessageId === undefined) return analyzable.length;
+  return analyzable.filter((message) => Number(message.id) > Number(lastMessageId)).length;
 }
 
 export function hasEnoughToAutoAnalyze(messages: AiChatLogMessage[]): boolean {

@@ -21,6 +21,11 @@ const roomTitle = z
   .transform((value) => (value || '채팅방').slice(0, MAX_AI_TEXT_LENGTH));
 const chatMessage = z.object({ author: text, text });
 const chatLog = z.array(chatMessage).transform((messages) => messages.slice(-MAX_AI_CHAT_MESSAGES));
+// 자동 요약은 id 로 새 메시지를 세므로 요약 요청에는 id 가 꼭 있어야 한다.
+const summaryChatLog = z
+  .array(chatMessage.extend({ id: z.string().regex(/^\d{1,19}$/) }))
+  .min(1)
+  .transform((messages) => messages.slice(-MAX_AI_CHAT_MESSAGES));
 const filledChatLog = chatLog.pipe(z.array(chatMessage).min(1));
 
 // 요약에 넣는 고른 답 수. 넘으면 오래된 것부터 뺀다.
@@ -28,7 +33,7 @@ const MAX_DECISIONS = 50;
 
 const SummaryBody = z.object({
   roomTitle,
-  messages: filledChatLog,
+  messages: summaryChatLog,
   roomId: z.string().trim().min(1).max(100).optional(),
   trigger: z.enum(['manual', 'auto']).optional(),
   decisions: z
