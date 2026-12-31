@@ -36,6 +36,9 @@ const schema = z.object({
     .pipe(z.array(z.string().regex(SHA256_FINGERPRINT_PATTERN))),
   // 초대 안내 페이지의 "앱 설치하기" 주소. 비우면 버튼이 나오지 않는다.
   APP_INSTALL_URL: z.union([z.literal(''), z.url({ protocol: /^https$/ })]).default(''),
+  // Resend(메일 발송) API 키와 보내는 주소. 비어 있으면 개발에서는 인증번호를 콘솔에 찍고, 운영에서는 에러를 낸다.
+  RESEND_API_KEY: z.string().default(''),
+  MAIL_FROM: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -61,6 +64,8 @@ export const env = {
     parsed.data.DEV_LOGIN_ENABLED === 'true',
     process.env.NODE_ENV,
   ),
+  resendApiKey: parsed.data.RESEND_API_KEY,
+  mailFrom: parsed.data.MAIL_FROM,
 };
 
 export type Env = typeof env;

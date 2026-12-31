@@ -44,6 +44,7 @@ export type ApiErrorCode =
   | 'INVITE_EXPIRED' // 410 만료된 초대 코드
   | 'GOOGLE_AUTH_NOT_CONFIGURED' // 500 서버에 구글 클라이언트 ID 설정이 없음
   | 'MAIL_NOT_CONFIGURED' // 500 서버에 메일 발송 설정이 없음
+  | 'MAIL_SEND_FAILED' // 502 메일을 보내지 못함
   | 'AI_FAILED' // 502 AI 응답을 받지 못함
   | 'INTERNAL_ERROR'; // 500 그 밖의 서버 오류
 
