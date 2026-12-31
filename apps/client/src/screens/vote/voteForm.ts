@@ -43,6 +43,15 @@ export function createEmptyOption(): VoteFormOption {
   return { key: `new-${nextOptionNumber}`, savedId: null, text: '', description: '' };
 }
 
+// 만들기 화면의 처음 선택지. 글이 최소 개수보다 적으면 빈 칸으로 채운다.
+export function createOptions(titles: readonly string[]): VoteFormOption[] {
+  const count = Math.max(titles.length, VOTE_RULES.minOptionCount);
+  return Array.from({ length: count }, (_, index) => ({
+    ...createEmptyOption(),
+    text: titles[index] ?? '',
+  }));
+}
+
 export function toFormOptions(vote: VoteDetailResponse): VoteFormOption[] {
   return vote.options.map((option) => ({
     key: option.id,

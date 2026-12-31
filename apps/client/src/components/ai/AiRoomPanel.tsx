@@ -38,8 +38,8 @@ interface AiRoomPanelProps {
   // AI 가 읽을 단체방 대화. 바뀔 때마다 같은 배열을 넘긴다. 없으면 예시 대화.
   chatLog?: AiChatLogMessage[];
   onClose: () => void;
-  // 「투표로 묻기」를 누른 질문의 itemKey 를 넘긴다
-  onAskVote: (itemKey: string) => void;
+  // 질문 카드의 「투표로 묻기」. 그 질문으로 투표 초안을 채울 수 있게 질문을 넘긴다.
+  onAskVote: (item: OpenItem) => void;
   // 있으면 공유 창의 보내기가 채팅방에 글을 올린다. 없으면 창만 닫는다.
   onShareToRoom?: (text: string) => void;
 }

@@ -34,9 +34,11 @@ import { useMessageSuggestions } from '@/hooks/useMessageSuggestions';
 import { useRoomChat } from '@/hooks/useRoomChat';
 import { postReport } from '@/lib/api';
 import { toAppError } from '@/lib/appError';
+import type { OpenItem } from '@/mocks/aiMock';
 import { useAuth } from '@/providers/AuthProvider';
 import { useIsSocketConnected } from '@/providers/SocketProvider';
 import { useToast } from '@/providers/ToastProvider';
+import { toVoteAiDraftParams } from '@/screens/vote/voteAiDraft';
 import { theme } from '@/styles/theme';
 import { goBackOrReplace } from '@/utils/goBackOrReplace';
 import { mergeMessages } from '@/utils/mergeMessages';
@@ -147,9 +149,9 @@ export default function ChatRoomScreen() {
   };
   const handleAiOpen = () => router.setParams({ ai: '1' });
   const handleAiClose = () => router.setParams({ ai: undefined });
-  // itemKey: 어느 AI 질문으로 만드는 투표인지. 마감되면 AI 정리가 이 키로 결과를 찾는다.
-  const handleVoteCreatePress = (itemKey: string) =>
-    router.push({ pathname: '/vote/create', params: { roomId, itemKey } });
+  // AI 질문으로 채운 투표 만들기 화면을 연다. itemKey 도 같이 넘겨서, 마감되면 AI 정리가 이 키로 결과를 찾는다.
+  const handleAskVote = (item: OpenItem) =>
+    router.push({ pathname: '/vote/create', params: { roomId, ...toVoteAiDraftParams(item) } });
   // AI 답변 · 요약을 내 메시지로 방에 보낸다. 방 사람들 모두에게 보인다.
   const handleShareToRoom = (text: string) => {
     sendMessage(text);
@@ -259,7 +261,7 @@ export default function ChatRoomScreen() {
             memberCount={memberCount}
             chatLog={chatLog}
             onClose={handleAiClose}
-            onAskVote={handleVoteCreatePress}
+            onAskVote={handleAskVote}
             onShareToRoom={handleShareToRoom}
           />
         )}
