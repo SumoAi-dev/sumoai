@@ -9,6 +9,7 @@ import { toAppError } from '@/lib/appError';
 import { useAuth } from '@/providers/AuthProvider';
 import { useToast } from '@/providers/ToastProvider';
 import VoteCreateScreen from '@/screens/vote/VoteCreateScreen';
+import { parseVoteAiDraft } from '@/screens/vote/voteAiDraft';
 import { getServerFormErrors } from '@/screens/vote/voteErrors';
 import {
   isSameAsRequest,
@@ -28,13 +29,25 @@ import {
 
 // /vote/create?roomId=1 → 투표 만들기
 // itemKey: AI 질문 카드의 「투표로 묻기」로 들어왔을 때 그 질문의 키 (AiQuestion.itemKey)
+// topic · options · reason: 그 질문으로 채운 초안 (toVoteAiDraftParams). 없으면 빈 칸에서 시작한다.
 export default function VoteCreateRoute() {
   const router = useRouter();
   const { showToast } = useToast();
   const { user } = useAuth();
   const now = useNow();
-  const params = useLocalSearchParams<{ roomId?: string; itemKey?: string }>();
+  const params = useLocalSearchParams<{
+    roomId?: string;
+    itemKey?: string;
+    topic?: string;
+    options?: string;
+    reason?: string;
+  }>();
   const chatRoomId = getRouteParam(params.roomId);
+  const aiDraft = parseVoteAiDraft({
+    topic: getRouteParam(params.topic),
+    options: getRouteParam(params.options),
+    reason: getRouteParam(params.reason),
+  });
   const roomId = toServerRoomId(chatRoomId);
   const createVote = useCreateVoteMutation(roomId);
   // 이 화면에서는 몇 번을 눌러도 같은 번호를 보낸다. 답을 못 받아 다시 눌러도 서버가 투표를 하나만 만든다.
@@ -47,6 +60,7 @@ export default function VoteCreateRoute() {
       isMultipleChoice: draft.isMultipleChoice,
       deadline: draft.deadline.toISOString(),
       itemKey: getRouteParam(params.itemKey) ?? null,
+      ...(aiDraft && { isAiGenerated: true, reason: aiDraft.reason }),
     };
     // 화면을 나갔다 와서 같은 내용으로 다시 만들면, 성공했다는 답을 못 받은 그 요청의 번호를 이어서 쓴다
     const requestKey = toVoteRequestKey(user?.id ?? '', roomId, content);
@@ -91,6 +105,7 @@ export default function VoteCreateRoute() {
   return (
     <VoteCreateScreen
       now={now}
+      aiDraft={aiDraft}
       isSubmitting={createVote.isPending || createVote.isSuccess}
       onBackPress={() =>
         goBackOrReplace(

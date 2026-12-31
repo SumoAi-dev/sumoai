@@ -1,6 +1,7 @@
 import type {
   CreateVoteRequest,
   UpdateVoteRequest,
+  VoteClosedPayload,
   VoteCloseReason,
   VoteDetailResponse,
   VoteOptionInput,
@@ -56,12 +57,15 @@ type VoteTransactionRepositories = {
 
 // 테스트에서 메모리 저장소를 넣을 수 있게 쓰는 메서드만 받는다.
 type Deps = {
-  voteRepository: Pick<VoteRepository, 'findExpiredOpenVoteIds'>;
+  voteRepository: Pick<VoteRepository, 'findExpiredOpenVoteIds' | 'findClosedResults'>;
   transactionRepository: TransactionRunner<VoteTransactionRepositories>;
 };
 
 // 수정할 때 받는 선택지 한 칸. id 가 있으면 기존 선택지다.
 type UpdateOptionInput = VoteOptionInput & { id?: string };
+
+// AI 질문에서 만든 투표의 결과. answer 는 정해진 답이고, 아무도 투표하지 않았으면 null 이다.
+export type ClosedVoteResult = { itemKey: string; topic: string; answer: string | null };
 
 function notFound() {
   return new HttpError(404, 'NOT_FOUND', '찾을 수 없습니다.');
@@ -124,6 +128,14 @@ function toOptionInput(option: VoteOptionInput, position: number) {
 
 function isSameOption(saved: VoteOptionRecord, input: UpdateOptionInput): boolean {
   return saved.label === input.title && (saved.description ?? '') === (input.description ?? '');
+}
+
+function toAnswer(winners: VoteClosedPayload['winners']): string | null {
+  if (winners.length === 0) {
+    return null;
+  }
+  const titles = winners.map((winner) => winner.title).join(', ');
+  return winners.length > 1 ? `${titles} (동점)` : titles;
 }
 
 // 투표: 만들기 · 보기 · 투표하기 · 수정 · 삭제 (명세 28~32) · 마감
@@ -397,6 +409,23 @@ export class VoteService {
         }
       }
     }
+  }
+
+  // AI 요약에 넣을 투표 결과. 방 멤버인지는 부르는 쪽이 먼저 확인한다.
+  async listClosedResults(roomId: number): Promise<ClosedVoteResult[]> {
+    const results = new Map<string, ClosedVoteResult>();
+    for (const { topic, payload } of await this.voteRepository.findClosedResults(roomId)) {
+      // 직접 만든 투표는 이어진 AI 질문이 없다
+      if (payload.itemKey !== null) {
+        // 같은 질문으로 다시 투표했으면 나중 결과로 덮어쓴다
+        results.set(payload.itemKey, {
+          itemKey: payload.itemKey,
+          topic,
+          answer: toAnswer(payload.winners),
+        });
+      }
+    }
+    return [...results.values()];
   }
 
   private async tryCloseVote(voteId: number, now: Date): Promise<boolean> {

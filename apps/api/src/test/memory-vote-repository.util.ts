@@ -1,5 +1,6 @@
 import type { VoteClosedPayload, VoteCloseReason, VoteDeletedPayload } from '@sumo-ai/shared';
 import type {
+  ClosedVoteRecord,
   CreateVoteInput,
   CreateVoteOptionInput,
   RoomMemberName,
@@ -149,6 +150,20 @@ export class MemoryVoteRepository {
     };
     this.messages.set(message.id, message);
     return { id: message.id, createdAt: message.createdAt };
+  }
+
+  async findClosedResults(roomId: number): Promise<ClosedVoteRecord[]> {
+    const results = [...this.messages.values()].flatMap((message) =>
+      message.roomId === roomId &&
+      message.type === 'vote_closed' &&
+      message.payload !== null &&
+      'winners' in message.payload
+        ? [{ topic: message.content, payload: message.payload }]
+        : [],
+    );
+    const closedAtOf = ({ payload }: ClosedVoteRecord) =>
+      this.votes.get(payload.voteId)?.closedAt?.getTime() ?? 0;
+    return results.toSorted((a, b) => closedAtOf(a) - closedAtOf(b));
   }
 
   async clearClosedMessage(roomId: number, voteId: number): Promise<void> {

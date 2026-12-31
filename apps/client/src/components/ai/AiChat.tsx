@@ -17,7 +17,7 @@ import {
   ShareToChatIcon,
 } from '@/components/icons/Icons';
 import Toast from '@/components/ui/Toast';
-import type { AiChatMessage, Summary } from '@/mocks/aiMock';
+import type { AiChatMessage, OpenItem, Summary } from '@/mocks/aiMock';
 import { theme } from '@/styles/theme';
 
 // AI 창 안쪽: 세 줄 요약 · AI 와의 1:1 대화 · 칩 · 입력창 · 자판 자리 AI 의견
@@ -33,7 +33,7 @@ type AiChatProps = {
   onSummarize: () => void;
   onAskAbout: (openItemId: string) => void;
   onAnswer: (openItemId: string, optionIndex: number) => void;
-  onAskVote: (openItemId: string) => void;
+  onAskVote: (item: OpenItem) => void;
   onSkip: (openItemId: string) => void;
   onChangeLine: (index: number, text: string) => void;
   onRetrySummary: () => void;
@@ -137,7 +137,7 @@ function AiChat({
               position={summary.questions.indexOf(item) + 1}
               total={summary.questions.length}
               onAnswer={(index) => onAnswer(item.id, index)}
-              onAskVote={() => onAskVote(item.id)}
+              onAskVote={() => onAskVote(item)}
               onSkip={() => onSkip(item.id)}
             />
           </AiRow>

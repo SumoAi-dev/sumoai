@@ -14,6 +14,10 @@ function useVoteCacheUpdate() {
     // 저장하기 전에 출발한 새로고침이 늦게 도착해 방금 저장한 값을 옛 값으로 덮지 않게 멈춘다
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, vote);
+    // 투표를 만들거나 마감하면 채팅방에 메시지가 생긴다. 아래에 열려 있는 채팅방이 새로 받게 한다.
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.rooms.messages(user?.id ?? null, vote.roomId),
+    });
   };
 }
 

@@ -5,15 +5,19 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Button from '@/components/ui/Button';
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import AddOptionButton from '@/screens/vote/components/form/AddOptionButton';
+import AiTipButton from '@/screens/vote/components/form/AiTipButton';
 import DeadlineEditor, {
   type DeadlineEditorHandle,
 } from '@/screens/vote/components/form/DeadlineEditor';
 import FieldErrorText from '@/screens/vote/components/form/FieldErrorText';
+import FormNoticeBox from '@/screens/vote/components/form/FormNoticeBox';
 import MultipleChoiceRow from '@/screens/vote/components/form/MultipleChoiceRow';
 import VoteInputField from '@/screens/vote/components/form/VoteInputField';
 import { getQuickChipDeadline } from '@/screens/vote/quickDeadline';
+import type { VoteAiDraft } from '@/screens/vote/voteAiDraft';
 import {
   createEmptyOption,
+  createOptions,
   NO_FORM_ERRORS,
   validateDraft,
   type VoteDraft,
@@ -24,22 +28,30 @@ import { theme } from '@/styles/theme';
 interface VoteCreateScreenProps {
   // 달력의 오늘 · 빠른 선택 칩 계산 기준
   now: Date;
+  // AI 질문으로 채운 초안. 없으면 null (빈 칸에서 시작한다). 처음 한 번만 쓴다.
+  aiDraft: VoteAiDraft | null;
   isSubmitting: boolean;
   onBackPress: () => void;
   // 서버가 입력을 거절하면 칸별 문구를 돌려준다
   onSubmit: (draft: VoteDraft) => Promise<VoteFormErrors>;
 }
 
-// 투표 만들기. 빈 칸에서 시작한다.
-// TODO: AI 투표 초안 API(명세 27)가 생기면 AI 가 채운 값과 「AI가 채팅을 읽고 만들었어요」 안내
-//       (AiTipButton · FormNoticeBox tone="ai")를 여기에 붙인다.
-function VoteCreateScreen({ now, isSubmitting, onBackPress, onSubmit }: VoteCreateScreenProps) {
+// 투표 만들기. 빈 칸에서 시작하고, AI 초안이 있으면 채운 채로 시작한다 (AI 가 채운 칸은 연파랑).
+function VoteCreateScreen({
+  now,
+  aiDraft,
+  isSubmitting,
+  onBackPress,
+  onSubmit,
+}: VoteCreateScreenProps) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const deadlineEditorRef = useRef<DeadlineEditorHandle>(null);
 
-  const [topic, setTopic] = useState('');
-  const [options, setOptions] = useState(() => [createEmptyOption(), createEmptyOption()]);
+  const [topic, setTopic] = useState(aiDraft?.topic ?? '');
+  const [initialOptions] = useState(() => createOptions(aiDraft?.optionTitles ?? []));
+  const [options, setOptions] = useState(initialOptions);
+  const [isTipOpen, setIsTipOpen] = useState(true);
   const [isMultipleChoice, setIsMultipleChoice] = useState(false);
   // 처음 마감은 다음 날 00:00. 칩을 켰다가 끄면 이 값으로 돌아온다.
   const [initialDeadline] = useState(() => getQuickChipDeadline('tonight', now));
@@ -86,11 +98,24 @@ function VoteCreateScreen({ now, isSubmitting, onBackPress, onSubmit }: VoteCrea
         contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.label}>주제</Text>
+        {aiDraft && isTipOpen ? (
+          <FormNoticeBox
+            tone="ai"
+            title="AI가 채팅을 읽고 만들었어요"
+            description={aiDraft.reason ?? '확인하고 고친 뒤 투표를 만들어 주세요.'}
+          />
+        ) : null}
+
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>주제</Text>
+          {aiDraft ? (
+            <AiTipButton isOpen={isTipOpen} onPress={() => setIsTipOpen((current) => !current)} />
+          ) : null}
+        </View>
         <VoteInputField
           value={topic}
           placeholder="주제를 입력해주세요"
-          tone="new"
+          tone={aiDraft ? 'ai' : 'new'}
           maxLength={VOTE_RULES.topicMaxLength}
           hasError={errors.topic !== null}
           onChangeText={handleTopicChange}
@@ -103,7 +128,11 @@ function VoteCreateScreen({ now, isSubmitting, onBackPress, onSubmit }: VoteCrea
             key={option.key}
             value={option.text}
             placeholder={`${index + 1}번 선택지`}
-            tone="new"
+            tone={
+              initialOptions.some((initial) => initial.key === option.key && initial.text !== '')
+                ? 'ai'
+                : 'new'
+            }
             optionNumber={index + 1}
             maxLength={VOTE_RULES.optionTitleMaxLength}
             onChangeText={(text) => handleOptionChange(option.key, text)}
@@ -164,6 +193,11 @@ const styles = StyleSheet.create({
   label: {
     ...theme.typography.body14Medium,
     color: theme.color.text.primary,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space.sm,
   },
   sectionGap: {
     marginTop: 10,

@@ -41,6 +41,7 @@ function AiQuestionCard({
       </View>
       <Text style={styles.question}>{item.question}</Text>
       <Text style={styles.evidence}>근거 · {item.evidence}</Text>
+      {item.hasNoVotes && <Text style={styles.noVotes}>아무도 투표하지 않았어요</Text>}
 
       {item.options.map((option, index) => {
         const isSelected = index === selectedIndex;
@@ -112,6 +113,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.space.sm,
     borderRadius: 6,
     backgroundColor: theme.color.bg.surface,
+  },
+  noVotes: {
+    ...theme.typography.small12,
+    color: theme.color.text.secondary,
+    paddingHorizontal: theme.space.sm,
   },
   option: {
     flexDirection: 'row',

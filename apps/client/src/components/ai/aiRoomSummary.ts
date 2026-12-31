@@ -21,6 +21,11 @@ export function withDecision(decisions: Decision[], decision: Decision): Decisio
   return [...decisions.filter((current) => current.itemKey !== decision.itemKey), decision];
 }
 
+// 투표로 정해진 항목은 전에 고른 답을 버린다. 투표 결과를 따른다.
+export function withoutVoted(decisions: Decision[], voteDecisions: Decision[]): Decision[] {
+  return decisions.filter((decision) => !findDecision(voteDecisions, decision.itemKey));
+}
+
 export function reapplyDecisions(lines: string[], decisions: Decision[]): string[] {
   return decisions.reduce(
     (next, decision, index) =>

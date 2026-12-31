@@ -17,6 +17,7 @@ import {
   findDecision,
   reapplyDecisions,
   withDecision,
+  withoutVoted,
   type Decision,
   shouldAnnounceSummary,
 } from '@/components/ai/aiRoomSummary';
@@ -37,7 +38,8 @@ interface AiRoomPanelProps {
   // AI 가 읽을 단체방 대화. 바뀔 때마다 같은 배열을 넘긴다. 없으면 예시 대화.
   chatLog?: AiChatLogMessage[];
   onClose: () => void;
-  onAskVote: () => void;
+  // 질문 카드의 「투표로 묻기」. 그 질문으로 투표 초안을 채울 수 있게 질문을 넘긴다.
+  onAskVote: (item: OpenItem) => void;
   // 있으면 공유 창의 보내기가 채팅방에 글을 올린다. 없으면 창만 닫는다.
   onShareToRoom?: (text: string) => void;
 }
@@ -112,8 +114,10 @@ function AiRoomPanel({
     initialSummaryId: saved?.summaryId,
     initialLastMessageId: saved?.lastMessageId,
     // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 반영한다.
-    onNewSummary: (questionCount) => {
+    // 투표 결과 문장은 서버가 lines 에 넣어 보내므로 여기서 또 붙이지 않는다.
+    onNewSummary: (questionCount, voteDecisions) => {
       setMessages((current) => messagesAfterNewSummary(current, questionCount));
+      decisions.current = withoutVoted(decisions.current, voteDecisions);
       if (decisions.current.length === 0) return;
       roomAi.setSummary((current) => ({
         ...current,

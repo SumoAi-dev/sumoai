@@ -61,6 +61,9 @@ export type CreateVoteOptionInput = Pick<VoteOptionRecord, 'label' | 'descriptio
 
 export type UpdateVoteInput = Partial<Pick<VoteRecord, 'title' | 'isMultiSelect' | 'deadlineAt'>>;
 
+// 마감된 투표 하나의 결과. topic 은 투표 주제다.
+export type ClosedVoteRecord = { topic: string; payload: VoteClosedPayload };
+
 type Deps = { db: DbQuery };
 
 function toVote(row: VoteRecord): VoteRecord {
@@ -100,6 +103,13 @@ function getPayloadVoteId(payload: unknown): unknown {
   return typeof payload === 'object' && payload !== null && 'voteId' in payload
     ? payload.voteId
     : null;
+}
+
+// 삭제한 투표는 { voteId, isDeleted } 만 남아 있어서 여기서 걸러진다
+function isVoteClosedPayload(payload: unknown): payload is VoteClosedPayload {
+  return (
+    typeof payload === 'object' && payload !== null && 'itemKey' in payload && 'winners' in payload
+  );
 }
 
 export class VoteRepository {
@@ -195,6 +205,27 @@ export class VoteRepository {
       payload: input.payload,
     });
     return { id: row.id, createdAt: row.createdAt };
+  }
+
+  // 이 방에서 마감된 투표 결과. 먼저 마감된 것부터. 삭제한 투표는 뺀다.
+  // 스케줄러가 늦게 돌면 먼저 끝난 투표의 메시지가 나중에 생기므로, 메시지 순서가 아니라 실제 마감 시각으로 정렬한다.
+  async findClosedResults(roomId: number): Promise<ClosedVoteRecord[]> {
+    const rows = await this.db.orm.public.Message.where({ roomId, type: 'vote_closed' })
+      .orderBy((message) => message.id.asc())
+      .all();
+    const results = rows.flatMap((row) =>
+      isVoteClosedPayload(row.payload) ? [{ topic: row.content ?? '', payload: row.payload }] : [],
+    );
+    if (results.length === 0) {
+      return [];
+    }
+    const votes = await this.db.orm.public.Vote.where((vote) =>
+      vote.id.in(results.map(({ payload }) => payload.voteId)),
+    ).all();
+    const closedAtById = new Map(votes.map((vote) => [vote.id, vote.closedAt?.getTime() ?? 0]));
+    const closedAtOf = ({ payload }: ClosedVoteRecord) => closedAtById.get(payload.voteId) ?? 0;
+    // 마감 시각이 같으면 메시지 순서를 지킨다
+    return results.toSorted((a, b) => closedAtOf(a) - closedAtOf(b));
   }
 
   // 삭제한 투표의 결과 메시지에서 결과를 지운다. 방의 마지막 메시지 · 읽은 위치가 메시지 id 를 기억하므로 줄은 남긴다.

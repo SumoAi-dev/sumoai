@@ -764,6 +764,208 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function voted(answer: string | null) {
+  return [{ itemKey: 'kyoto-day', topic: '교토는 며칠째에?', answer }];
+}
+
+describe('AiService.summarize 투표 결과', () => {
+  const kyoto = questionWithChip('교토는?', '교토는 며칠째에 갈까요?', 'kyoto-day');
+  const budget = questionWithChip('예산은?', '예산은 얼마로 할까요?', 'budget');
+  const parse = {
+    stop_reason: 'end_turn',
+    parsed_output: { lines: ['오사카'], questions: [kyoto, budget] },
+  };
+
+  it('투표로 정해진 답을 AI 에 알리고, AI 가 또 물어도 그 질문은 뺀다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+
+    const summary = await service.summarize(USER_ID, chat, voted('2일차, 3일차 (동점)'));
+
+    expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
+      'kyoto-day (교토는 며칠째에?): 2일차, 3일차 (동점)',
+    );
+    expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
+      'voteLines 에 한 문장씩만',
+    );
+    expect(summary.questions.map(({ itemKey }) => itemKey)).toEqual(['budget']);
+    expect(summary.voteDecisions).toEqual([
+      { itemKey: 'kyoto-day', chip: '교토는 며칠째에?', label: '2일차, 3일차 (동점)' },
+    ]);
+  });
+
+  it('내가 고른 답과 투표 결과가 다르면 투표 결과를 따른다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+    const decisions = [{ itemKey: 'kyoto-day', chip: '교토는?', label: '안 가기' }];
+
+    await service.summarize(USER_ID, { ...chat, decisions }, voted('3일차'));
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('3일차');
+    expect(prompt).not.toContain('안 가기');
+  });
+
+  it('아무도 투표하지 않았으면 질문을 남기고 hasNoVotes 를 붙인다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+
+    const summary = await service.summarize(USER_ID, chat, voted(null));
+
+    expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
+      '아무도 투표하지 않은 항목',
+    );
+    expect(summary.questions.map(({ itemKey, hasNoVotes }) => [itemKey, hasNoVotes])).toEqual([
+      ['kyoto-day', true],
+      ['budget', undefined],
+    ]);
+    expect(summary.voteDecisions).toEqual([]);
+  });
+
+  it('아무도 투표하지 않았어도 내가 답을 골랐으면 그 답을 정해진 것으로 본다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+    const decisions = [{ itemKey: 'kyoto-day', chip: '교토는?', label: '3일차' }];
+
+    await service.summarize(USER_ID, { ...chat, decisions }, voted(null));
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('kyoto-day (교토는?): 3일차');
+    expect(prompt).not.toContain('아무도 투표하지 않은 항목');
+  });
+
+  it('대화가 그대로여도 투표가 새로 끝났으면 직접 누른 요약은 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+    const calls = client.beta.messages.parse;
+
+    await service.summarize(USER_ID, chat);
+    await service.summarize(USER_ID, chat, voted(null));
+    expect(calls).toHaveBeenCalledTimes(2);
+    await service.summarize(USER_ID, chat, voted('3일차'));
+    expect(calls).toHaveBeenCalledTimes(3);
+
+    // 이미 반영한 결과면 다시 부르지 않고, 저장해 둔 결과를 같이 돌려준다
+    const skipped = await service.summarize(USER_ID, chat, voted('3일차'));
+    expect(calls).toHaveBeenCalledTimes(3);
+    expect(skipped).toMatchObject({ status: 'skipped', voteDecisions: [{ label: '3일차' }] });
+  });
+});
+
+function voteReply(voteLines?: { itemKey: string; line: string }[]) {
+  return {
+    stop_reason: 'end_turn',
+    parsed_output: { lines: ['오사카로 가요'], questions: [], voteLines },
+  };
+}
+
+describe('AiService.summarize 투표 결과 문장', () => {
+  const tie = '2일차, 3일차 (동점)';
+  it('AI 가 쓴 투표 결과 문장을 요약 뒤에 한 번만 붙이고, 모르는 항목의 문장은 버린다', async () => {
+    const { service } = fakeAnthropic({
+      parse: voteReply([
+        { itemKey: 'unknown', line: '없는 투표예요' },
+        { itemKey: 'kyoto-day', line: '교토는 2일차와 3일차가 **동점**이에요' },
+      ]),
+    });
+
+    const summary = await service.summarize(USER_ID, chat, voted(tie));
+
+    expect(summary.lines).toEqual(['오사카로 가요', '교토는 2일차와 3일차가 동점이에요']);
+  });
+
+  it.each([
+    [tie, '"교토는 며칠째에?" 투표는 2일차, 3일차 동점이에요.'],
+    ['3일차', '"교토는 며칠째에?" 투표에서 3일차 의견이 가장 많았어요.'],
+  ])('AI 가 투표 결과를 빠뜨리면 괄호 표시 없는 문장으로 채운다: %s', async (answer, line) => {
+    const { service } = fakeAnthropic({ parse: voteReply() });
+
+    const summary = await service.summarize(USER_ID, chat, voted(answer));
+
+    expect(summary.lines).toEqual(['오사카로 가요', line]);
+  });
+
+  it('다시 정리할 때 지난 투표 결과 문장은 이전 정리에 넣지 않는다', async () => {
+    const line = '교토는 3일차에 가기로 했어요';
+    const { client, service } = fakeAnthropic({
+      parse: voteReply([{ itemKey: 'kyoto-day', line }]),
+    });
+    await service.summarize(USER_ID, chat, voted('3일차'));
+
+    const messages = [...chat.messages, { author: '민지', text: '숙소는 난바 쪽이 좋겠어' }];
+    await service.summarize(USER_ID, { ...chat, messages }, voted('3일차'));
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('이전 정리:\\n오사카로 가요');
+    expect(prompt).not.toContain(line);
+  });
+});
+
+describe('AiService.summarize 투표 결과와 itemKey', () => {
+  it('내가 고른 답과 같은 답으로 투표가 끝나도 다시 정리하고, 그다음은 건너뛴다', async () => {
+    const kyoto = questionWithChip('교토는?', '교토는 며칠째에 갈까요?', 'kyoto-day');
+    const { client, service } = fakeAnthropic({
+      parse: { stop_reason: 'end_turn', parsed_output: { lines: ['오사카'], questions: [kyoto] } },
+    });
+    const calls = client.beta.messages.parse;
+    const request = {
+      ...chat,
+      decisions: [{ itemKey: 'kyoto-day', chip: '교토는?', label: '3일차' }],
+    };
+
+    await service.summarize(USER_ID, request);
+    const summary = await service.summarize(USER_ID, request, voted('3일차'));
+
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(summary).toMatchObject({ questions: [], voteDecisions: [{ label: '3일차' }] });
+    await service.summarize(USER_ID, request, voted('3일차'));
+    expect(calls).toHaveBeenCalledTimes(2);
+  });
+
+  it('겹쳐서 -2 가 붙은 질문도 투표로 정해지면 빼고, 남은 질문의 키는 그대로 둔다', async () => {
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('숙소 예산은?', '숙소 예산은 얼마로 할까요?', 'budget'),
+            questionWithChip('교통 예산은?', '교통 예산은 얼마로 할까요?', 'budget'),
+            questionWithChip('쇼핑 예산은?', '쇼핑 예산은 얼마로 할까요?', 'budget'),
+          ],
+        },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat, [
+      { itemKey: 'budget-2', topic: '교통 예산은?', answer: '5만 원' },
+    ]);
+
+    expect(summary.questions.map(({ itemKey, chip }) => [itemKey, chip])).toEqual([
+      ['budget', '숙소 예산은?'],
+      ['budget-3', '쇼핑 예산은?'],
+    ]);
+  });
+
+  it('itemKey 는 겹쳐서 붙인 번호까지 투표 API 가 받는 100자를 넘지 않는다', async () => {
+    const longKey = 'a'.repeat(101);
+    const { service } = fakeAnthropic({
+      parse: {
+        stop_reason: 'end_turn',
+        parsed_output: {
+          lines: ['오사카'],
+          questions: [
+            questionWithChip('숙소는?', '숙소는?', longKey),
+            questionWithChip('저녁은?', '저녁은?', longKey),
+          ],
+        },
+      },
+    });
+
+    const summary = await service.summarize(USER_ID, chat);
+
+    expect(summary.questions.map(({ itemKey }) => itemKey)).toEqual([
+      'a'.repeat(100),
+      `${'a'.repeat(98)}-2`,
+    ]);
+  });
+});
+
 describe('AiService.reply', () => {
   it('앞쪽 AI 인사말을 빼고 user 부터 넘긴다', async () => {
     const { client, service } = fakeAnthropic({

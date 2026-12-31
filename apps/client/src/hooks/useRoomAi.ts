@@ -21,8 +21,8 @@ type UseRoomAiParams = {
   accessToken?: string | null;
   // 질문 카드에서 고른 답. 요약을 부르는 순간의 값을 읽는다.
   getDecisions?: () => AiDecision[];
-  // 새 정리본이 도착했을 때 (자동 · 직접 요약 모두). questionCount 는 새 질문 개수.
-  onNewSummary?: (questionCount: number) => void;
+  // 새 정리본이 도착했을 때 (자동 · 직접 요약 모두). questionCount 는 새 질문 개수, voteDecisions 는 투표로 정해진 답.
+  onNewSummary?: (questionCount: number, voteDecisions: AiDecision[]) => void;
   initialSummary?: Summary;
   initialSummaryId?: string;
   initialLastMessageId?: string;
@@ -109,7 +109,7 @@ export function useRoomAi({
         appliedSummaryIdRef.current = result.summaryId;
         setSummaryId(result.summaryId);
         setSummary({ status: 'idle', lines: result.lines, questions: result.questions });
-        onNewSummary?.(result.questions.length);
+        onNewSummary?.(result.questions.length, result.voteDecisions ?? []);
       } else {
         setSummary((current) => ({ ...current, status: 'idle' }));
       }

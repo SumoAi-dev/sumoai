@@ -3,13 +3,14 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '#middlewares';
 import { createTestApp } from '../test/create-test-app.util.ts';
-import type { AiService, RoomService } from '#services';
+import type { AiService, RoomService, VoteService } from '#services';
 import { roomNotFound } from '../services/room.service.ts';
 import { AiController } from './ai.controller.ts';
 
 function appWith(
   aiService: Partial<AiService>,
   assertMember: RoomService['assertMember'] = async () => {},
+  listClosedResults: VoteService['listClosedResults'] = async () => [],
 ) {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
@@ -20,6 +21,7 @@ function appWith(
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       aiService: aiService as AiService,
       roomService: { assertMember },
+      voteService: { listClosedResults },
       requireAuth: (_req, res, next) => {
         res.locals.userId = 'user-1';
         next();
@@ -63,7 +65,7 @@ describe('POST /ai/summary', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(summary);
     // 사용자는 본문이 아니라 로그인 정보에서 꺼내 넘긴다.
-    expect(summarize).toHaveBeenCalledWith('user-1', expect.objectContaining(body));
+    expect(summarize).toHaveBeenCalledWith('user-1', expect.objectContaining(body), []);
   });
 
   it('본문에 userId 를 넣어도 로그인한 사용자로 요약한다', async () => {
@@ -79,7 +81,34 @@ describe('POST /ai/summary', () => {
     expect(summarize).toHaveBeenCalledWith(
       'user-1',
       expect.not.objectContaining({ userId: 'someone-else' }),
+      [],
     );
+  });
+
+  it('멤버에게만 그 방의 투표 결과를 읽어 요약에 넘긴다', async () => {
+    const results = [{ itemKey: 'kyoto-day', topic: '교토는 며칠째에?', answer: '3일차' }];
+    const listClosedResults = vi.fn(async () => results);
+    const summarize = vi.fn(async () => ({
+      lines: [],
+      questions: [],
+      analyzedCount: 1,
+      status: 'ready' as const,
+    }));
+
+    await request(appWith({ summarize }, async () => {}, listClosedResults))
+      .post('/ai/summary')
+      .send({ ...body, roomId: '7' });
+    expect(listClosedResults).toHaveBeenCalledWith(7);
+    expect(summarize).toHaveBeenCalledWith('user-1', expect.anything(), results);
+
+    listClosedResults.mockClear();
+    const left = await request(
+      appWith({ summarize }, async () => Promise.reject(roomNotFound()), listClosedResults),
+    )
+      .post('/ai/summary')
+      .send({ ...body, roomId: '7' });
+    expect(left.status).toBe(404);
+    expect(listClosedResults).not.toHaveBeenCalled();
   });
 
   it('멤버는 요약을 받고, 방을 나가면 404 이고 요약하지 않는다', async () => {

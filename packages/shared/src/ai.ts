@@ -15,10 +15,15 @@ export type AiQuestion = {
   question: string;
   evidence: string;
   options: AiQuestionOption[];
+  // 이 질문으로 투표했지만 아무도 투표하지 않고 끝났으면 true
+  hasNoVotes?: boolean;
 };
 
 // 질문 카드에서 고른 답. itemKey 로 항목을 가른다. chip 은 화면에 보일 글자라 다른 항목과 겹칠 수 있다.
 export type AiDecision = { itemKey: string; chip: string; label: string };
+
+// itemKey 길이. 요약이 만든 키를 투표 만들기 API 가 그대로 받으므로 두 곳이 같은 값을 쓴다.
+export const MAX_AI_ITEM_KEY_LENGTH = 100;
 
 // AI 에게 넘기는 단체방 대화 한 줄
 // id 는 DB 메시지 id. 나중 메시지일수록 크다. 새 메시지를 셀 때 쓴다.
@@ -92,6 +97,8 @@ export type AiSummaryResponse = {
   // 이 정리본의 id. 건너뛴 응답에는 서버에 저장된 정리본의 id 가 오고, 저장된 게 없으면 빠진다.
   // 앱은 마지막으로 반영한 id 와 비교해, 응답이 끊겨 못 받은 정리본인지 가린다.
   summaryId?: string;
+  // 이 정리에 반영한 투표 결과. 같은 항목이면 내가 고른 답보다 이것을 따른다.
+  voteDecisions?: AiDecision[];
   // 이 정리본에 들어간 마지막 메시지 id. 앱은 이 뒤로 새 메시지를 센다.
   lastMessageId?: string;
 };
