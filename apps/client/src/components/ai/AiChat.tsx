@@ -33,7 +33,7 @@ type AiChatProps = {
   onSummarize: () => void;
   onAskAbout: (openItemId: string) => void;
   onAnswer: (openItemId: string, optionIndex: number) => void;
-  onAskVote: (openItemId: string) => void;
+  onAskVote: (itemKey: string) => void;
   onSkip: (openItemId: string) => void;
   onChangeLine: (index: number, text: string) => void;
   onRetrySummary: () => void;
@@ -137,7 +137,7 @@ function AiChat({
               position={summary.questions.indexOf(item) + 1}
               total={summary.questions.length}
               onAnswer={(index) => onAnswer(item.id, index)}
-              onAskVote={() => onAskVote(item.id)}
+              onAskVote={() => onAskVote(item.itemKey)}
               onSkip={() => onSkip(item.id)}
             />
           </AiRow>

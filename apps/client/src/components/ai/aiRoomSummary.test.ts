@@ -7,6 +7,7 @@ import {
   shouldAnnounceSummary,
   findDecision,
   withDecision,
+  withoutVoted,
 } from './aiRoomSummary';
 
 const confirm: AiChatMessage = { id: 'confirm', kind: 'confirm', text: '모두 정함' };
@@ -183,6 +184,23 @@ describe('칩이 같고 itemKey 가 다른 결정', () => {
     expect(linesWithDecision(lines, changed, lodging, decisions)).toEqual([
       '예산 80만 원',
       '예산은 · 100만 원',
+    ]);
+  });
+});
+
+describe('withoutVoted', () => {
+  it('투표로 정해진 항목은 전에 고른 답을 버리고, 다른 항목의 답은 남긴다', () => {
+    const picked = { itemKey: 'kyoto-day', chip: '교토는?', label: '안 가기' };
+    const budget = { itemKey: 'budget', chip: '예산은?', label: '80만 원' };
+    const vote = { itemKey: 'kyoto-day', chip: '교토는 며칠째에?', label: '3일차' };
+
+    const kept = withoutVoted([picked, budget], [vote]);
+
+    expect(kept).toEqual([budget]);
+    expect(reapplyDecisions(['오사카로 가요'], [...kept, vote])).toEqual([
+      '오사카로 가요',
+      '예산은 · 80만 원',
+      '교토는 며칠째에 · 3일차',
     ]);
   });
 });

@@ -39,6 +39,7 @@ export {
 export { ReportRepository, type NewReport, type ReportRecord } from './report.repository.ts';
 export {
   VoteRepository,
+  type ClosedVoteRecord,
   type CreateVoteInput,
   type CreateVoteOptionInput,
   type RoomMemberName,

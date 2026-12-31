@@ -681,6 +681,89 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function voted(answer: string | null) {
+  return [{ itemKey: 'kyoto-day', topic: '교토는 며칠째에?', answer }];
+}
+
+describe('AiService.summarize 투표 결과', () => {
+  const kyoto = questionWithChip('교토는?', '교토는 며칠째에 갈까요?', 'kyoto-day');
+  const budget = questionWithChip('예산은?', '예산은 얼마로 할까요?', 'budget');
+  const parse = {
+    stop_reason: 'end_turn',
+    parsed_output: { lines: ['오사카'], questions: [kyoto, budget] },
+  };
+
+  it('투표로 정해진 답을 AI 에 알리고, AI 가 또 물어도 그 질문은 뺀다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+
+    const summary = await service.summarize(USER_ID, chat, voted('2일차, 3일차 (동점)'));
+
+    expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
+      'kyoto-day (교토는 며칠째에?): 2일차, 3일차 (동점)',
+    );
+    expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
+      '투표가 동점으로 끝난 거야',
+    );
+    expect(summary.questions.map(({ itemKey }) => itemKey)).toEqual(['budget']);
+    expect(summary.voteDecisions).toEqual([
+      { itemKey: 'kyoto-day', chip: '교토는 며칠째에?', label: '2일차, 3일차 (동점)' },
+    ]);
+  });
+
+  it('내가 고른 답과 투표 결과가 다르면 투표 결과를 따른다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+    const decisions = [{ itemKey: 'kyoto-day', chip: '교토는?', label: '안 가기' }];
+
+    await service.summarize(USER_ID, { ...chat, decisions }, voted('3일차'));
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('3일차');
+    expect(prompt).not.toContain('안 가기');
+  });
+
+  it('아무도 투표하지 않았으면 질문을 남기고 hasNoVotes 를 붙인다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+
+    const summary = await service.summarize(USER_ID, chat, voted(null));
+
+    expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
+      '아무도 투표하지 않은 항목',
+    );
+    expect(summary.questions.map(({ itemKey, hasNoVotes }) => [itemKey, hasNoVotes])).toEqual([
+      ['kyoto-day', true],
+      ['budget', undefined],
+    ]);
+    expect(summary.voteDecisions).toEqual([]);
+  });
+
+  it('아무도 투표하지 않았어도 내가 답을 골랐으면 그 답을 정해진 것으로 본다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+    const decisions = [{ itemKey: 'kyoto-day', chip: '교토는?', label: '3일차' }];
+
+    await service.summarize(USER_ID, { ...chat, decisions }, voted(null));
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('kyoto-day (교토는?): 3일차');
+    expect(prompt).not.toContain('아무도 투표하지 않은 항목');
+  });
+
+  it('대화가 그대로여도 투표가 새로 끝났으면 직접 누른 요약은 다시 정리한다', async () => {
+    const { client, service } = fakeAnthropic({ parse });
+    const calls = client.beta.messages.parse;
+
+    await service.summarize(USER_ID, chat);
+    await service.summarize(USER_ID, chat, voted(null));
+    expect(calls).toHaveBeenCalledTimes(2);
+    await service.summarize(USER_ID, chat, voted('3일차'));
+    expect(calls).toHaveBeenCalledTimes(3);
+
+    // 이미 반영한 결과면 다시 부르지 않고, 저장해 둔 결과를 같이 돌려준다
+    const skipped = await service.summarize(USER_ID, chat, voted('3일차'));
+    expect(calls).toHaveBeenCalledTimes(3);
+    expect(skipped).toMatchObject({ status: 'skipped', voteDecisions: [{ label: '3일차' }] });
+  });
+});
+
 describe('AiService.reply', () => {
   it('앞쪽 AI 인사말을 빼고 user 부터 넘긴다', async () => {
     const { client, service } = fakeAnthropic({

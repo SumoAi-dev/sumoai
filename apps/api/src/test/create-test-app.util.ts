@@ -114,6 +114,7 @@ export function createTestApp({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       aiService: new AiService({ anthropic: {} as unknown as AnthropicClient }),
       roomService: { assertMember: async () => {} },
+      voteService,
       requireAuth,
     }),
     authController: new AuthController({ authService, emailAuthService, requireAuth }),

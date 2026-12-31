@@ -912,3 +912,77 @@ describe('모두 투표하면 자동 마감', () => {
     expect(res.body.status).toBe('open');
   });
 });
+
+describe('AI 요약에 넣을 투표 결과 (listClosedResults)', () => {
+  const ITEM_KEY = 'kyoto-day';
+
+  it('1위가 하나면 그 선택지가 답이다. 다른 방의 결과와 섞이지 않는다', async () => {
+    const context = await setup();
+    const otherRoom = context.voteRepository.addRoom('다른 방', [context.jaeyoung.user.id]);
+    const { voteId, optionIds } = await createVote(context, { itemKey: ITEM_KEY });
+    await castBallot(context, context.minji.accessToken, voteId, [optionIds[1]]);
+
+    // 아직 마감 전이면 결과가 없다
+    expect(await context.voteService.listClosedResults(context.room.id)).toEqual([]);
+
+    await closeVoteNow(context, context.jaeyoung.accessToken, voteId);
+
+    expect(await context.voteService.listClosedResults(context.room.id)).toEqual([
+      { itemKey: ITEM_KEY, topic: VOTE_BODY.topic, answer: '3일차' },
+    ]);
+    expect(await context.voteService.listClosedResults(otherRoom.id)).toEqual([]);
+  });
+
+  it('동점이면 1위를 모두 적고 (동점) 을 붙인다', async () => {
+    const context = await setup();
+    const { voteId, optionIds } = await createVote(context, { itemKey: ITEM_KEY });
+    await castBallot(context, context.jaeyoung.accessToken, voteId, [optionIds[0]]);
+    // 두 명이 모두 투표해서 바로 마감된다
+    await castBallot(context, context.minji.accessToken, voteId, [optionIds[1]]);
+
+    expect(await context.voteService.listClosedResults(context.room.id)).toMatchObject([
+      { itemKey: ITEM_KEY, answer: '2일차, 3일차 (동점)' },
+    ]);
+  });
+
+  it('아무도 투표하지 않았으면 answer 가 null 이다', async () => {
+    const context = await setup();
+    const { voteId } = await createVote(context, { itemKey: ITEM_KEY });
+    await closeVoteNow(context, context.jaeyoung.accessToken, voteId);
+
+    expect(await context.voteService.listClosedResults(context.room.id)).toMatchObject([
+      { itemKey: ITEM_KEY, answer: null },
+    ]);
+  });
+
+  it('직접 만든 투표와 삭제한 투표는 뺀다', async () => {
+    const context = await setup();
+    const manual = await createVote(context);
+    const deleted = await createVote(context, { itemKey: ITEM_KEY });
+    for (const { voteId, optionIds } of [manual, deleted]) {
+      await castBallot(context, context.minji.accessToken, voteId, [optionIds[0]]);
+      await closeVoteNow(context, context.jaeyoung.accessToken, voteId);
+    }
+    expect(await context.voteService.listClosedResults(context.room.id)).toHaveLength(1);
+
+    const res = await request(context.app)
+      .delete(`/votes/${deleted.voteId}`)
+      .set('Authorization', bearer(context.jaeyoung.accessToken));
+
+    expect(res.status).toBe(204);
+    expect(await context.voteService.listClosedResults(context.room.id)).toEqual([]);
+  });
+
+  it('같은 질문으로 다시 투표했으면 나중 결과만 남는다', async () => {
+    const context = await setup();
+    for (const index of [0, 1] as const) {
+      const { voteId, optionIds } = await createVote(context, { itemKey: ITEM_KEY });
+      await castBallot(context, context.minji.accessToken, voteId, [optionIds[index]]);
+      await closeVoteNow(context, context.jaeyoung.accessToken, voteId);
+    }
+
+    expect(await context.voteService.listClosedResults(context.room.id)).toMatchObject([
+      { itemKey: ITEM_KEY, answer: '3일차' },
+    ]);
+  });
+});

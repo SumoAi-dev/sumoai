@@ -147,7 +147,9 @@ export default function ChatRoomScreen() {
   };
   const handleAiOpen = () => router.setParams({ ai: '1' });
   const handleAiClose = () => router.setParams({ ai: undefined });
-  const handleVoteCreatePress = () => router.push({ pathname: '/vote/create', params: { roomId } });
+  // itemKey: 어느 AI 질문으로 만드는 투표인지. 마감되면 AI 정리가 이 키로 결과를 찾는다.
+  const handleVoteCreatePress = (itemKey: string) =>
+    router.push({ pathname: '/vote/create', params: { roomId, itemKey } });
   // AI 답변 · 요약을 내 메시지로 방에 보낸다. 방 사람들 모두에게 보인다.
   const handleShareToRoom = (text: string) => {
     sendMessage(text);
