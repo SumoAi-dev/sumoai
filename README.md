@@ -250,6 +250,7 @@ infra/
 - `DATABASE_URL` 과 `JWT_ACCESS_SECRET` 은 Pulumi 가 스택마다 만든다. 아래 두 값은 스택마다 직접 넣는다 (`env/` 파일은 배포에 쓰지 않는다):
   - `pulumi config set googleClientIds <클라이언트 ID>`
   - `pulumi config set --secret anthropicApiKey` (명령에 값을 적지 않으면 입력창이 뜬다. 셸 기록에 키가 남지 않는다)
+- 메일 발송(Resend)을 쓰는 스택에는 `pulumi config set --secret resendApiKey` 로 키를 넣는다. 앱에 `RESEND_API_KEY` 와 `MAIL_FROM` 으로 들어간다. 키가 없어도 서버는 뜨고 메일 발송만 실패한다. 보내는 도메인(`mail.sumo.ai.kr`)의 레코드는 `infra/shared` 에 있다.
 - `DATABASE_URL` 은 `sslmode=no-verify` 다. RDS 는 SSL 접속만 받는데, 인증서 검사까지 하려면 RDS CA 번들을 이미지에 넣어야 한다.
 
 **state 저장 위치.** Pulumi state 는 Pulumi Cloud 가 아니라 팀 공용 S3 버킷(`sumo-ai-pulumi-state-<AWS 계정 ID>`)에 둔다.

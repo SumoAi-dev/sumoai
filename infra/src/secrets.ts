@@ -36,6 +36,11 @@ export function createAppSecrets() {
     anthropicApiKey: config.anthropicApiKey
       ? createSecret('anthropic-api-key', config.anthropicApiKey)
       : undefined,
+    // 밖에서 받은 키라 직접 넣는다: pulumi config set --secret resendApiKey
+    // 없으면 서버는 뜨고 메일 발송만 실패한다.
+    resendApiKey: config.resendApiKey
+      ? createSecret('resend-api-key', config.resendApiKey)
+      : undefined,
     // 관리자 생성 태스크만 쓴다. 태스크 정의에 값이 보이지 않게 이메일과 이름도 시크릿으로 넣는다.
     admin:
       config.adminEmail && config.adminPassword && config.adminName

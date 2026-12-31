@@ -70,3 +70,36 @@ new aws.route53.Record(
   },
   { protect: true },
 );
+
+// 메일 발송(Resend)용 레코드. 값은 Resend > Domains > mail.sumo.ai.kr 에서 받은 것이고 비밀 값이 아니다.
+const mailRecords = [
+  {
+    key: 'dkim',
+    name: `resend._domainkey.mail.${domainName}`,
+    type: 'TXT',
+    value:
+      'p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDUPqs9gIrRcbrNdEU54yffZPYzfCqq4pGu5oPsXjXO2mkrAbZN7JYC2X0uEX9n0NnZgnVLJ91aLliXaHG29wbqQJNir4x5EVr/tnIHhv0ZyTgjKXTksvSabKjMgmS4noqVABXhw/l2zm7CE/+DH/1BylSVAFbOlBKu1XBh1FBw7QIDAQAB',
+  },
+  {
+    key: 'rsend',
+    name: `rsend.mail.${domainName}`,
+    type: 'CNAME',
+    value: 'rsend-apne1.forge.rmta.net',
+  },
+  {
+    key: 'send',
+    name: `send.mail.${domainName}`,
+    type: 'CNAME',
+    value: 'send.forge.rmta.net',
+  },
+  // sumo.ai.kr 전체에 적용된다. p=none 은 메일을 막지 않는다.
+  { key: 'dmarc', name: `_dmarc.${domainName}`, type: 'TXT', value: 'v=DMARC1; p=none;' },
+];
+
+for (const { key, name, type, value } of mailRecords) {
+  new aws.route53.Record(
+    `sumo-ai-mail-${key}`,
+    { zoneId: zone.zoneId, name, type, records: [value], ttl: 300 },
+    { protect: true },
+  );
+}

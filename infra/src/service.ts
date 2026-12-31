@@ -37,12 +37,16 @@ export function createService(
     ...(appSecrets.anthropicApiKey
       ? [{ name: 'ANTHROPIC_API_KEY', valueFrom: appSecrets.anthropicApiKey.valueFrom }]
       : []),
+    ...(appSecrets.resendApiKey
+      ? [{ name: 'RESEND_API_KEY', valueFrom: appSecrets.resendApiKey.valueFrom }]
+      : []),
   ];
   // 권한은 버전을 뺀 시크릿 arn 으로 준다.
   const secretArns = [
     database.urlSecret.arn,
     appSecrets.jwtAccessSecret.arn,
     ...(appSecrets.anthropicApiKey ? [appSecrets.anthropicApiKey.arn] : []),
+    ...(appSecrets.resendApiKey ? [appSecrets.resendApiKey.arn] : []),
     ...(appSecrets.admin
       ? [appSecrets.admin.email.arn, appSecrets.admin.password.arn, appSecrets.admin.name.arn]
       : []),
@@ -135,6 +139,7 @@ export function createService(
     { name: 'API_PORT', value: String(apiPort) },
     { name: 'WEB_ORIGIN', value: config.webOrigin },
     { name: 'GOOGLE_CLIENT_IDS', value: config.googleClientIds },
+    { name: 'MAIL_FROM', value: config.mailFrom },
     { name: 'S3_BUCKET', value: storage.bucket.bucket },
     { name: 'AWS_REGION', value: aws.getRegionOutput().region },
   ];
