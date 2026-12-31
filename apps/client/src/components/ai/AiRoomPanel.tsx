@@ -114,15 +114,15 @@ function AiRoomPanel({
     initialSummaryId: saved?.summaryId,
     initialAnalyzedCount: saved?.analyzedCount,
     initialAnalyzedKey: saved?.analyzedKey,
-    // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답 · 투표 결과는 항상 다시 반영한다.
+    // 새 질문이 있을 때만 예전 확정 카드를 지우고, 앞에서 고른 답은 항상 다시 반영한다.
+    // 투표 결과 문장은 서버가 lines 에 넣어 보내므로 여기서 또 붙이지 않는다.
     onNewSummary: (questionCount, voteDecisions) => {
       setMessages((current) => messagesAfterNewSummary(current, questionCount));
       decisions.current = withoutVoted(decisions.current, voteDecisions);
-      const settled = [...decisions.current, ...voteDecisions];
-      if (settled.length === 0) return;
+      if (decisions.current.length === 0) return;
       roomAi.setSummary((current) => ({
         ...current,
-        lines: reapplyDecisions(current.lines, settled),
+        lines: reapplyDecisions(current.lines, decisions.current),
       }));
     },
   });

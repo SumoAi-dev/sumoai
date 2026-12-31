@@ -702,7 +702,7 @@ describe('AiService.summarize 투표 결과', () => {
       'kyoto-day (교토는 며칠째에?): 2일차, 3일차 (동점)',
     );
     expect(JSON.stringify(client.beta.messages.parse.mock.calls.at(-1))).toContain(
-      '투표가 동점으로 끝난 거야',
+      'voteLines 에 한 문장씩만',
     );
     expect(summary.questions.map(({ itemKey }) => itemKey)).toEqual(['budget']);
     expect(summary.voteDecisions).toEqual([
@@ -761,6 +761,55 @@ describe('AiService.summarize 투표 결과', () => {
     const skipped = await service.summarize(USER_ID, chat, voted('3일차'));
     expect(calls).toHaveBeenCalledTimes(3);
     expect(skipped).toMatchObject({ status: 'skipped', voteDecisions: [{ label: '3일차' }] });
+  });
+});
+
+function voteReply(voteLines?: { itemKey: string; line: string }[]) {
+  return {
+    stop_reason: 'end_turn',
+    parsed_output: { lines: ['오사카로 가요'], questions: [], voteLines },
+  };
+}
+
+describe('AiService.summarize 투표 결과 문장', () => {
+  const tie = '2일차, 3일차 (동점)';
+  it('AI 가 쓴 투표 결과 문장을 요약 뒤에 한 번만 붙이고, 모르는 항목의 문장은 버린다', async () => {
+    const { service } = fakeAnthropic({
+      parse: voteReply([
+        { itemKey: 'unknown', line: '없는 투표예요' },
+        { itemKey: 'kyoto-day', line: '교토는 2일차와 3일차가 **동점**이에요' },
+      ]),
+    });
+
+    const summary = await service.summarize(USER_ID, chat, voted(tie));
+
+    expect(summary.lines).toEqual(['오사카로 가요', '교토는 2일차와 3일차가 동점이에요']);
+  });
+
+  it.each([
+    [tie, '"교토는 며칠째에?" 투표는 2일차, 3일차 동점이에요.'],
+    ['3일차', '"교토는 며칠째에?" 투표에서 3일차 의견이 가장 많았어요.'],
+  ])('AI 가 투표 결과를 빠뜨리면 괄호 표시 없는 문장으로 채운다: %s', async (answer, line) => {
+    const { service } = fakeAnthropic({ parse: voteReply() });
+
+    const summary = await service.summarize(USER_ID, chat, voted(answer));
+
+    expect(summary.lines).toEqual(['오사카로 가요', line]);
+  });
+
+  it('다시 정리할 때 지난 투표 결과 문장은 이전 정리에 넣지 않는다', async () => {
+    const line = '교토는 3일차에 가기로 했어요';
+    const { client, service } = fakeAnthropic({
+      parse: voteReply([{ itemKey: 'kyoto-day', line }]),
+    });
+    await service.summarize(USER_ID, chat, voted('3일차'));
+
+    const messages = [...chat.messages, { author: '민지', text: '숙소는 난바 쪽이 좋겠어' }];
+    await service.summarize(USER_ID, { ...chat, messages }, voted('3일차'));
+
+    const prompt = JSON.stringify(client.beta.messages.parse.mock.calls.at(-1));
+    expect(prompt).toContain('이전 정리:\\n오사카로 가요');
+    expect(prompt).not.toContain(line);
   });
 });
 
