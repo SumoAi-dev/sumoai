@@ -86,10 +86,14 @@ export default function SignupCodeRoute() {
         setCode('');
         setErrorMessage(null);
       } catch (error) {
+        const appError = toAppError(error);
+        // 새 번호를 보내다 실패하면 서버가 먼저 보낸 번호도 지운다. 화면에서도 못 쓰는 번호로 표시한다.
+        if (appError.code === 'MAIL_SEND_FAILED') {
+          updateDraft({ isCodeVoid: true });
+        }
         if (!isMountedRef.current) {
           return;
         }
-        const appError = toAppError(error);
         const reason = emailErrorMessage(appError);
         if (reason) {
           // 그사이 이 이메일로 가입됐다 → 회원가입 화면의 이메일 칸에 알린다
